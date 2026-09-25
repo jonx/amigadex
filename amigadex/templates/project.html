@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "_macros.html" import project_item, platform_tags with context %}
+{% block title %}{{ p.full_name }} · Amigadex{% endblock %}
+{% block body %}
+<article class="detail">
+  <h1>{{ p.name }} <span class="forge">{{ p.forge }}</span></h1>
+  <p class="lead">{{ p.description or 'No description.' }}</p>
+  <p><a class="button" href="{{ p.url }}" rel="noopener">Open {{ p.full_name }} on {{ p.forge }}</a></p>
+  <dl>
+    <dt>Platforms</dt><dd>{{ platform_tags(p.platforms) or '—' }}</dd>
+    <dt>Kind</dt><dd>{{ p.category }}</dd>
+    <dt>Language</dt><dd>{{ p.language or '—' }}</dd>
+    <dt>License</dt><dd>{{ p.license or '—' }}</dd>
+    <dt>Stars / forks</dt><dd>{{ p.stars }} / {{ p.forks }}</dd>
+    <dt>Created</dt><dd>{{ p.created | ago }}</dd>
+    <dt>Last push</dt><dd>{{ p.pushed | ago }}{% if p.archived %} · archived{% endif %}</dd>
+    {% if p.topics %}<dt>Topics</dt><dd>{% for t in p.topics.split() %}<code>{{ t }}</code> {% endfor %}</dd>{% endif %}
+  </dl>
+</article>
+
+<section id="similar">
+  <h2>Projects that look similar <span class="count">{{ overlaps|length }}</span></h2>
+  {% if overlaps %}
+  <p class="hint">These projects share vocabulary with {{ p.name }}. If they solve the same problem,
+     the maintainers may gain more from collaborating than from building in parallel.</p>
+  <ul class="list">{% for o in overlaps %}{{ project_item(o.project, o.score, o.shared) }}{% endfor %}</ul>
+  {% else %}
+  <p class="empty">No close match found in the index.</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,315 @@
+"""Discover Amiga-related open source projects on public forges.
+
+GitHub (search API, needs a token for sane rate limits), GitLab and any
+Gitea/Forgejo instance such as Codeberg. Every forge is normalised to the same
+row shape so the rest of the site does not care where a project lives.
+"""
+
+import re
+import time
+from datetime import date, timedelta
+
+import requests
+
+from . import tagging
+from .news import USER_AGENT, now_iso
+
+README_BYTES = 8000
+RELEVANT_RE = re.compile(
+    r"(?<![a-z0-9])(amiga\w*|aros|icaros|morphos|amigaos\d?|aos[34]|workbench|kickstart|"
+    r"uae|winuae|fs-uae|amiberry|pistorm|mc?68k|680[0-6]0|aminet|amigaone)(?![a-z0-9])",
+    re.I,
+)
+
+
+def is_relevant(row):
+    return bool(RELEVANT_RE.search(" ".join((row["name"], row["description"], row["topics"], row["readme"][:2000]))))
+
+
+def finish(row):
+    """Derive platforms and category once the raw fields are filled in."""
+    blob = (row["name"], row["description"], row["topics"], row["readme"][:3000])
+    row["platforms"] = " ".join(tagging.platforms(*blob))
+    row["category"] = tagging.category(row["topics"], row["description"], row["name"])
+    return row
+
+
+# --------------------------------------------------------------------- GitHub
+
+class GitHub:
+    API = "https://api.github.com"
+
+    def __init__(self, token=None, session=None, log=print, sleep=time.sleep):
+        self.s = session or requests.Session()
+        self.s.headers.update({"User-Agent": USER_AGENT, "Accept": "application/vnd.github+json"})
+        if token:
+            self.s.headers["Authorization"] = f"Bearer {token}"
+        self.log, self.sleep = log, sleep
+
+    def _get(self, path, **params):
+        for _ in range(5):
+            r = self.s.get(self.API + path, params=params, timeout=30)
+            if r.status_code in (403, 429) and r.headers.get("X-RateLimit-Remaining") == "0":
+                wait = max(1, int(r.headers.get("X-RateLimit-Reset", time.time() + 60)) - int(time.time())) + 1
+                self.log(f"[github] rate limited, sleeping {wait}s")
+                self.sleep(min(wait, 900))
+                continue
+            return r
+        return r
+
+    def search(self, query, created=None):
+        """Yield every repo for `query`, slicing by creation date past GitHub's 1000-result cap."""
+        lo, hi = created or (date(2007, 1, 1), date.today())
+        q = f"{query} created:{lo.isoformat()}..{hi.isoformat()}"
+        r = self._get("/search/repositories", q=q, per_page=100, page=1)
+        r.raise_for_status()
+        data = r.json()
+        if data["total_count"] > 1000 and hi > lo:
+            mid = lo + (hi - lo) // 2
+            yield from self.search(query, (lo, mid))
+            yield from self.search(query, (mid + timedelta(days=1), hi))
+            return
+        items, page = data["items"], 1
+        while True:
+            yield from items
+            if len(items) < 100 or page * 100 >= data["total_count"]:
+                return
+            page += 1
+            r = self._get("/search/repositories", q=q, per_page=100, page=page)
+            r.raise_for_status()
+            items = r.json()["items"]
+
+    def readme(self, full_name):
+        r = self.s.get(f"{self.API}/repos/{full_name}/readme",
+                       headers={"Accept": "application/vnd.github.raw+json"}, timeout=30)
+        return r.text[:README_BYTES] if r.status_code == 200 else ""
+
+    @staticmethod
+    def normalise(item):
+        return {
+            "forge": "github",
+            "full_name": item["full_name"],
+            "url": item["html_url"],
+            "homepage": item.get("homepage") or "",
+            "name": item["name"],
+            "description": item.get("description") or "",
+            "topics": " ".join(item.get("topics") or []),
+            "language": item.get("language") or "",
+            "stars": item.get("stargazers_count", 0),
+            "forks": item.get("forks_count", 0),
+            "is_fork": int(bool(item.get("fork"))),
+            "archived": int(bool(item.get("archived"))),
+            "license": ((item.get("license") or {}).get("spdx_id") or "").replace("NOASSERTION", ""),
+            "created": item.get("created_at"),
+            "pushed": item.get("pushed_at"),
+            "readme": "",
+        }
+
+
+# --------------------------------------------------------------------- GitLab
+
+class GitLab:
+    def __init__(self, base="https://gitlab.com", token=None, session=None, log=print):
+        self.base = base.rstrip("/")
+        self.s = session or requests.Session()
+        self.s.headers["User-Agent"] = USER_AGENT
+        if token:
+            self.s.headers["PRIVATE-TOKEN"] = token
+        self.log = log
+
+    def search(self, query):
+        """`query` is either 'topic:<name>' or free text."""
+        params = {"per_page": 100, "simple": "true", "order_by": "last_activity_at"}
+        if query.startswith("topic:"):
+            params["topic"] = query[6:]
+        else:
+            params["search"] = query
+        page = 1
+        while page <= 20:
+            r = self.s.get(f"{self.base}/api/v4/projects", params={**params, "page": page}, timeout=30)
+            r.raise_for_status()
+            items = r.json()
+            yield from items
+            if len(items) < 100:
+                return
+            page += 1
+
+    def readme(self, item):
+        url = item.get("readme_url")
+        if not url:
+            return ""
+        raw = url.replace("/-/blob/", "/-/raw/")
+        r = self.s.get(raw, timeout=30)
+        return r.text[:README_BYTES] if r.ok else ""
+
+    def normalise(self, item):
+        return {
+            "forge": "gitlab" if "gitlab.com" in self.base else self.base.split("//")[-1],
+            "full_name": item["path_with_namespace"],
+            "url": item["web_url"],
+            "homepage": "",
+            "name": item["name"],
+            "description": item.get("description") or "",
+            "topics": " ".join(item.get("topics") or item.get("tag_list") or []),
+            "language": "",
+            "stars": item.get("star_count", 0),
+            "forks": item.get("forks_count", 0),
+            "is_fork": int("forked_from_project" in item),
+            "archived": int(bool(item.get("archived"))),
+            "license": "",
+            "created": item.get("created_at"),
+            "pushed": item.get("last_activity_at"),
+            "readme": "",
+        }
+
+
+# ------------------------------------------------------- Gitea / Forgejo
+
+class Gitea:
+    def __init__(self, base="https://codeberg.org", name="codeberg", token=None, session=None, log=print):
+        self.base, self.name = base.rstrip("/"), name
+        self.s = session or requests.Session()
+        self.s.headers["User-Agent"] = USER_AGENT
+        if token:
+            self.s.headers["Authorization"] = f"token {token}"
+        self.log = log
+
+    def search(self, query):
+        params = {"limit": 50}
+        if query.startswith("topic:"):
+            params.update(q=query[6:], topic="true")
+        else:
+            params.update(q=query, includeDesc="true")
+        page = 1
+        while page <= 20:
+            r = self.s.get(f"{self.base}/api/v1/repos/search", params={**params, "page": page}, timeout=30)
+            r.raise_for_status()
+            items = r.json().get("data", [])
+            yield from items
+            if len(items) < 50:
+                return
+            page += 1
+
+    def readme(self, item):
+        branch = item.get("default_branch") or "main"
+        r = self.s.get(f"{self.base}/api/v1/repos/{item['full_name']}/raw/README.md", params={"ref": branch}, timeout=30)
+        return r.text[:README_BYTES] if r.ok else ""
+
+    def normalise(self, item):
+        return {
+            "forge": self.name,
+            "full_name": item["full_name"],
+            "url": item["html_url"],
+            "homepage": item.get("website") or "",
+            "name": item["name"],
+            "description": item.get("description") or "",
+            "topics": " ".join(item.get("topics") or []),
+            "language": item.get("language") or "",
+            "stars": item.get("stars_count", 0),
+            "forks": item.get("forks_count", 0),
+            "is_fork": int(bool(item.get("fork"))),
+            "archived": int(bool(item.get("archived"))),
+            "license": "",
+            "created": item.get("created_at"),
+            "pushed": item.get("updated_at"),
+            "readme": "",
+        }
+
+
+# ---------------------------------------------------------------- storage
+
+def known_pushed(conn, forge, full_name):
+    row = conn.execute("SELECT pushed, readme FROM projects WHERE forge=? AND full_name=?", (forge, full_name)).fetchone()
+    return (row["pushed"], row["readme"]) if row else (None, None)
+
+
+def store(conn, row):
+    row = {"homepage": "", **row, "fetched": now_iso()}
+    conn.execute(
+        """INSERT INTO projects (forge, full_name, url, homepage, name, description, topics, language, stars, forks,
+                                 is_fork, archived, license, created, pushed, readme, platforms, category, fetched)
+           VALUES (:forge, :full_name, :url, :homepage, :name, :description, :topics, :language, :stars, :forks,
+                   :is_fork, :archived, :license, :created, :pushed, :readme, :platforms, :category, :fetched)
+           ON CONFLICT(forge, full_name) DO UPDATE SET
+             url=excluded.url, homepage=excluded.homepage, name=excluded.name, description=excluded.description, topics=excluded.topics,
+             language=excluded.language, stars=excluded.stars, forks=excluded.forks, is_fork=excluded.is_fork,
+             archived=excluded.archived, license=excluded.license, pushed=excluded.pushed,
+             readme=excluded.readme, platforms=excluded.platforms, category=excluded.category,
+             fetched=excluded.fetched""",
+        row,
+    )
+
+
+def _ingest(conn, forge_name, items, normalise, fetch_readme, include_forks, seen, log):
+    count = 0
+    for item in items:
+        row = normalise(item)
+        key = (row["forge"], row["full_name"])
+        if key in seen or (row["is_fork"] and not include_forks):
+            continue
+        seen.add(key)
+        rej = conn.execute("SELECT pushed FROM rejected WHERE forge=? AND full_name=?", key).fetchone()
+        if rej is not None and rej["pushed"] == row["pushed"]:
+            continue
+        pushed, readme = known_pushed(conn, *key)
+        # README only when the repo is new or has moved since last time: saves API quota.
+        row["readme"] = readme if readme is not None and pushed == row["pushed"] else fetch_readme(item)
+        if not is_relevant(row):
+            conn.execute("INSERT OR REPLACE INTO rejected VALUES (?, ?, ?)", (*key, row["pushed"]))
+            continue
+        store(conn, finish(row))
+        count += 1
+        if count % 50 == 0:
+            conn.commit()
+            log(f"[{forge_name}] {count} projects so far")
+    conn.commit()
+    return count
+
+
+def crawl(conn, config, tokens, log=print, sessions=None):
+    """`config` is the [repos] table of sources.toml; `tokens` maps forge -> token."""
+    sessions = sessions or {}
+    include_forks = config.get("include_forks", False)
+    seen, total = set(), 0
+
+    def run(label, fn):
+        nonlocal total
+        started = now_iso()
+        try:
+            n = fn()
+            total += n
+            ok, msg = True, f"{n} projects"
+        except Exception as exc:
+            n, ok, msg = 0, False, f"{type(exc).__name__}: {exc}"
+        conn.execute(
+            "INSERT INTO crawl_log (kind, source, started, ok, items, message) VALUES ('repos', ?, ?, ?, ?, ?)",
+            (label, started, ok, n, msg[:500]),
+        )
+        conn.commit()
+        log(f"[repos] {label}: {msg}")
+
+    gh_cfg = config.get("github", {})
+    if gh_cfg.get("enabled", True):
+        gh = GitHub(tokens.get("github"), sessions.get("github"), log)
+        for q in gh_cfg.get("queries", []):
+            run(f"github {q}", lambda q=q: _ingest(
+                conn, "github", gh.search(q), gh.normalise,
+                lambda item: gh.readme(item["full_name"]), include_forks, seen, log))
+
+    for inst in config.get("gitlab", []):
+        if not inst.get("enabled", True):
+            continue
+        gl = GitLab(inst.get("base", "https://gitlab.com"), tokens.get("gitlab"), sessions.get("gitlab"), log)
+        for q in inst.get("queries", []):
+            run(f"gitlab {q}", lambda q=q: _ingest(
+                conn, "gitlab", gl.search(q), gl.normalise, gl.readme, include_forks, seen, log))
+
+    for inst in config.get("gitea", []):
+        if not inst.get("enabled", True):
+            continue
+        gt = Gitea(inst["base"], inst["name"], tokens.get(inst["name"]), sessions.get(inst["name"]), log)
+        for q in inst.get("queries", []):
+            run(f"{inst['name']} {q}", lambda q=q: _ingest(
+                conn, inst["name"], gt.search(q), gt.normalise, gt.readme, include_forks, seen, log))
+
+    return total

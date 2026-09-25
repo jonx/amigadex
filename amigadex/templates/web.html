@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_item, pager with context %}
+{% block title %}{{ q or 'Community web' }} · Amigadex{% endblock %}
+{% block body %}
+<h1>Search the community web</h1>
+<p class="lead">Full-text search inside the pages of Amiga forums, wikis, archives and personal homepages.</p>
+<form class="filters" action="{{ url_for('web_page') }}">
+  <input name="q" value="{{ q }}" placeholder="e.g. exfat, SCSI termination, Blizzard 1260 jumper" autofocus>
+  <button>Search</button>
+  <a href="{{ url_for('sites_page') }}">Browse the sites instead →</a>
+</form>
+{% if q %}
+<h2>{{ total }} page{{ 's' if total != 1 }}</h2>
+<ul class="list">{% for r in rows %}{{ page_item(r) }}{% else %}<li class="empty">Nothing found.</li>{% endfor %}</ul>
+{{ pager(page, pages, args) }}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from "_macros.html" import project_item with context %}
+{% block title %}Does it exist? · Amigadex{% endblock %}
+{% block body %}
+<h1>Does it exist already?</h1>
+<p class="lead">Describe what you are building or planning. Amigadex compares it with every indexed
+project and shows the closest ones, so you can join, fork or coordinate before duplicating work.</p>
+<form method="post" class="check">
+  <label>Project name (optional)<input name="name" value="{{ form.get('name', '') }}" placeholder="e.g. exfat-handler"></label>
+  <label>What does it do?
+    <textarea name="description" rows="5" placeholder="e.g. A filesystem handler that lets AmigaOS and AROS read and write exFAT USB sticks">{{ text }}</textarea></label>
+  <label>Keywords (optional)<input name="keywords" value="{{ form.get('keywords', '') }}" placeholder="e.g. filesystem exfat usb"></label>
+  <button>Find similar projects</button>
+</form>
+
+{% if results is not none %}
+<section>
+  {% set strong = results | selectattr('score', 'ge', 0.35) | list %}
+  {% if strong %}
+    <h2>{{ strong|length }} project{{ 's' if strong|length > 1 }} look close to your idea</h2>
+    <p class="hint">Before starting, consider opening an issue or contacting the maintainers of the top matches.
+       Projects that are archived or inactive may welcome someone taking over.</p>
+  {% elif results %}
+    <h2>Nothing very close. Your idea looks new in this index.</h2>
+    <p class="hint">Weaker matches below, in case parts of them are reusable.</p>
+  {% else %}
+    <h2>No match at all. Try describing it with more words.</h2>
+  {% endif %}
+  <ul class="list">{% for r in results %}{{ project_item(r.project, r.score, r.shared) }}{% endfor %}</ul>
+</section>
+{% endif %}
+{% endblock %}

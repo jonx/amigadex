@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}AmigadexBot · Amigadex{% endblock %}
+{% block body %}
+<article class="detail">
+<h1>AmigadexBot</h1>
+<p class="lead">AmigadexBot is the crawler behind the Amigadex community web index. It makes the pages of Amiga
+websites searchable in one place and sends every visitor back to the original site.</p>
+<h2>How it behaves</h2>
+<ul>
+  <li>It identifies itself as <code>AmigadexBot</code> with a link to this page.</li>
+  <li>It follows <code>robots.txt</code>, including <code>Crawl-delay</code>, and <code>noindex</code> / <code>nofollow</code> meta tags.</li>
+  <li>It waits at least two seconds between two requests to the same site and reads a limited number of pages per site each week.</li>
+  <li>It only downloads HTML pages: never archives, disk images or media.</li>
+  <li>It keeps the page title and the first 20,000 characters of text, to build search results that link to you.</li>
+</ul>
+<h2>Opting out</h2>
+<p>To keep your site out of the index, add this to your <code>robots.txt</code>:</p>
+<pre>User-agent: AmigadexBot
+Disallow: /</pre>
+<p>Pages already indexed are removed at the next crawl. To keep a single page out, use
+<code>&lt;meta name="robots" content="noindex"&gt;</code>.</p>
+</article>
+{% endblock %}

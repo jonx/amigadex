@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Sources · Amigadex{% endblock %}
+{% block body %}
+<h1>Sources and crawl status</h1>
+<p class="lead">Last run for every source. Missing a site or a forge? Add it to <code>config/sources.toml</code>.</p>
+<table>
+  <thead><tr><th>Kind</th><th>Source</th><th>Last run</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for r in log %}
+    <tr><td>{{ r.kind }}</td><td>{{ r.source }}</td><td>{{ r.started | ago }}</td>
+        <td class="{{ 'ok' if r.ok else 'fail' }}">{{ r.message }}</td></tr>
+  {% else %}
+    <tr><td colspan="4" class="empty">Nothing crawled yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

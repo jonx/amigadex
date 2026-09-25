@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from "_macros.html" import project_item, pager with context %}
+{% block title %}Projects · Amigadex{% endblock %}
+{% block body %}
+<h1>Open source projects <span class="count">{{ total }}</span></h1>
+<form class="filters">
+  <input name="q" value="{{ args.get('q', '') }}" placeholder="Filter projects">
+  <select name="platform"><option value="">All platforms</option>
+    {% for k, v in PLATFORM_LABELS.items() %}<option value="{{ k }}" {{ 'selected' if args.get('platform') == k }}>{{ v }}</option>{% endfor %}
+  </select>
+  <select name="category"><option value="">All kinds</option>
+    {% for c in CATEGORIES %}<option {{ 'selected' if args.get('category') == c }}>{{ c }}</option>{% endfor %}
+  </select>
+  <select name="sort">
+    {% for s in sorts %}<option value="{{ s }}" {{ 'selected' if args.get('sort', 'relevance' if args.get('q') else 'recent') == s }}>Sort: {{ s }}</option>{% endfor %}
+  </select>
+  <label><input type="checkbox" name="archived" value="1" {{ 'checked' if args.get('archived', '1') == '1' }}> include archived</label>
+  <button>Apply</button>
+</form>
+<ul class="list">{% for p in rows %}{{ project_item(p) }}{% else %}<li class="empty">Nothing found.</li>{% endfor %}</ul>
+{{ pager(page, pages, args) }}
+{% endblock %}

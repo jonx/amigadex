@@ -1,0 +1,395 @@
+{
+ "_note": "Fictional sample data for `python -m amigadex demo`. Every owner, site, URL and story here is made up.",
+ "projects": [
+  {
+   "forge": "github",
+   "full_name": "demo-alice/exfat-handler",
+   "url": "https://example.org/demo-alice/exfat-handler",
+   "name": "exfat-handler",
+   "description": "exFAT filesystem handler for AmigaOS 3 and AROS",
+   "topics": "amiga aros filesystem exfat",
+   "language": "C",
+   "stars": 40,
+   "forks": 5,
+   "is_fork": 0,
+   "archived": 0,
+   "license": "GPL-2.0",
+   "created": "2020-01-01T00:00:00Z",
+   "pushed": "2026-09-01T00:00:00Z",
+   "readme": "Mount exFAT USB sticks and SD cards, long file names, large files."
+  },
+  {
+   "forge": "github",
+   "full_name": "demo-bob/exfat-amiga",
+   "url": "https://example.org/demo-bob/exfat-amiga",
+   "name": "exfat-amiga",
+   "description": "Read and write exFAT volumes on Amiga",
+   "topics": "amiga exfat filesystem",
+   "language": "C",
+   "stars": 5,
+   "forks": 0,
+   "is_fork": 0,
+   "archived": 0,
+   "license": "GPL-2.0",
+   "created": "2020-01-01T00:00:00Z",
+   "pushed": "2025-01-01T00:00:00Z",
+   "readme": "Mount exFAT USB sticks and SD cards."
+  },
+  {
+   "forge": "github",
+   "full_name": "demo-kim/exfatfs",
+   "url": "https://example.org/demo-kim/exfatfs",
+   "name": "exFATfs",
+   "description": "exFAT file system for MorphOS",
+   "topics": "morphos exfat filesystem",
+   "language": "C",
+   "stars": 9,
+   "forks": 1,
+   "is_fork": 0,
+   "archived": 0,
+   "license": "GPL-2.0",
+   "created": "2020-01-01T00:00:00Z",
+   "pushed": "2024-05-01T00:00:00Z",
+   "readme": "exFAT filesystem for SD cards and USB sticks."
+  },
+  {
+   "forge": "github",
+   "full_name": "demo-carol/sdl2-amigaos4",
+   "url": "https://example.org/demo-carol/sdl2-amigaos4",
+   "name": "SDL2",
+   "description": "SDL2 port for AmigaOS 4",
+   "topics": "amigaos4 sdl",
+   "language": "C",
+   "stars": 80,
+   "forks": 10,
+   "is_fork": 0,
+   "archived": 0,
+   "license": "GPL-2.0",
+   "created": "2020-01-01T00:00:00Z",
+   "pushed": "2026-08-01T00:00:00Z",
+   "readme": ""
+  },
+  {
+   "forge": "github",
+   "full_name": "demo-dan/sdl2-morphos",
+   "url": "https://example.org/demo-dan/sdl2-morphos",
+   "name": "sdl2-morphos",
+   "description": "SDL2 library for MorphOS",
+   "topics": "morphos sdl",
+   "language": "C",
+   "stars": 30,
+   "forks": 3,
+   "is_fork": 0,
+   "archived": 0,
+   "license": "GPL-2.0",
+   "created": "2020-01-01T00:00:00Z",
+   "pushed": "2026-06-01T00:00:00Z",
+   "readme": ""
+  },
+  {
+   "forge": "github",
+   "full_name": "demo-dave/quake-68k",
+   "url": "https://example.org/demo-dave/quake-68k",
+   "name": "quake-68k",
+   "description": "Quake game port optimised for 68060 Amiga",
+   "topics": "amiga game quake",
+   "language": "C",
+   "stars": 12,
+   "forks": 1,
+   "is_fork": 0,
+   "archived": 1,
+   "license": "GPL-2.0",
+   "created": "2020-01-01T00:00:00Z",
+   "pushed": "2020-01-01T00:00:00Z",
+   "readme": ""
+  },
+  {
+   "forge": "github",
+   "full_name": "demo-eli/quake060",
+   "url": "https://example.org/demo-eli/quake060",
+   "name": "Quake060",
+   "description": "Quake for 68060 with AGA and RTG",
+   "topics": "amiga game quake 68060",
+   "language": "Assembly",
+   "stars": 25,
+   "forks": 3,
+   "is_fork": 0,
+   "archived": 0,
+   "license": "GPL-2.0",
+   "created": "2020-01-01T00:00:00Z",
+   "pushed": "2024-11-01T00:00:00Z",
+   "readme": ""
+  },
+  {
+   "forge": "github",
+   "full_name": "demo-fay/usb-stack",
+   "url": "https://example.org/demo-fay/usb-stack",
+   "name": "usbstack",
+   "description": "USB host stack providing usb.device for classic Amiga",
+   "topics": "amiga usb driver",
+   "language": "C",
+   "stars": 60,
+   "forks": 7,
+   "is_fork": 0,
+   "archived": 0,
+   "license": "GPL-2.0",
+   "created": "2020-01-01T00:00:00Z",
+   "pushed": "2026-07-15T00:00:00Z",
+   "readme": ""
+  },
+  {
+   "forge": "github",
+   "full_name": "demo-gus/pistorm-tools",
+   "url": "https://example.org/demo-gus/pistorm-tools",
+   "name": "pistorm-tools",
+   "description": "Tools and configuration utilities for PiStorm accelerated A1200",
+   "topics": "pistorm amiga a1200",
+   "language": "C",
+   "stars": 15,
+   "forks": 1,
+   "is_fork": 0,
+   "archived": 0,
+   "license": "GPL-2.0",
+   "created": "2020-01-01T00:00:00Z",
+   "pushed": "2026-09-10T00:00:00Z",
+   "readme": ""
+  },
+  {
+   "forge": "github",
+   "full_name": "demo-hal/amiga-gcc",
+   "url": "https://example.org/demo-hal/amiga-gcc",
+   "name": "amiga-gcc",
+   "description": "GCC cross compiler toolchain for m68k AmigaOS",
+   "topics": "amiga gcc toolchain m68k",
+   "language": "Makefile",
+   "stars": 300,
+   "forks": 37,
+   "is_fork": 0,
+   "archived": 0,
+   "license": "GPL-2.0",
+   "created": "2020-01-01T00:00:00Z",
+   "pushed": "2026-09-20T00:00:00Z",
+   "readme": ""
+  },
+  {
+   "forge": "github",
+   "full_name": "demo-ivy/aros-rpi4",
+   "url": "https://example.org/demo-ivy/aros-rpi4",
+   "name": "aros-rpi4",
+   "description": "AROS port for the Raspberry Pi 4",
+   "topics": "aros raspberry-pi aarch64",
+   "language": "C",
+   "stars": 50,
+   "forks": 6,
+   "is_fork": 0,
+   "archived": 0,
+   "license": "GPL-2.0",
+   "created": "2020-01-01T00:00:00Z",
+   "pushed": "2026-09-24T00:00:00Z",
+   "readme": ""
+  },
+  {
+   "forge": "github",
+   "full_name": "demo-jo/mui-bindings",
+   "url": "https://example.org/demo-jo/mui-bindings",
+   "name": "mui-rs",
+   "description": "Rust bindings for MUI on AmigaOS 4 and MorphOS",
+   "topics": "amigaos4 morphos rust mui bindings",
+   "language": "Rust",
+   "stars": 7,
+   "forks": 0,
+   "is_fork": 0,
+   "archived": 0,
+   "license": "GPL-2.0",
+   "created": "2020-01-01T00:00:00Z",
+   "pushed": "2026-02-01T00:00:00Z",
+   "readme": ""
+  }
+ ],
+ "news": [
+  {
+   "url": "https://example.org/n1",
+   "title": "AROS exFAT handler reads USB sticks on the Raspberry Pi 4",
+   "summary": "The native AArch64 exfat-handler now mounts exFAT media.",
+   "source": "Demo News (EN)",
+   "language": "en",
+   "published": "2026-09-24T10:00:00+00:00",
+   "platforms": "aros"
+  },
+  {
+   "url": "https://example.org/n2",
+   "title": "MorphOS 3.20 released",
+   "summary": "New MorphOS release with an updated browser.",
+   "source": "Demo News (EN)",
+   "language": "en",
+   "published": "2026-09-22T08:00:00+00:00",
+   "platforms": "morphos"
+  },
+  {
+   "url": "https://example.org/n3",
+   "title": "New PiStorm firmware for the A1200",
+   "summary": "Faster 68k emulation on the Raspberry Pi based accelerator.",
+   "source": "Demo Retro Site",
+   "language": "en",
+   "published": "2026-09-21T08:00:00+00:00",
+   "platforms": "amigaos3 classic-hw"
+  },
+  {
+   "url": "https://example.org/n4",
+   "title": "SDL2 update for AmigaOS 4.1",
+   "summary": "Better audio and OpenGL ES support in the AmigaOS 4 SDL2 port.",
+   "source": "Demo Retro Site",
+   "language": "en",
+   "published": "2026-09-18T08:00:00+00:00",
+   "platforms": "amigaos4"
+  },
+  {
+   "url": "https://example.org/n5",
+   "title": "Nouvelle version de Quake pour 68060",
+   "summary": "Le portage de Quake pour Amiga 68060 gagne 20 % de performances.",
+   "source": "Démo Actualités (FR)",
+   "language": "fr",
+   "published": "2026-09-15T08:00:00+00:00",
+   "platforms": "amigaos3"
+  }
+ ],
+ "sites": [
+  {
+   "host": "forum.example.org",
+   "title": "Demo Amiga Forum",
+   "description": "Fictional forum for the demo: hardware, software and coding.",
+   "kind": "forum",
+   "platforms": "amigaos3 amigaos4 classic-hw",
+   "origin": "seed:config",
+   "by": null,
+   "pages": [
+    [
+     "viewtopic.php?t=101",
+     "exFAT on USB sticks: which handler?",
+     "Has anyone got exFAT working on AROS or AmigaOS 3? I tried the exfat-handler from the projects index and it mounts my USB stick fine."
+    ],
+    [
+     "viewtopic.php?t=102",
+     "Blizzard 1260 jumper settings",
+     "The Blizzard 1260 for the A1200 has a jumper for the MMU. Here is the setting that worked on my Rev 1D.4 board."
+    ],
+    [
+     "viewtopic.php?t=103",
+     "SDL2 games on MorphOS",
+     "List of SDL2 games that run on MorphOS and AmigaOS 4, with notes on OpenGL support."
+    ]
+   ]
+  },
+  {
+   "host": "jo-amiga.example.net",
+   "title": "Jo's Amiga corner",
+   "description": "Fictional personal homepage: MorphOS ports and A1200 repairs.",
+   "kind": "personal",
+   "platforms": "morphos classic-hw",
+   "origin": "link",
+   "by": "forum.example.org",
+   "pages": [
+    [
+     "ports.html",
+     "My MorphOS ports",
+     "MorphOS ports of SDL2 games, built with GCC. Source on my forge account."
+    ],
+    [
+     "a1200-recap.html",
+     "Recapping my A1200",
+     "How I replaced the capacitors on my A1200 motherboard and fixed the audio filter."
+    ]
+   ]
+  },
+  {
+   "host": "retro-wiki.example.com",
+   "title": "Demo Amiga Wiki",
+   "description": "Fictional wiki: chipsets, Kickstart versions and expansion cards.",
+   "kind": "wiki",
+   "platforms": "amigaos3 classic-hw",
+   "origin": "link",
+   "by": "forum.example.org",
+   "pages": [
+    [
+     "wiki/Kickstart",
+     "Kickstart versions",
+     "Kickstart 3.1, 3.1.4 and 3.2 compared, with the ROM part numbers for each Amiga model."
+    ],
+    [
+     "wiki/AGA",
+     "AGA chipset",
+     "The Advanced Graphics Architecture of the A1200 and A4000."
+    ]
+   ]
+  },
+  {
+   "host": "aros-notes.example.dev",
+   "title": "AROS on ARM notes",
+   "description": "Fictional blog about porting AROS to the Raspberry Pi 4.",
+   "kind": "personal",
+   "platforms": "aros",
+   "origin": "seed:project",
+   "by": null,
+   "pages": [
+    [
+     "pi4-exfat.html",
+     "exFAT on the Pi 4",
+     "Reading exFAT USB sticks on AROS on the Raspberry Pi 4 through the xHCI controller."
+    ]
+   ]
+  },
+  {
+   "host": "shop.example.eu",
+   "title": "Demo Retro Shop",
+   "description": "Fictional shop for accelerators and spare parts.",
+   "kind": "shop",
+   "platforms": "classic-hw",
+   "origin": "link",
+   "by": "jo-amiga.example.net",
+   "pages": [
+    [
+     "pistorm.html",
+     "PiStorm kits",
+     "PiStorm accelerator kits for the A500 and A1200, add to cart."
+    ]
+   ]
+  }
+ ],
+ "site_links": [
+  [
+   "forum.example.org",
+   "jo-amiga.example.net",
+   4
+  ],
+  [
+   "forum.example.org",
+   "retro-wiki.example.com",
+   9
+  ],
+  [
+   "jo-amiga.example.net",
+   "shop.example.eu",
+   1
+  ],
+  [
+   "jo-amiga.example.net",
+   "forum.example.org",
+   2
+  ],
+  [
+   "aros-notes.example.dev",
+   "forum.example.org",
+   1
+  ],
+  [
+   "retro-wiki.example.com",
+   "forum.example.org",
+   3
+  ],
+  [
+   "aros-notes.example.dev",
+   "retro-wiki.example.com",
+   1
+  ]
+ ]
+}

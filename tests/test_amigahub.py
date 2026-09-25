@@ -1,0 +1,109 @@
+from amigadex import db, news, repos, similarity, tagging
+from amigadex.web import create_app
+
+from conftest import FIXTURES, FakeResponse, FakeSession, github_session
+
+
+def test_tagging():
+    assert tagging.platforms("Port to AmigaOS 4.1 and MorphOS") == ["amigaos4", "morphos"]
+    assert tagging.platforms("Runs on 68060 A1200 with AGA") == ["amigaos3", "classic-hw"]
+    assert "aros" not in tagging.platforms("Heroes of the sky")      # no substring false positive
+    assert tagging.category("usb stack providing usb.device") == "driver"
+    assert tagging.category("SDL2 port for AmigaOS 4") == "port"
+    assert tagging.category("amiga game quake", "Quake for 68060 with AGA and RTG") == "game"   # topics first
+    assert tagging.category("A todo list in React") == "other"
+
+
+def test_fts_query_is_safe():
+    assert db.fts_query('usb "stack" OR:*') == '"usb"* "stack"* "OR"*'
+    assert db.fts_query("   ") == ""
+
+
+def test_news_parse_and_dedupe(conn):
+    src = {"name": "Sample", "feed": "x", "language": "en"}
+    rows = news.parse_feed((FIXTURES / "news.rss").read_bytes(), src)
+    assert len(rows) == 3                                    # entry without title skipped
+    assert rows[0]["summary"].startswith("The native AArch64 exfat-handler")   # HTML stripped
+    assert rows[0]["platforms"] == "aros"
+    assert rows[0]["published"].startswith("2026-09-23")
+    assert news.store(conn, rows) == 3
+    assert news.store(conn, rows) == 0                       # same URLs: nothing new
+
+
+def test_broken_feed_is_logged_not_fatal(conn):
+    session = FakeSession({"bad": FakeResponse(500), "good": FakeResponse(200, (FIXTURES / "news.rss").read_bytes())})
+    srcs = [{"name": "Bad", "feed": "https://bad/rss"}, {"name": "Good", "feed": "https://good/rss"}]
+    assert news.crawl(conn, srcs, session=session, log=lambda *_: None) == 3
+    log = {r["source"]: r["ok"] for r in conn.execute("SELECT source, ok FROM crawl_log")}
+    assert log == {"Bad": 0, "Good": 1}
+
+
+def test_repo_crawl_filters_forks_and_irrelevant(filled):
+    names = {r[0] for r in filled.execute("SELECT full_name FROM projects")}
+    assert names == {"alice/exfat-handler", "bob/exfat-amiga", "carol/sdl2-amigaos4", "dave/quake-68k"}
+    alice = filled.execute("SELECT * FROM projects WHERE full_name='alice/exfat-handler'").fetchone()
+    assert "long file names" in alice["readme"]
+    assert alice["license"] == "GPL-2.0"
+    assert "aros" in alice["platforms"].split()
+
+
+def test_readme_not_refetched_when_unchanged(conn):
+    cfg = {"github": {"queries": ["topic:amiga"]}}
+    repos.crawl(conn, cfg, {}, log=lambda *_: None, sessions={"github": github_session()})
+    s = github_session()
+    repos.crawl(conn, cfg, {}, log=lambda *_: None, sessions={"github": s})
+    assert not [u for u, _ in s.calls if u.endswith("/readme")]
+
+
+def test_github_search_slices_past_1000_results():
+    calls = []
+
+    class Paged(FakeSession):
+        def get(self, url, params=None, headers=None, timeout=None):
+            calls.append(params["q"])
+            total = 1500 if "2007-01-01..2026" in params["q"] else 10
+            return FakeResponse(200, f'{{"total_count": {total}, "items": []}}')
+
+    gh = repos.GitHub(session=Paged({}), log=lambda *_: None)
+    list(gh.search("topic:amiga"))
+    assert len(calls) == 3                                   # full range, then two halves
+
+
+def test_overlaps_find_the_duplicate(filled):
+    pairs = filled.execute(
+        """SELECT pa.full_name a, pb.full_name b, o.shared FROM overlaps o
+           JOIN projects pa ON pa.id=o.a JOIN projects pb ON pb.id=o.b""").fetchall()
+    found = {frozenset((r["a"], r["b"])) for r in pairs}
+    assert frozenset(("alice/exfat-handler", "bob/exfat-amiga")) in found
+    assert not any("sdl2" in " ".join(p) for p in found)
+    assert "exfat" in pairs[0]["shared"].split()
+    groups = similarity.clusters(filled)
+    assert len(groups) == 1 and len(groups[0]) == 2
+
+
+def test_idea_check_ranks_matching_project_first(filled):
+    index = similarity.load_index(filled)
+    hits = index.query(similarity.document("", "handler to mount exFAT USB sticks", "", ""))
+    top = filled.execute("SELECT full_name FROM projects WHERE id=?", (hits[0][0],)).fetchone()[0]
+    assert top in ("alice/exfat-handler", "bob/exfat-amiga")
+
+
+def test_web_pages(filled, tmp_path):
+    path = filled.execute("PRAGMA database_list").fetchone()["file"]
+    app = create_app(path)
+    c = app.test_client()
+    for url in ["/", "/news", "/projects", "/overlaps", "/sources", "/check",
+                "/search?q=exfat", "/projects?q=exfat&sort=stars", "/news?platform=aros",
+                "/search?q=%22%3A%2A", "/projects?page=abc"]:
+        r = c.get(url)
+        assert r.status_code == 200, url
+    assert b"exfat-handler" in c.get("/search?q=exfat").data
+    assert b"MorphOS 3.20" in c.get("/news?q=morphos").data
+    r = c.post("/check", data={"description": "exFAT filesystem handler for USB sticks"})
+    assert b"look close to your idea" in r.data
+    pid = filled.execute("SELECT id FROM projects WHERE full_name='alice/exfat-handler'").fetchone()[0]
+    assert b"bob/exfat-amiga" in c.get(f"/projects/{pid}").data
+    assert c.get("/projects/99999").status_code == 404
+    api = c.get("/api/projects?q=exfat").get_json()
+    assert api["total"] == 2 and "readme" not in api["items"][0]
+    assert "exfat" in c.get("/api/check?description=exfat+usb").get_json()[0]["full_name"]

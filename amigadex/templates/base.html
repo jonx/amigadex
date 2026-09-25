@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Amigadex{% endblock %}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header class="bar">
+  <a class="logo" href="{{ url_for('home') }}"><span class="tick"></span>Amigadex</a>
+  <nav>
+    <a href="{{ url_for('news_page') }}">News</a>
+    <a href="{{ url_for('projects_page') }}">Projects</a>
+    <a href="{{ url_for('sites_page') }}">Community web</a>
+    <a href="{{ url_for('check_page') }}">Does it exist?</a>
+    <a href="{{ url_for('overlaps_page') }}">Overlaps</a>
+  </nav>
+  <form class="search" action="{{ url_for('search') }}">
+    <input name="q" value="{{ q or request.args.get('q', '') }}" placeholder="Search news, projects and sites" aria-label="Search">
+  </form>
+</header>
+<main>
+{% block body %}{% endblock %}
+</main>
+<footer>
+  Amigadex indexes public news feeds, open source forges and community websites. Every result links to the original site.
+  <a href="{{ url_for('sources_page') }}">Sources and crawl status</a> ·
+  <a href="{{ url_for('bot_page') }}">About the crawler, opting out</a>
+</footer>
+</body>
+</html>

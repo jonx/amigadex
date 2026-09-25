@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "_macros.html" import news_item, project_item, page_item with context %}
+{% block title %}{{ q }} · Amigadex{% endblock %}
+{% block body %}
+<h1>Results for “{{ q }}”</h1>
+<div class="cols">
+  <section>
+    <h2>News <span class="count">{{ news_total }}</span>
+      {% if news_total > news|length %}<a class="more" href="{{ url_for('news_page', q=q) }}">see all →</a>{% endif %}</h2>
+    <ul class="list">{% for n in news %}{{ news_item(n) }}{% else %}<li class="empty">No news matches.</li>{% endfor %}</ul>
+  </section>
+  <section>
+    <h2>Projects <span class="count">{{ projects_total }}</span>
+      {% if projects_total > projects|length %}<a class="more" href="{{ url_for('projects_page', q=q) }}">see all →</a>{% endif %}</h2>
+    <ul class="list">{% for p in projects %}{{ project_item(p) }}{% else %}<li class="empty">No projects match.</li>{% endfor %}</ul>
+  </section>
+</div>
+<section>
+  <h2>Community web <span class="count">{{ web_total }}</span>
+    {% if web_total > web|length %}<a class="more" href="{{ url_for('web_page', q=q) }}">see all →</a>{% endif %}</h2>
+  <ul class="list">{% for r in web %}{{ page_item(r) }}{% else %}<li class="empty">No page of the community web matches.</li>{% endfor %}</ul>
+</section>
+{% endblock %}

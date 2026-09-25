@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "_macros.html" import news_item, pager with context %}
+{% block title %}News · Amigadex{% endblock %}
+{% block body %}
+<h1>News <span class="count">{{ total }}</span></h1>
+<form class="filters">
+  <input name="q" value="{{ args.get('q', '') }}" placeholder="Filter news">
+  <select name="platform"><option value="">All platforms</option>
+    {% for k, v in PLATFORM_LABELS.items() %}<option value="{{ k }}" {{ 'selected' if args.get('platform') == k }}>{{ v }}</option>{% endfor %}
+  </select>
+  <select name="source"><option value="">All sites</option>
+    {% for s in sources %}<option {{ 'selected' if args.get('source') == s }}>{{ s }}</option>{% endfor %}
+  </select>
+  <button>Apply</button>
+</form>
+<ul class="list">{% for n in rows %}{{ news_item(n) }}{% else %}<li class="empty">Nothing found.</li>{% endfor %}</ul>
+{{ pager(page, pages, args) }}
+{% endblock %}

@@ -1,0 +1,374 @@
+"""The website. Server-rendered pages plus a small JSON API with the same data."""
+
+from datetime import datetime, timezone
+from urllib.parse import urlencode
+
+from flask import Flask, abort, g, jsonify, render_template, request
+from markupsafe import Markup, escape
+
+from . import DEFAULT_DB, db, similarity, tagging
+
+PAGE = 25
+PLATFORM_LABELS = {
+    "amigaos3": "AmigaOS 3 / 68k",
+    "amigaos4": "AmigaOS 4",
+    "morphos": "MorphOS",
+    "aros": "AROS",
+    "classic-hw": "Classic hardware",
+    "emulation": "Emulation",
+}
+SITE_KINDS = ["forum", "news", "wiki", "archive", "shop", "project", "personal", "other"]
+SITE_SORTS = {
+    "linked": "inbound DESC, s.pages DESC",
+    "pages": "s.pages DESC",
+    "new": "s.first_seen DESC",
+    "name": "LOWER(COALESCE(NULLIF(s.title, ''), s.host))",
+}
+SORTS = {
+    "relevance": None,
+    "recent": "p.pushed DESC",
+    "stars": "p.stars DESC",
+    "new": "p.created DESC",
+}
+
+
+def create_app(db_path=DEFAULT_DB):
+    app = Flask(__name__)
+    app.config["DB"] = db_path
+    index_cache = {}
+
+    def conn():
+        if "conn" not in g:
+            g.conn = db.connect(app.config["DB"])
+        return g.conn
+
+    @app.teardown_appcontext
+    def close(_exc):
+        c = g.pop("conn", None)
+        if c is not None:
+            c.close()
+
+    def similarity_index():
+        """Build the TF-IDF index once per crawl, not once per request."""
+        stamp = tuple(conn().execute("SELECT COUNT(*), MAX(fetched) FROM projects").fetchone())
+        if index_cache.get("stamp") != stamp:
+            index_cache.update(stamp=stamp, index=similarity.load_index(conn()))
+        return index_cache["index"]
+
+    @app.template_filter("ago")
+    def ago(iso):
+        if not iso:
+            return ""
+        try:
+            then = datetime.fromisoformat(iso.replace("Z", "+00:00"))
+        except ValueError:
+            return iso
+        days = (datetime.now(timezone.utc) - then).days
+        if days < 1:
+            return "today"
+        if days == 1:
+            return "yesterday"
+        if days < 60:
+            return f"{days} days ago"
+        if days < 730:
+            return f"{days // 30} months ago"
+        return f"{days // 365} years ago"
+
+    @app.template_filter("pager_args")
+    def pager_args(args, page):
+        return urlencode({**{k: v for k, v in args.items() if k != "page"}, "page": page})
+
+    @app.template_filter("snippet")
+    def snippet(text):
+        """FTS snippets come from crawled pages: escape them, then turn the match markers into <mark>."""
+        return Markup(str(escape(text or "")).replace("\x02", "<mark>").replace("\x03", "</mark>"))
+
+    @app.context_processor
+    def globals_():
+        return {"PLATFORM_LABELS": PLATFORM_LABELS, "CATEGORIES": [c for c, _ in tagging.CATEGORIES] + ["other"]}
+
+    # ------------------------------------------------------------ queries
+
+    def page_arg():
+        try:
+            return max(1, int(request.args.get("page", 1)))
+        except ValueError:
+            return 1
+
+    def search_news(q="", platform="", source="", page=1, limit=PAGE):
+        where, params = [], {}
+        if q:
+            where.append("n.id IN (SELECT rowid FROM news_fts WHERE news_fts MATCH :q)")
+            params["q"] = db.fts_query(q)
+        if platform:
+            where.append("(' ' || n.platforms || ' ') LIKE :pl")
+            params["pl"] = f"% {platform} %"
+        if source:
+            where.append("n.source = :src")
+            params["src"] = source
+        sql_where = ("WHERE " + " AND ".join(where)) if where else ""
+        if q and not params["q"]:
+            return [], 0
+        total = conn().execute(f"SELECT COUNT(*) FROM news n {sql_where}", params).fetchone()[0]
+        rows = conn().execute(
+            f"SELECT n.* FROM news n {sql_where} ORDER BY COALESCE(n.published, n.fetched) DESC LIMIT :lim OFFSET :off",
+            {**params, "lim": limit, "off": (page - 1) * limit},
+        ).fetchall()
+        return rows, total
+
+    def search_projects(q="", platform="", category="", sort="", include_archived=True, page=1, limit=PAGE):
+        where, params, join, order = [], {}, "", SORTS.get(sort) or "p.pushed DESC"
+        if q:
+            params["q"] = db.fts_query(q)
+            if not params["q"]:
+                return [], 0
+            # bm25 weights: name, description, topics, readme, platforms
+            join = ("JOIN (SELECT rowid, bm25(projects_fts, 10.0, 5.0, 5.0, 1.0, 2.0) AS rank "
+                    "FROM projects_fts WHERE projects_fts MATCH :q) f ON f.rowid = p.id")
+            if not SORTS.get(sort):
+                order = "f.rank"
+        if platform:
+            where.append("(' ' || p.platforms || ' ') LIKE :pl")
+            params["pl"] = f"% {platform} %"
+        if category:
+            where.append("p.category = :cat")
+            params["cat"] = category
+        if not include_archived:
+            where.append("p.archived = 0")
+        sql_where = ("WHERE " + " AND ".join(where)) if where else ""
+        total = conn().execute(f"SELECT COUNT(*) FROM projects p {join} {sql_where}", params).fetchone()[0]
+        rows = conn().execute(
+            f"""SELECT p.*, (SELECT COUNT(*) FROM overlaps o WHERE o.a = p.id OR o.b = p.id) AS overlap_count
+                FROM projects p {join} {sql_where} ORDER BY {order} LIMIT :lim OFFSET :off""",
+            {**params, "lim": limit, "off": (page - 1) * limit},
+        ).fetchall()
+        return rows, total
+
+    def search_pages(q, site_id=None, page=1, limit=PAGE):
+        fq = db.fts_query(q)
+        if not fq:
+            return [], 0
+        where, params = "pages_fts MATCH :q AND s.status IN ('active', 'dead')", {"q": fq}
+        if site_id:
+            where += " AND p.site_id = :sid"
+            params["sid"] = site_id
+        base = f"FROM pages_fts JOIN pages p ON p.id = pages_fts.rowid JOIN sites s ON s.id = p.site_id WHERE {where}"
+        total = conn().execute(f"SELECT COUNT(*) {base}", params).fetchone()[0]
+        rows = conn().execute(
+            f"""SELECT p.id, p.url, p.title, p.fetched, p.platforms, s.id AS site_id, s.host, s.title AS site_title,
+                       s.kind, snippet(pages_fts, 1, char(2), char(3), '…', 28) AS snip
+                {base} ORDER BY bm25(pages_fts, 5.0, 1.0) LIMIT :lim OFFSET :off""",
+            {**params, "lim": limit, "off": (page - 1) * limit}).fetchall()
+        return rows, total
+
+    def list_sites(q="", kind="", platform="", sort="", status="active", page=1, limit=PAGE):
+        where, params = ["s.status = :st"], {"st": status}
+        if q:
+            where.append("(s.host LIKE :like OR s.title LIKE :like OR s.description LIKE :like)")
+            params["like"] = f"%{q}%"
+        if kind:
+            where.append("s.kind = :kind")
+            params["kind"] = kind
+        if platform:
+            where.append("(' ' || s.platforms || ' ') LIKE :pl")
+            params["pl"] = f"% {platform} %"
+        sql_where = "WHERE " + " AND ".join(where)
+        total = conn().execute(f"SELECT COUNT(*) FROM sites s {sql_where}", params).fetchone()[0]
+        rows = conn().execute(
+            f"""SELECT s.*, (SELECT COUNT(*) FROM site_links l WHERE l.dst = s.id) AS inbound
+                FROM sites s {sql_where} ORDER BY {SITE_SORTS.get(sort, SITE_SORTS["linked"])} LIMIT :lim OFFSET :off""",
+            {**params, "lim": limit, "off": (page - 1) * limit}).fetchall()
+        return rows, total
+
+    def projects_by_id(ids):
+        if not ids:
+            return {}
+        marks = ",".join("?" * len(ids))
+        return {r["id"]: r for r in conn().execute(f"SELECT * FROM projects WHERE id IN ({marks})", list(ids))}
+
+    def overlaps_for(pid):
+        rows = conn().execute(
+            """SELECT CASE WHEN a = ? THEN b ELSE a END AS other, score, shared
+               FROM overlaps WHERE a = ? OR b = ? ORDER BY score DESC""",
+            (pid, pid, pid),
+        ).fetchall()
+        found = projects_by_id([r["other"] for r in rows])
+        return [{"project": found[r["other"]], "score": r["score"], "shared": r["shared"].split()} for r in rows]
+
+    def check_idea(text, limit=15):
+        index = similarity_index()
+        tf = similarity.document(request.values.get("name", ""), text, request.values.get("keywords", ""), "")
+        hits = index.query(tf, limit=limit)
+        found = projects_by_id([i for i, _, _ in hits])
+        return [{"project": found[i], "score": s, "shared": shared} for i, s, shared in hits if i in found]
+
+    # --------------------------------------------------------------- pages
+
+    @app.route("/")
+    def home():
+        latest, _ = search_news(limit=12)
+        active, _ = search_projects(sort="recent", include_archived=False, limit=10)
+        stats = conn().execute(
+            """SELECT (SELECT COUNT(*) FROM news) AS news, (SELECT COUNT(*) FROM projects) AS projects,
+                      (SELECT COUNT(*) FROM overlaps) AS overlaps,
+                      (SELECT COUNT(DISTINCT source) FROM news) AS sources,
+                      (SELECT COUNT(*) FROM sites WHERE status = 'active') AS sites,
+                      (SELECT COUNT(*) FROM pages) AS pages""").fetchone()
+        fresh, _ = list_sites(sort="new", limit=6)
+        return render_template("home.html", latest=latest, active=active, stats=stats, fresh=fresh)
+
+    @app.route("/search")
+    def search():
+        q = request.args.get("q", "").strip()
+        news_rows, news_total = search_news(q, limit=8) if q else ([], 0)
+        proj_rows, proj_total = search_projects(q, limit=8) if q else ([], 0)
+        web_rows, web_total = search_pages(q, limit=8) if q else ([], 0)
+        return render_template("search.html", q=q, news=news_rows, news_total=news_total,
+                               projects=proj_rows, projects_total=proj_total, web=web_rows, web_total=web_total)
+
+    @app.route("/web")
+    def web_page():
+        q = request.args.get("q", "").strip()
+        page = page_arg()
+        rows, total = search_pages(q, page=page) if q else ([], 0)
+        return render_template("web.html", q=q, rows=rows, total=total, page=page, pages=-(-total // PAGE),
+                               args=request.args)
+
+    @app.route("/sites")
+    def sites_page():
+        a = request.args
+        page = page_arg()
+        status = a.get("status", "active") if a.get("status") in ("active", "dead") else "active"
+        rows, total = list_sites(a.get("q", "").strip(), a.get("kind", ""), a.get("platform", ""), a.get("sort", ""),
+                                 status, page)
+        counts = dict(conn().execute("SELECT kind, COUNT(*) FROM sites WHERE status='active' GROUP BY kind").fetchall())
+        return render_template("sites.html", rows=rows, total=total, page=page, pages=-(-total // PAGE), args=a,
+                               kinds=SITE_KINDS, counts=counts, sorts=list(SITE_SORTS))
+
+    @app.route("/sites/<int:sid>")
+    def site_page(sid):
+        site = conn().execute("SELECT * FROM sites WHERE id = ? AND status IN ('active', 'dead')", (sid,)).fetchone()
+        if site is None:
+            abort(404)
+        q = request.args.get("q", "").strip()
+        found, found_total = search_pages(q, site_id=sid, limit=50) if q else ([], 0)
+        recent = conn().execute("SELECT url, title FROM pages WHERE site_id = ? ORDER BY fetched DESC, id LIMIT 15",
+                                (sid,)).fetchall()
+        linked = """SELECT s.id, s.host, s.title, s.kind, s.status, l.count FROM site_links l JOIN sites s ON s.id = l.{0}
+                    WHERE l.{1} = ? AND s.status IN ('active', 'dead') ORDER BY l.count DESC LIMIT 30"""
+        inbound = conn().execute(linked.format("src", "dst"), (sid,)).fetchall()
+        outbound = conn().execute(linked.format("dst", "src"), (sid,)).fetchall()
+        via = conn().execute("SELECT id, host, title FROM sites WHERE id = ?", (site["discovered_by"],)).fetchone() \
+            if site["discovered_by"] else None
+        projects = conn().execute(
+            "SELECT id, full_name FROM projects WHERE homepage LIKE ? OR homepage LIKE ? LIMIT 20",
+            (f"%://{site['host']}%", f"%://www.{site['host']}%")).fetchall()
+        return render_template("site.html", site=site, q=q, found=found, found_total=found_total, recent=recent,
+                               inbound=inbound, outbound=outbound, via=via, projects=projects)
+
+    @app.route("/bot")
+    def bot_page():
+        return render_template("bot.html")
+
+    @app.route("/news")
+    def news_page():
+        a = request.args
+        page = page_arg()
+        rows, total = search_news(a.get("q", "").strip(), a.get("platform", ""), a.get("source", ""), page)
+        sources = [r[0] for r in conn().execute("SELECT DISTINCT source FROM news ORDER BY source")]
+        return render_template("news.html", rows=rows, total=total, page=page, pages=-(-total // PAGE),
+                               sources=sources, args=a)
+
+    @app.route("/projects")
+    def projects_page():
+        a = request.args
+        page = page_arg()
+        rows, total = search_projects(a.get("q", "").strip(), a.get("platform", ""), a.get("category", ""),
+                                      a.get("sort", ""), a.get("archived", "1") == "1", page)
+        return render_template("projects.html", rows=rows, total=total, page=page, pages=-(-total // PAGE),
+                               args=a, sorts=list(SORTS))
+
+    @app.route("/projects/<int:pid>")
+    def project_page(pid):
+        p = conn().execute("SELECT * FROM projects WHERE id = ?", (pid,)).fetchone()
+        if p is None:
+            abort(404)
+        return render_template("project.html", p=p, overlaps=overlaps_for(pid))
+
+    @app.route("/check", methods=["GET", "POST"])
+    def check_page():
+        text = request.values.get("description", "").strip()
+        results = check_idea(text) if (text or request.values.get("name")) else None
+        return render_template("check.html", text=text, results=results, form=request.values)
+
+    @app.route("/overlaps")
+    def overlaps_page():
+        groups = similarity.clusters(conn())[:100]
+        found = projects_by_id({i for grp in groups for i in grp})
+        clusters = []
+        for grp in groups:
+            # Live, popular projects first: the natural place to suggest joining forces.
+            members = sorted((found[i] for i in grp if i in found),
+                             key=lambda p: (p["archived"], -(p["stars"] or 0), p["name"].lower()))
+            ids = [p["id"] for p in members]
+            marks = ",".join("?" * len(ids))
+            shared = conn().execute(
+                f"SELECT shared FROM overlaps WHERE a IN ({marks}) AND b IN ({marks}) ORDER BY score DESC LIMIT 5",
+                ids + ids).fetchall()
+            words = []
+            for r in shared:
+                words += [w for w in r["shared"].split() if w not in words]
+            clusters.append({"members": members, "shared": words[:8]})
+        return render_template("overlaps.html", clusters=clusters)
+
+    @app.route("/sources")
+    def sources_page():
+        log = conn().execute(
+            """SELECT kind, source, started, ok, items, message FROM crawl_log
+               WHERE id IN (SELECT MAX(id) FROM crawl_log GROUP BY kind, source) ORDER BY kind, source""").fetchall()
+        return render_template("sources.html", log=log)
+
+    # ----------------------------------------------------------------- API
+
+    def as_dicts(rows, drop=("readme",)):
+        return [{k: r[k] for k in r.keys() if k not in drop} for r in rows]
+
+    @app.route("/api/news")
+    def api_news():
+        a = request.args
+        rows, total = search_news(a.get("q", ""), a.get("platform", ""), a.get("source", ""), page_arg())
+        return jsonify(total=total, items=as_dicts(rows))
+
+    @app.route("/api/projects")
+    def api_projects():
+        a = request.args
+        rows, total = search_projects(a.get("q", ""), a.get("platform", ""), a.get("category", ""),
+                                      a.get("sort", ""), True, page_arg())
+        return jsonify(total=total, items=as_dicts(rows))
+
+    @app.route("/api/projects/<int:pid>/similar")
+    def api_similar(pid):
+        return jsonify([{"score": o["score"], "shared": o["shared"], **as_dicts([o["project"]])[0]}
+                        for o in overlaps_for(pid)])
+
+    @app.route("/api/sites")
+    def api_sites():
+        a = request.args
+        rows, total = list_sites(a.get("q", ""), a.get("kind", ""), a.get("platform", ""), a.get("sort", ""),
+                                 "active", page_arg())
+        return jsonify(total=total, items=as_dicts(rows))
+
+    @app.route("/api/web")
+    def api_web():
+        rows, total = search_pages(request.args.get("q", ""), page=page_arg())
+        items = [{k: r[k] for k in r.keys() if k != "snip"} | {"snippet": r["snip"].replace("\x02", "").replace("\x03", "")}
+                 for r in rows]
+        return jsonify(total=total, items=items)
+
+    @app.route("/api/check", methods=["GET", "POST"])
+    def api_check():
+        text = request.values.get("description", "")
+        return jsonify([{"score": round(r["score"], 3), "shared": r["shared"], **as_dicts([r["project"]])[0]}
+                        for r in check_idea(text)])
+
+    return app

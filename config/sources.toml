@@ -1,0 +1,183 @@
+# What Amigadex indexes. Edit freely; `python -m amigadex check-sources` tests
+# every feed URL and tells you which ones answer and parse.
+#
+# Feed URLs below are a starting list and must be verified before going live:
+# sites move their feeds, and several Amiga sites have no feed at all (those
+# need an HTML scraper, see README "Next steps").
+
+[[news]]
+name = "amiga-news.de"
+site = "https://www.amiga-news.de/en/"
+feed = "https://www.amiga-news.de/en/backend/news/index.rss"
+language = "en"
+
+[[news]]
+name = "amiga-news.de (DE)"
+site = "https://www.amiga-news.de/de/"
+feed = "https://www.amiga-news.de/de/backend/news/index.rss"
+language = "de"
+enabled = false   # same stories as the English feed; enable if you want German text indexed too
+
+[[news]]
+name = "AmigaWorld.net"
+site = "https://amigaworld.net/"
+feed = "https://amigaworld.net/modules/news/backend.php"
+language = "en"
+
+[[news]]
+name = "Generation Amiga"
+site = "https://www.generationamiga.com/"
+feed = "https://www.generationamiga.com/feed/"
+language = "en"
+
+[[news]]
+name = "Amiga Future"
+site = "https://www.amigafuture.de/"
+feed = "https://www.amigafuture.de/app.php/feed/news"
+language = "de"
+
+[[news]]
+name = "AmigaPortal.cz"
+site = "https://www.amigaportal.cz/"
+feed = "https://www.amigaportal.cz/rss.xml"
+language = "cs"
+
+[[news]]
+name = "Obligement"
+site = "https://www.obligement.free.fr/"
+feed = "https://obligement.free.fr/rss.xml"
+language = "fr"
+
+[[news]]
+name = "AROS news (aros.sourceforge.io)"
+site = "https://aros.sourceforge.io/"
+feed = "https://aros.sourceforge.io/news.xml"
+language = "en"
+platforms = ["aros"]
+
+[[news]]
+name = "MorphOS Team"
+site = "https://www.morphos-team.net/"
+feed = "https://www.morphos-team.net/news.xml"
+language = "en"
+platforms = ["morphos"]
+
+[[news]]
+name = "Aminet uploads"
+site = "https://aminet.net/"
+feed = "https://aminet.net/rss/new.xml"
+language = "en"
+enabled = false   # very high volume; better as its own "releases" section later
+
+[[news]]
+name = "r/amiga"
+site = "https://www.reddit.com/r/amiga/"
+feed = "https://www.reddit.com/r/amiga/.rss"
+language = "en"
+enabled = false   # community posts rather than news; decide if you want them
+
+
+
+# ---------------------------------------------------------------- community web
+# The crawler starts from these seeds, from every news source's `site`, and
+# from project homepages found on the forges; it then follows links to find
+# the rest of the community (forums, wikis, personal homepages, shops...).
+# Site owners opt out with robots.txt (User-agent: AmigadexBot) or a
+# <meta name="robots" content="noindex"> tag.
+[sites]
+max_pages = 40          # per site per crawl; override per seed with max_pages
+delay = 2.0             # seconds between two requests to the same site
+recrawl_days = 7
+probe_per_run = 200     # newly discovered sites checked per run
+sites_per_run = 100
+discovery_rounds = 2    # 2 = crawl known sites, then the sites they led to
+min_score = 3.0         # Amiga terms per 1000 words for a discovered site to be kept
+block = []              # extra hosts never to crawl, on top of the big platforms
+
+[[sites.seed]]
+url = "https://eab.abime.net/"
+kind = "forum"
+max_pages = 200
+
+[[sites.seed]]
+url = "https://www.amiga.org/"
+kind = "forum"
+max_pages = 150
+
+[[sites.seed]]
+url = "https://www.amigans.net/"
+kind = "forum"
+max_pages = 150
+
+[[sites.seed]]
+url = "https://morph.zone/"
+kind = "forum"
+max_pages = 150
+
+[[sites.seed]]
+url = "https://ae.amigalife.org/"
+kind = "forum"
+max_pages = 150
+
+[[sites.seed]]
+url = "https://www.a1k.org/"
+kind = "forum"
+max_pages = 150
+
+[[sites.seed]]
+url = "https://www.ppa.pl/"
+kind = "news"
+
+[[sites.seed]]
+url = "https://www.lemonamiga.com/"
+kind = "archive"
+
+[[sites.seed]]
+url = "https://hol.abime.net/"
+kind = "archive"
+
+[[sites.seed]]
+url = "https://www.amigalove.com/"
+
+[[sites.seed]]
+url = "https://wiki.amigaos.net/"
+kind = "wiki"
+
+# Amiga.directory is the hand-curated directory of the scene. Amigadex does
+# not copy it; with its maintainers' agreement it would be an excellent seed
+# for discovery, and Amigadex could link back to its entries.
+[[sites.seed]]
+url = "https://amiga.directory/"
+enabled = false
+
+[repos]
+include_forks = false
+
+[repos.github]
+# Set GITHUB_TOKEN in the environment; without it GitHub allows 10 searches a minute.
+queries = [
+  "topic:amiga",
+  "topic:amigaos",
+  "topic:amigaos3",
+  "topic:amigaos4",
+  "topic:aros",
+  "topic:morphos",
+  "topic:amiga-500",
+  "topic:amiga-1200",
+  "topic:amiga-emulator",
+  "topic:amiberry",
+  "topic:pistorm",
+  "amiga in:name,description",
+  "aros in:name,description",
+  "morphos in:name,description",
+  "amigaos in:readme",
+]
+
+[[repos.gitlab]]
+base = "https://gitlab.com"
+queries = ["topic:amiga", "topic:aros", "topic:morphos", "amiga"]
+
+[[repos.gitea]]
+name = "codeberg"
+base = "https://codeberg.org"
+queries = ["topic:amiga", "amiga", "aros", "morphos"]

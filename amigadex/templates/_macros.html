@@ -1,0 +1,65 @@
+{% macro platform_tags(value) -%}
+  {% for p in (value or '').split() %}<span class="tag tag-{{ p }}">{{ PLATFORM_LABELS.get(p, p) }}</span>{% endfor %}
+{%- endmacro %}
+
+{% macro news_item(n) -%}
+<li class="news">
+  <a class="title" href="{{ n.url }}" rel="noopener">{{ n.title }}</a>
+  <div class="meta">{{ n.source }} · {{ (n.published or n.fetched) | ago }} {{ platform_tags(n.platforms) }}</div>
+  {% if n.summary %}<p>{{ n.summary | truncate(260) }}</p>{% endif %}
+</li>
+{%- endmacro %}
+
+{% macro project_item(p, score=None, shared=None) -%}
+<li class="project{% if p.archived %} archived{% endif %}">
+  <div class="head">
+    <a class="title" href="{{ url_for('project_page', pid=p.id) }}">{{ p.full_name }}</a>
+    <span class="forge">{{ p.forge }}</span>
+    {% if score is not none %}<span class="score" title="Similarity">{{ (score * 100) | round | int }}% match</span>{% endif %}
+  </div>
+  {% if p.description %}<p>{{ p.description | truncate(220) }}</p>{% endif %}
+  <div class="meta">
+    ★ {{ p.stars }} · {{ p.language or 'n/a' }} · {{ p.category }} · pushed {{ p.pushed | ago }}
+    {% if p.archived %}· <strong>archived</strong>{% endif %}
+    {% if p.overlap_count %}· <a href="{{ url_for('project_page', pid=p.id) }}#similar">{{ p.overlap_count }} similar</a>{% endif %}
+    {{ platform_tags(p.platforms) }}
+  </div>
+  {% if shared %}<div class="shared">Shared: {% for w in shared %}<code>{{ w }}</code> {% endfor %}</div>{% endif %}
+</li>
+{%- endmacro %}
+
+{% macro pager(page, pages, args) -%}
+{% if pages > 1 %}
+<nav class="pager">
+  {% if page > 1 %}<a href="?{{ args | pager_args(page - 1) }}">← Newer</a>{% endif %}
+  <span>Page {{ page }} of {{ pages }}</span>
+  {% if page < pages %}<a href="?{{ args | pager_args(page + 1) }}">Older →</a>{% endif %}
+</nav>
+{% endif %}
+{%- endmacro %}
+
+{% macro page_item(r, show_site=True) -%}
+<li class="webpage">
+  <a class="title" href="{{ r.url }}" rel="noopener">{{ r.title or r.url }}</a>
+  <div class="url">{{ r.url | truncate(90) }}</div>
+  {% if r.snip %}<p>{{ r.snip | snippet }}</p>{% endif %}
+  {% if show_site %}<div class="meta"><a href="{{ url_for('site_page', sid=r.site_id) }}">{{ r.site_title or r.host }}</a>
+    {% if r.kind %}· {{ r.kind }}{% endif %}</div>{% endif %}
+</li>
+{%- endmacro %}
+
+{% macro site_item(s) -%}
+<li class="site{% if s.status == 'dead' %} archived{% endif %}">
+  <div class="head">
+    <a class="title" href="{{ url_for('site_page', sid=s.id) }}">{{ s.title or s.host }}</a>
+    {% if s.kind %}<span class="forge">{{ s.kind }}</span>{% endif %}
+  </div>
+  <div class="url"><a href="{{ s.home }}" rel="noopener">{{ s.host }}</a></div>
+  {% if s.description %}<p>{{ s.description | truncate(200) }}</p>{% endif %}
+  <div class="meta">
+    {{ s.pages }} page{{ 's' if s.pages != 1 }} indexed{% if s.inbound %} · linked from {{ s.inbound }} site{{ 's' if s.inbound > 1 }}{% endif %}
+    · {% if s.status == 'dead' %}<strong>not answering</strong> since {{ s.last_ok | ago or 'ever' }}{% else %}seen {{ s.last_ok | ago }}{% endif %}
+    {{ platform_tags(s.platforms) }}
+  </div>
+</li>
+{%- endmacro %}

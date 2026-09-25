@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>Sample Amiga news</title><link>https://example.org/</link>
+<item><title>AROS: exFAT handler now reads USB sticks on the Raspberry Pi 4</title>
+<link>https://example.org/news/1</link><pubDate>Tue, 23 Sep 2026 10:00:00 GMT</pubDate>
+<description><![CDATA[<p>The native AArch64 <b>exfat-handler</b> for AROS mounts exFAT media.</p>]]></description></item>
+<item><title>MorphOS 3.20 released</title><link>https://example.org/news/2</link>
+<pubDate>Mon, 22 Sep 2026 08:00:00 GMT</pubDate><description>New MorphOS release with an updated browser.</description></item>
+<item><title>New PiStorm firmware for the A1200</title><link>https://example.org/news/3</link>
+<pubDate>Sun, 21 Sep 2026 08:00:00 GMT</pubDate><description>Faster 68k emulation on the Raspberry Pi based accelerator.</description></item>
+<item><title></title><link>https://example.org/news/empty</link></item>
+</channel></rss>

@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_item, platform_tags with context %}
+{% block title %}{{ site.title or site.host }} · Amigadex{% endblock %}
+{% block body %}
+<article class="detail">
+  <h1>{{ site.title or site.host }} {% if site.kind %}<span class="forge">{{ site.kind }}</span>{% endif %}</h1>
+  {% if site.description %}<p class="lead">{{ site.description }}</p>{% endif %}
+  <p><a class="button" href="{{ site.home }}" rel="noopener">Visit {{ site.host }}</a></p>
+  <dl>
+    <dt>Status</dt><dd>{% if site.status == 'dead' %}<strong>Not answering</strong>, last seen {{ site.last_ok | ago or 'never' }}{% else %}Online, checked {{ site.last_ok | ago }}{% endif %}</dd>
+    <dt>Platforms</dt><dd>{{ platform_tags(site.platforms) or '—' }}</dd>
+    <dt>Pages indexed</dt><dd>{{ site.pages }}</dd>
+    <dt>Found</dt><dd>{{ site.first_seen | ago }},
+      {% if via %}through a link on <a href="{{ url_for('site_page', sid=via.id) }}">{{ via.title or via.host }}</a>
+      {% elif site.origin == 'seed:project' %}as the homepage of a project
+      {% elif site.origin == 'seed:news' %}as a news source
+      {% else %}as a starting point of the crawl{% endif %}</dd>
+    {% if projects %}<dt>Projects</dt><dd>{% for p in projects %}<a href="{{ url_for('project_page', pid=p.id) }}">{{ p.full_name }}</a>{{ ', ' if not loop.last }}{% endfor %}</dd>{% endif %}
+  </dl>
+</article>
+
+<section>
+  <h2>Search this site</h2>
+  <form class="filters"><input name="q" value="{{ q }}" placeholder="Search in {{ site.host }}"><button>Search</button></form>
+  {% if q %}
+  <ul class="list">{% for r in found %}{{ page_item(r, show_site=False) }}{% else %}<li class="empty">Nothing found on this site.</li>{% endfor %}</ul>
+  {% else %}
+  <ul class="plain">{% for r in recent %}<li><a href="{{ r.url }}" rel="noopener">{{ r.title }}</a></li>{% endfor %}</ul>
+  {% endif %}
+</section>
+
+<div class="cols">
+  <section>
+    <h2>Linked from <span class="count">{{ inbound|length }}</span></h2>
+    <ul class="plain">{% for s in inbound %}<li><a href="{{ url_for('site_page', sid=s.id) }}">{{ s.title or s.host }}</a>
+      <span class="meta">{{ s.kind }} · {{ s.count }} link{{ 's' if s.count > 1 }}</span></li>{% else %}<li class="empty">No known site links here.</li>{% endfor %}</ul>
+  </section>
+  <section>
+    <h2>Links to <span class="count">{{ outbound|length }}</span></h2>
+    <ul class="plain">{% for s in outbound %}<li><a href="{{ url_for('site_page', sid=s.id) }}">{{ s.title or s.host }}</a>
+      <span class="meta">{{ s.kind }} · {{ s.count }} link{{ 's' if s.count > 1 }}</span></li>{% else %}<li class="empty">No links to other community sites.</li>{% endfor %}</ul>
+  </section>
+</div>
+{% endblock %}

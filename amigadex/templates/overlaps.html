@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Overlaps · Amigadex{% endblock %}
+{% block body %}
+<h1>Projects that may be doing the same work</h1>
+<p class="lead">Groups of projects whose name, description, topics and README are very similar.
+The detection is automatic and will make mistakes; treat each group as a question, not a verdict.
+The first project in each group is the most starred one that is not archived, a natural place to pool effort.</p>
+{% for c in clusters %}
+<section class="cluster">
+  <h2>{{ c.members|length }} projects around {% for w in c.shared[:4] %}<code>{{ w }}</code> {% endfor %}</h2>
+  <table>
+    <thead><tr><th>Project</th><th>Stars</th><th>Last push</th><th>Platforms</th></tr></thead>
+    <tbody>
+    {% for p in c.members %}
+      <tr class="{{ 'archived' if p.archived }}">
+        <td><a href="{{ url_for('project_page', pid=p.id) }}">{{ p.full_name }}</a>
+            <span class="forge">{{ p.forge }}</span>
+            {% if loop.first and not p.archived %}<span class="tag lead-tag">most starred</span>{% endif %}
+            <div class="desc">{{ p.description | truncate(140) }}</div></td>
+        <td>{{ p.stars }}</td>
+        <td>{{ p.pushed | ago }}{% if p.archived %} · archived{% endif %}</td>
+        <td>{{ p.platforms }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% else %}
+<p class="empty">No overlaps computed yet. Run <code>python -m amigadex overlaps</code>.</p>
+{% endfor %}
+{% endblock %}
