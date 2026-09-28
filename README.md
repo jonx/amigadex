@@ -94,6 +94,12 @@ blocked.
 
 ## Next steps
 
+- Read datagubbe.se (in-depth articles on the Amiga and on the design of old
+  systems): check whether it publishes a feed to add as a news source, and
+  whether some articles belong in the community-web seeds. Deferred on
+  2026-09-28 because the network policy of the working environment blocked the
+  site.
+
 - Read `sitemap.xml` where sites publish one, to crawl large forums efficiently.
 - Use the community web crawl to find news on sites without a feed.
 - Aminet, OS4Depot and MorphOS-Storage as a "releases" section, since

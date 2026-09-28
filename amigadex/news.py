@@ -9,7 +9,7 @@ import requests
 
 from . import tagging
 
-USER_AGENT = "Amigadex/0.1 (+https://github.com/jonx/aros-raspi; news indexer)"
+USER_AGENT = "AmigadexBot/0.1 (+https://amigadex.com/bot)"
 _TAG_RE = re.compile(r"<[^>]+>")
 _WS_RE = re.compile(r"\s+")
 
