@@ -34,7 +34,6 @@ Screenshots with the demo data: [home](docs/home.png), [search](docs/search.png)
 ## Try it
 
 ```sh
-cd amigadex
 pip install -r requirements.txt
 python -m amigadex demo      # fictional sample data, to see the site
 python -m amigadex serve     # http://127.0.0.1:8000
