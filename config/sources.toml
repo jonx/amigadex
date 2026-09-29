@@ -55,7 +55,7 @@ site = "https://aros.sourceforge.io/"
 feed = "https://aros.sourceforge.io/news.xml"
 language = "en"
 platforms = ["aros"]
-# 403 from the working environment on 2026-09-29 (SourceForge bot protection?); check from the server
+enabled = false   # news.xml is 404 from Azure too, and no feed found on the site (2026-09-29); needs a scraper of /news/
 
 [[news]]
 name = "MorphOS Team"

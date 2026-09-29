@@ -139,7 +139,7 @@ blocked.
   whether some articles belong in the community-web seeds. Deferred on
   2026-09-28 because the network policy of the working environment blocked the
   site.
-- Obligement and MorphOS Team publish no feed: scrape their news pages, or
+- Obligement, MorphOS Team and AROS publish no feed: scrape their news pages, or
   pick the news out of the community web crawl.
 
 - Read `sitemap.xml` where sites publish one, to crawl large forums efficiently.
