@@ -430,6 +430,10 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
                 error = str(exc)
         return render_template("submit.html", form=form, error=error, added=added, rows=submit.recent(conn()))
 
+    @app.route("/favicon.ico")
+    def favicon():
+        return redirect(url_for("static", filename="favicon.svg"), code=301)
+
     @app.route("/feeds")
     def feeds_page():
         return render_template("feeds.html", base=request.host_url.rstrip("/"))
