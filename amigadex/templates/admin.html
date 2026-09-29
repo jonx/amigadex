@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Admin · Amigadex{% endblock %}
+{% block body %}
+<h1>Admin</h1>
+<p class="lead">Signed in as {{ user.login }}. Everything here is also written to the admin log below.</p>
+
+<section>
+  <h2>Index</h2>
+  <p>{{ stats.news }} news · {{ stats.projects }} projects ({{ stats.rejected }} rejected) · {{ stats.sites }} sites, {{ stats.candidates }} candidates, {{ stats.pages }} pages ·
+     {{ stats.vectors }} vectors ({{ 'API key set' if vectors_on else 'no API key' }}) · {{ stats.overlaps }} overlaps by {{ method }}</p>
+  <div class="filters">
+    {% for cmd in runnable %}
+    <form method="post" action="{{ url_for('admin_run', command=cmd) }}" class="inline">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button>Run {{ cmd }} now</button></form>
+    {% endfor %}
+  </div>
+  <p class="hint">A run starts in the background and refuses to overlap another crawl; its outcome shows on <a href="{{ url_for('sources_page') }}">sources</a> and in the container log.</p>
+</section>
+
+<section>
+  <h2>Pending submissions <span class="count">{{ pending|length }}</span></h2>
+  {% if pending %}
+  <table>
+    <thead><tr><th>Address</th><th>Kind</th><th>Note</th><th>Submitted</th><th></th></tr></thead>
+    <tbody>
+    {% for s in pending %}
+      <tr><td><a href="{{ s.url }}" rel="noopener nofollow">{{ s.url | truncate(70) }}</a></td><td>{{ s.kind }}</td>
+          <td>{{ s.note }}</td><td>{{ s.submitted | ago }}</td>
+          <td class="actions">
+            <form method="post" action="{{ url_for('admin_submission', sid=s.id, action='check') }}" class="inline"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="back" value="/admin"><button>Check now</button></form>
+            <form method="post" action="{{ url_for('admin_submission', sid=s.id, action='reject') }}" class="inline"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="back" value="/admin"><input name="why" placeholder="why (optional)"><button>Decline</button></form>
+          </td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="empty">Nothing waiting.</p>{% endif %}
+</section>
+
+<section>
+  <h2>Last runs</h2>
+  <table>
+    <thead><tr><th>Kind</th><th>Source</th><th>Started</th><th>Status</th></tr></thead>
+    <tbody>{% for r in runs %}<tr><td>{{ r.kind }}</td><td>{{ r.source }}</td><td>{{ r.started | ago }}</td><td class="{{ 'ok' if r.ok else 'fail' }}">{{ r.message }}</td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+
+<section>
+  <h2>Recent errors <span class="count">{{ errors|length }}</span></h2>
+  {% if errors %}<ul class="plain">{% for e in errors %}<li>{{ e.at | ago }} · {{ e.place }} · <span class="fail">{{ e.error }}</span></li>{% endfor %}</ul>
+  <p class="hint">Tracebacks on <a href="{{ url_for('sources_page') }}">sources</a>.</p>{% else %}<p class="empty">None.</p>{% endif %}
+</section>
+
+<section>
+  <h2>Admin log</h2>
+  {% if actions %}<ul class="plain">{% for a in actions %}<li>{{ a.at | ago }} · {{ a.who }} · {{ a.action }} {{ a.target }}</li>{% endfor %}</ul>
+  {% else %}<p class="empty">Nothing yet.</p>{% endif %}
+</section>
+{% endblock %}

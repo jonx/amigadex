@@ -157,13 +157,15 @@ def _fetch_repo(url, tokens, sessions, log):
     return row, 200
 
 
-def process(conn, tokens=None, log=print, sessions=None, session=None):
-    """Handle every pending submission. Returns how many were processed."""
+def process(conn, tokens=None, log=print, sessions=None, session=None, only=None):
+    """Handle every pending submission (or just the one with id `only`). Returns how many were processed."""
     tokens, sessions = tokens or {}, sessions or {}
     session = session or requests.Session()
     session.headers.setdefault("User-Agent", news.USER_AGENT)
     done = 0
-    for sub in conn.execute("SELECT * FROM submissions WHERE status='pending' ORDER BY id").fetchall():
+    pending = conn.execute("SELECT * FROM submissions WHERE status='pending' AND (? IS NULL OR id = ?) ORDER BY id",
+                           (only, only)).fetchall()
+    for sub in pending:
         done += 1
         try:
             have = known(conn, sub["kind"], sub["url"])

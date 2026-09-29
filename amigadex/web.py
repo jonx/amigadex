@@ -1,13 +1,15 @@
 """The website. Server-rendered pages plus a small JSON API with the same data."""
 
-from datetime import datetime, timezone
+import os
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 
-from flask import Flask, abort, g, jsonify, render_template, request, url_for
+from flask import Flask, abort, g, jsonify, redirect, render_template, request, url_for
 from markupsafe import Markup, escape
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import DEFAULT_DB, db, embeddings, feeds, load_sources, scheduler, similarity, submit, tagging
+from . import (DEFAULT_DB, auth, db, embeddings, feeds, load_sources, scheduler, similarity, submit, tagging,
+               tokens_from_env)
 
 PAGE = 25
 CANDIDATES = 200          # results each ranker contributes to the hybrid fusion
@@ -35,13 +37,20 @@ SORTS = {
 }
 
 
-def create_app(db_path=DEFAULT_DB):
+def create_app(db_path=DEFAULT_DB, oauth_http=None):
     app = Flask(__name__)
     # Behind App Service (or nginx) the app sees http; the proxy's headers say what the visitor used,
     # and the feeds' self links must carry it.
     app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
     app.config["DB"] = db.working_copy(db_path)     # on Azure a local copy of the database on the /home share
     db.ensure_healthy(app.config["DB"], log=lambda m: print(m, flush=True))
+    app.config["STORE"] = db_path
+    with db.connect(app.config["DB"]) as boot:
+        app.config["SECRET_KEY"] = auth.secret_key(boot)
+    boot.close()
+    app.config.update(PERMANENT_SESSION_LIFETIME=timedelta(days=auth.COOKIE_DAYS), SESSION_COOKIE_HTTPONLY=True,
+                      SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_SECURE=not os.environ.get("AMIGADEX_DEV"))
+    auth.register(app, oauth_http)
     index_cache = {}
     scheduler.start(db_path, scheduler.hours_from_env())
 
@@ -485,6 +494,105 @@ def create_app(db_path=DEFAULT_DB):
             """SELECT kind, source, started, ok, items, message FROM crawl_log
                WHERE id IN (SELECT MAX(id) FROM crawl_log GROUP BY kind, source) ORDER BY kind, source""").fetchall()
         return render_template("sources.html", log=log, errors=db.recent_errors(conn()))
+
+    # --------------------------------------------------------------- admin
+
+    RUNNABLE = ("submissions", "news", "repos", "sites", "embed", "overlaps", "update")
+
+    def admin_note(action, target=""):
+        conn().execute("INSERT INTO admin_log (at, who, action, target) VALUES (?, ?, ?, ?)",
+                       (datetime.now(timezone.utc).replace(microsecond=0).isoformat(), auth.current_user()["login"], action, target[:300]))
+        conn().commit()
+
+    def back(default="/"):
+        ref = request.form.get("back") or request.referrer or default
+        return redirect(ref if ref.startswith("/") or ref.startswith(request.host_url) else default)
+
+    @app.route("/admin")
+    @auth.admin_required
+    def admin_page():
+        pending = conn().execute("SELECT * FROM submissions WHERE status = 'pending' ORDER BY id").fetchall()
+        runs = conn().execute(
+            """SELECT kind, source, started, ok, items, message FROM crawl_log
+               WHERE id IN (SELECT MAX(id) FROM crawl_log GROUP BY kind) ORDER BY started DESC""").fetchall()
+        actions = conn().execute("SELECT * FROM admin_log ORDER BY id DESC LIMIT 30").fetchall()
+        stats = conn().execute(
+            """SELECT (SELECT COUNT(*) FROM news) AS news, (SELECT COUNT(*) FROM projects) AS projects,
+                      (SELECT COUNT(*) FROM sites WHERE status='active') AS sites, (SELECT COUNT(*) FROM pages) AS pages,
+                      (SELECT COUNT(*) FROM embeddings) AS vectors, (SELECT COUNT(*) FROM overlaps) AS overlaps,
+                      (SELECT COUNT(*) FROM rejected) AS rejected, (SELECT COUNT(*) FROM sites WHERE status='candidate') AS candidates""").fetchone()
+        return render_template("admin.html", pending=pending, runs=runs, actions=actions, stats=stats, runnable=RUNNABLE,
+                               errors=db.recent_errors(conn(), 10), method=db.get_meta(conn(), "overlaps_method", "tfidf"),
+                               vectors_on=embeddings.available())
+
+    @app.route("/admin/run/<command>", methods=["POST"])
+    @auth.admin_required
+    def admin_run(command):
+        if command not in RUNNABLE:
+            abort(404)
+        scheduler.run_command(app.config["STORE"], command)
+        admin_note("run", command)
+        return back("/admin")
+
+    @app.route("/admin/submissions/<int:sid>/<action>", methods=["POST"])
+    @auth.admin_required
+    def admin_submission(sid, action):
+        sub = conn().execute("SELECT * FROM submissions WHERE id = ?", (sid,)).fetchone()
+        if sub is None or action not in ("check", "reject"):
+            abort(404)
+        if action == "check":
+            submit.process(conn(), tokens_from_env(), log=lambda m: print(m, flush=True), only=sid)
+        else:
+            conn().execute("UPDATE submissions SET status='rejected', processed=?, message=? WHERE id=?",
+                           (datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+                            f"Declined by a maintainer. {request.form.get('why', '').strip()}".strip(), sid))
+            conn().commit()
+        admin_note(f"submission {action}", sub["url"])
+        return back("/submit")
+
+    @app.route("/admin/projects/<int:pid>/remove", methods=["POST"])
+    @auth.admin_required
+    def admin_remove_project(pid):
+        p = conn().execute("SELECT * FROM projects WHERE id = ?", (pid,)).fetchone()
+        if p is None:
+            abort(404)
+        conn().execute("DELETE FROM projects WHERE id = ?", (pid,))
+        conn().execute("INSERT OR REPLACE INTO rejected VALUES (?, ?, ?)", (p["forge"], p["full_name"], p["pushed"]))
+        conn().execute("DELETE FROM embeddings WHERE kind = 'project' AND id = ?", (pid,))
+        conn().commit()
+        admin_note("project removed", f"{p['forge']} {p['full_name']}")
+        return redirect(url_for("projects_page"))
+
+    @app.route("/admin/sites/<int:sid>/<action>", methods=["POST"])
+    @auth.admin_required
+    def admin_site(sid, action):
+        site = conn().execute("SELECT * FROM sites WHERE id = ?", (sid,)).fetchone()
+        if site is None:
+            abort(404)
+        if action == "block":
+            conn().execute("DELETE FROM pages WHERE site_id = ?", (sid,))
+            conn().execute("UPDATE sites SET status='blocked', pages=0, last_error='blocked by a maintainer' WHERE id=?", (sid,))
+        elif action == "recrawl":
+            conn().execute("UPDATE sites SET status='active', last_crawled=NULL, last_error='' WHERE id=?", (sid,))
+        elif action == "kind" and request.form.get("kind", "") in SITE_KINDS + [""]:
+            conn().execute("UPDATE sites SET kind=? WHERE id=?", (request.form.get("kind", ""), sid))
+        else:
+            abort(404)
+        conn().commit()
+        admin_note(f"site {action}", f"{site['host']} {request.form.get('kind', '')}".strip())
+        return back(url_for("sites_page")) if action == "block" else redirect(url_for("site_page", sid=sid))
+
+    @app.route("/admin/news/<int:nid>/delete", methods=["POST"])
+    @auth.admin_required
+    def admin_delete_news(nid):
+        n = conn().execute("SELECT url, title FROM news WHERE id = ?", (nid,)).fetchone()
+        if n is None:
+            abort(404)
+        conn().execute("DELETE FROM news WHERE id = ?", (nid,))
+        conn().execute("DELETE FROM embeddings WHERE kind = 'news' AND id = ?", (nid,))
+        conn().commit()
+        admin_note("news deleted", n["url"])
+        return back(url_for("news_page"))
 
     # --------------------------------------------------------------- feeds
 

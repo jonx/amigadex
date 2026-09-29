@@ -103,3 +103,9 @@ pre { background: var(--panel); border: 1px solid var(--line); border-radius: va
 .subject { font-weight: 400; font-size: .85rem; margin-left: 8px; }
 .label-same-thing { background: var(--orange); color: #111; }
 .label-mirror, .label-same-author, .label-copy { background: var(--line); color: var(--muted); }
+.account { margin-left: auto; font-size: .85rem; color: var(--muted); white-space: nowrap; }
+.account a { color: inherit; }
+form.inline { display: inline; }
+button.link { background: none; border: 0; padding: 0; color: var(--muted); text-decoration: underline; cursor: pointer; font: inherit; font-size: .85rem; }
+.admin { margin-top: 12px; padding-top: 8px; border-top: 1px dashed var(--line); }
+.actions form { margin-right: 6px; }

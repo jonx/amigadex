@@ -47,6 +47,15 @@ def run_once(db_path):
         f.write(time.strftime("%Y-%m-%dT%H:%M:%SZ\n", time.gmtime()))
 
 
+def run_command(db_path, command):
+    """Run one crawl command now, in a background thread (the crawl lock refuses a second concurrent crawl)."""
+    def target():
+        print(f"[scheduler] {command} requested from the site", flush=True)
+        result = subprocess.run([sys.executable, "-m", "amigadex", command, "--db", db_path], cwd=str(ROOT), check=False)
+        print(f"[scheduler] {command} finished with exit code {result.returncode}", flush=True)
+    threading.Thread(target=target, name=f"amigadex-{command}", daemon=True).start()
+
+
 def _loop(db_path, hours, first_delay):
     time.sleep(first_delay)
     while True:

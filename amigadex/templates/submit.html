@@ -26,7 +26,11 @@ MorphOS somewhere, a site is probed like any other, a feed must parse. The resul
       <tr><td><a href="{{ s.url }}" rel="noopener nofollow">{{ s.url | truncate(70) }}</a>
               {% if s.note %}<div class="desc">{{ s.note | truncate(120) }}</div>{% endif %}</td>
           <td>{{ s.kind }}</td><td>{{ s.submitted | ago }}</td>
-          <td class="{{ {'accepted': 'ok', 'rejected': 'fail'}.get(s.status, '') }}">{{ s.status }}{% if s.message %} · {{ s.message }}{% endif %}</td></tr>
+          <td class="{{ {'accepted': 'ok', 'rejected': 'fail'}.get(s.status, '') }}">{{ s.status }}{% if s.message %} · {{ s.message }}{% endif %}
+            {% if user and user.admin and s.status == 'pending' %}
+            <form method="post" action="{{ url_for('admin_submission', sid=s.id, action='check') }}" class="inline"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button>Check now</button></form>
+            <form method="post" action="{{ url_for('admin_submission', sid=s.id, action='reject') }}" class="inline"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button>Decline</button></form>
+            {% endif %}</td></tr>
     {% else %}
       <tr><td colspan="4" class="empty">Nothing submitted yet.</td></tr>
     {% endfor %}

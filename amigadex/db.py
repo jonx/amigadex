@@ -218,6 +218,15 @@ CREATE TABLE IF NOT EXISTS errors (
     trace   TEXT NOT NULL DEFAULT ''
 );
 
+-- What the maintainers did from the site, for the record.
+CREATE TABLE IF NOT EXISTS admin_log (
+    id     INTEGER PRIMARY KEY,
+    at     TEXT NOT NULL,
+    who    TEXT NOT NULL,
+    action TEXT NOT NULL,
+    target TEXT NOT NULL DEFAULT ''
+);
+
 -- Small key/value store: versions of rules applied to the data, so a deploy
 -- with new rules can re-process what is already stored.
 CREATE TABLE IF NOT EXISTS meta (
@@ -288,7 +297,7 @@ def set_meta(conn, key, value):
 # Base tables, in an order that respects foreign keys. FTS tables are rebuilt by
 # the triggers as rows are inserted.
 BASE_TABLES = ["news", "projects", "overlaps", "sites", "pages", "site_links", "rejected", "crawl_log",
-               "submissions", "feeds", "embeddings", "meta", "errors"]
+               "submissions", "feeds", "embeddings", "meta", "errors", "admin_log"]
 
 
 def quick_check(path):

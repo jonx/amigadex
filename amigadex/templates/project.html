@@ -16,6 +16,12 @@
     <dt>Last push</dt><dd>{{ p.pushed | ago }}{% if p.archived %} · archived{% endif %}</dd>
     {% if p.topics %}<dt>Topics</dt><dd>{% for t in p.topics.split() %}<code>{{ t }}</code> {% endfor %}</dd>{% endif %}
   </dl>
+  {% if user and user.admin %}
+  <form method="post" action="{{ url_for('admin_remove_project', pid=p.id) }}" class="admin" onsubmit="return confirm('Remove {{ p.full_name }} from the index?')">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <button>Not an Amiga project: remove</button> <span class="hint">It stays out until its next push.</span>
+  </form>
+  {% endif %}
 </article>
 
 {% if similar %}

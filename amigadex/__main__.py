@@ -24,15 +24,8 @@ import tempfile
 
 import requests
 
-from . import DEFAULT_DB, DEFAULT_SOURCES, ROOT, db, embeddings, load_sources, news, repos, similarity, sites, submit
-
-
-def tokens_from_env():
-    return {
-        "github": os.environ.get("GITHUB_TOKEN"),
-        "gitlab": os.environ.get("GITLAB_TOKEN"),
-        "codeberg": os.environ.get("CODEBERG_TOKEN"),
-    }
+from . import (DEFAULT_DB, DEFAULT_SOURCES, ROOT, db, embeddings, load_sources, news, repos, similarity, sites, submit,
+               tokens_from_env)
 
 
 def check_sources(cfg):

@@ -12,3 +12,12 @@ DEFAULT_SOURCES = os.environ.get("AMIGADEX_SOURCES", str(ROOT / "config" / "sour
 def load_sources(path=DEFAULT_SOURCES):
     with open(path, "rb") as f:
         return tomllib.load(f)
+
+
+def tokens_from_env():
+    """Forge API tokens, read-only, from the environment."""
+    return {
+        "github": os.environ.get("GITHUB_TOKEN"),
+        "gitlab": os.environ.get("GITLAB_TOKEN"),
+        "codeberg": os.environ.get("CODEBERG_TOKEN"),
+    }

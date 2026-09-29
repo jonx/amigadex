@@ -17,6 +17,18 @@
       {% else %}as a starting point of the crawl{% endif %}</dd>
     {% if projects %}<dt>Projects</dt><dd>{% for p in projects %}<a href="{{ url_for('project_page', pid=p.id) }}">{{ p.full_name }}</a>{{ ', ' if not loop.last }}{% endfor %}</dd>{% endif %}
   </dl>
+  {% if user and user.admin %}
+  <div class="admin filters">
+    <form method="post" action="{{ url_for('admin_site', sid=site.id, action='kind') }}" class="inline">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <select name="kind"><option value="">kind: unknown</option>{% for k in ['forum', 'news', 'wiki', 'archive', 'shop', 'project', 'personal', 'other'] %}<option {{ 'selected' if site.kind == k }}>{{ k }}</option>{% endfor %}</select>
+      <button>Set kind</button></form>
+    <form method="post" action="{{ url_for('admin_site', sid=site.id, action='recrawl') }}" class="inline">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button>Crawl again at the next run</button></form>
+    <form method="post" action="{{ url_for('admin_site', sid=site.id, action='block') }}" class="inline" onsubmit="return confirm('Block {{ site.host }} and drop its pages?')">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button>Block this site</button></form>
+  </div>
+  {% endif %}
 </article>
 
 <section>

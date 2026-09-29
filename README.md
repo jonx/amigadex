@@ -86,6 +86,7 @@ their feeds: run `check-sources` when a source stops delivering.
 | Submissions | `amigadex/submit.py` | `/submit` stores a URL with a status; `update` fetches a repository from its forge and applies the relevance filter, queues a site as a crawl candidate (probed first), reads a feed and keeps it as a news source in the database. A hidden form field and a per-address hourly limit keep simple bots out |
 | Search by meaning | `amigadex/embeddings.py` | One vector per project and news item from the OpenAI embeddings API (`OPENAI_API_KEY`; without it, words only), 256 dimensions as BLOBs in SQLite, dot products over a numpy matrix. Project search fuses BM25 and vectors by reciprocal rank; a news search with no word match falls back to meaning; "Does it exist?" and each project page use vectors first. Unchanged texts are never embedded twice |
 | Feeds out | `amigadex/feeds.py` | Atom and RSS 2.0 of news, projects and sites, with the pages' filters |
+| Sign-in and admin | `amigadex/auth.py`, `templates/admin.html` | GitHub OAuth without scope, signed session cookie, maintainers from `AMIGADEX_ADMINS`, CSRF-protected admin actions, admin log |
 | Website and JSON API | `amigadex/web.py`, `templates/` | Flask, server-rendered, works without JavaScript |
 | Deployment | `startup.sh`, `amigadex/scheduler.py`, `infra/`, `.github/workflows/` | gunicorn start, the in-process crawl schedule, Azure web app creation, GitHub Actions test and deploy |
 
@@ -146,6 +147,42 @@ The B1 plan has one core and 1.75 GB shared with the other apps on it. Keep
 `sites_per_run` and `max_pages` in `config/sources.toml` modest, and watch the
 crawl output in the container log (`az webapp log tail`, lines starting
 with `[scheduler]`) after the first real crawls.
+
+## Signing in and maintaining the site
+
+"Sign in with GitHub" works like on the aros-pkg portal: the OAuth app asks
+for no scope, Amigadex reads the account's login and number from the public
+profile, keeps no token, and stores the login in a signed cookie for 30
+days. The logins in `AMIGADEX_ADMINS` are the maintainers. Signed in as
+one, you get:
+
+- `/admin`: the index in numbers, "run now" buttons for every crawl step
+  (they start in the background and never overlap a running crawl), the
+  pending submissions with "check now" and "decline", the last runs, the
+  last errors, and the admin log;
+- on a project page, "not an Amiga project: remove" (it stays out until
+  its next push); on a site page, set its kind, crawl it again, or block it
+  and drop its pages; on the news pages, delete an item; on `/submit`,
+  check or decline a pending submission.
+
+Every action is written to the admin log with who did it. Forms carry a
+CSRF token bound to the session.
+
+One-time setup: on GitHub, Settings > Developer settings > OAuth Apps >
+New OAuth App, with the site as homepage and
+`https://<site>/auth/github/callback` as the authorization callback URL.
+Then these settings on the web app (Azure portal > Configuration, or
+`az webapp config appsettings set`):
+
+| Setting | Value |
+| --- | --- |
+| `GITHUB_OAUTH_CLIENT_ID` | the OAuth app's client ID |
+| `GITHUB_OAUTH_CLIENT_SECRET` | its client secret |
+| `AMIGADEX_ADMINS` | the maintainers' GitHub logins, comma-separated |
+| `AMIGADEX_SECRET_KEY` | optional; signs the cookies. Without it a key is generated once and kept in the database |
+
+Without the two OAuth settings the sign-in link does not show and the
+admin routes answer 403.
 
 ## Crawling etiquette
 
