@@ -26,11 +26,11 @@
 </section>
 {% endif %}
 <section id="similar">
-  <h2>Projects that share vocabulary <span class="count">{{ overlaps|length }}</span></h2>
+  <h2>Projects that may do the same thing <span class="count">{{ overlaps|length }}</span></h2>
   {% if overlaps %}
-  <p class="hint">These projects share vocabulary with {{ p.name }}. If they solve the same problem,
+  <p class="hint">Closest projects to {{ p.name }} in the index. If they solve the same problem,
      the maintainers may gain more from collaborating than from building in parallel.</p>
-  <ul class="list">{% for o in overlaps %}{{ project_item(o.project, o.score, o.shared) }}{% endfor %}</ul>
+  <ul class="list">{% for o in overlaps %}{{ project_item(o.project, o.score, o.shared, o.label) }}{% endfor %}</ul>
   {% else %}
   <p class="empty">No close match found in the index.</p>
   {% endif %}

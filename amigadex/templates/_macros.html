@@ -10,12 +10,13 @@
 </li>
 {%- endmacro %}
 
-{% macro project_item(p, score=None, shared=None) -%}
+{% macro project_item(p, score=None, shared=None, label=None) -%}
 <li class="project{% if p.archived %} archived{% endif %}">
   <div class="head">
     <a class="title" href="{{ url_for('project_page', pid=p.id) }}">{{ p.full_name }}</a>
     <span class="forge">{{ p.forge }}</span>
     {% if score is not none %}<span class="score" title="Similarity">{{ (score * 100) | round | int }}% match</span>{% endif %}
+    {% if label %}<span class="tag label-{{ label | replace(' ', '-') }}">{{ label }}</span>{% endif %}
   </div>
   {% if p.description %}<p>{{ p.description | truncate(220) }}</p>{% endif %}
   <div class="meta">

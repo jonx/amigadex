@@ -105,3 +105,17 @@ def test_web_uses_vectors(vectors, monkeypatch):
     pid = vectors.execute("SELECT id FROM projects WHERE full_name='alice/exfat-handler'").fetchone()[0]
     r = c.get(f"/projects/{pid}")
     assert b"About the same thing" in r.data and b"bob/exfat-amiga" in r.data
+
+
+def test_overlaps_from_vectors(vectors):
+    from amigadex import similarity
+    from amigadex import db as dbm
+    from amigadex import web
+    similarity.compute_overlaps(vectors, log=lambda *_: None)
+    assert dbm.get_meta(vectors, "overlaps_method") == "vector"
+    pairs = {frozenset((r["a"], r["b"])): r for r in vectors.execute("SELECT * FROM overlaps")}
+    names = {r["id"]: r["full_name"] for r in vectors.execute("SELECT id, full_name FROM projects")}
+    assert any({names[i] for i in k} == {"alice/exfat-handler", "bob/exfat-amiga"} for k in pairs)
+    assert all(r["shared"] for r in pairs.values())                       # words still explain a vector match
+    c = create_app(vectors.execute("PRAGMA database_list").fetchone()["file"]).test_client()
+    assert b"by meaning" in c.get("/overlaps").data

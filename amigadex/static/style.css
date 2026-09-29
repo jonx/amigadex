@@ -100,3 +100,6 @@ mark { background: #ffe8a3; color: #111; padding: 0 1px; border-radius: 2px; }
 pre { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; }
 .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
 .subscribe { font-size: .8rem; font-weight: 400; color: var(--muted); margin-left: 12px; }
+.subject { font-weight: 400; font-size: .85rem; margin-left: 8px; }
+.label-same-thing { background: var(--orange); color: #111; }
+.label-mirror, .label-same-author, .label-copy { background: var(--line); color: var(--muted); }

@@ -88,42 +88,153 @@ def load_index(conn):
     return Index(docs)
 
 
+# Scores mean different things depending on how the pairs were computed:
+# (same thing, related) thresholds per method. Vector cosines come from
+# text-embedding-3-small, TF-IDF cosines from the index above.
+THRESHOLDS = {"vector": (0.75, 0.55), "tfidf": (0.60, 0.35)}
+
+
+def shared_terms(index, i, j, n=6):
+    """The words that two projects' TF-IDF vectors have most in common: the human-readable reason for a match."""
+    vi, vj = index.vectors.get(i, {}), index.vectors.get(j, {})
+    return [t for _, t in sorted(((vi[t] * vj[t], t) for t in vi.keys() & vj.keys()), reverse=True)[:n]]
+
+
 def compute_overlaps(conn, threshold=0.35, per_project=10, log=print):
-    """Rebuild the overlaps table. Returns the number of pairs stored."""
+    """Rebuild the overlaps table: each project's closest neighbours, by meaning when vectors exist, else by words.
+
+    Returns the number of pairs stored. The method used is kept in meta
+    (overlaps_method) so the site reads the scores with the right thresholds.
+    """
+    from . import db, embeddings
+
     index = load_index(conn)
+    matrix = embeddings.Matrix(conn, "project")
     pairs = {}
-    for i, vec in index.vectors.items():
-        if not vec:
-            continue
-        for j, score, shared in index.neighbours(i, per_project):
-            if score >= threshold:
-                key = (min(i, j), max(i, j))
-                if key not in pairs or pairs[key][0] < score:
-                    pairs[key] = (score, shared)
+    if len(matrix) >= 2:
+        method, floor = "vector", THRESHOLDS["vector"][1] - 0.05
+        for i in matrix.ids:
+            i = int(i)
+            for j, score in matrix.search(matrix.vector(i), per_project, exclude=i):
+                if score >= floor:
+                    key = (min(i, j), max(i, j))
+                    if key not in pairs or pairs[key][0] < score:
+                        pairs[key] = (score, shared_terms(index, i, j))
+    else:
+        method = "tfidf"
+        for i, vec in index.vectors.items():
+            if not vec:
+                continue
+            for j, score, shared in index.neighbours(i, per_project):
+                if score >= threshold:
+                    key = (min(i, j), max(i, j))
+                    if key not in pairs or pairs[key][0] < score:
+                        pairs[key] = (score, shared)
     conn.execute("DELETE FROM overlaps")
     conn.executemany(
         "INSERT INTO overlaps (a, b, score, shared) VALUES (?, ?, ?, ?)",
         [(a, b, round(s, 4), " ".join(sh)) for (a, b), (s, sh) in pairs.items()],
     )
+    db.set_meta(conn, "overlaps_method", method)
     conn.commit()
-    log(f"[overlaps] {len(pairs)} pairs above {threshold} among {len(index.vectors)} projects")
+    log(f"[overlaps] {len(pairs)} pairs by {method} among {len(index.vectors)} projects")
     return len(pairs)
 
 
-def clusters(conn, min_score=0.45):
-    """Group overlapping projects into connected components (union-find), biggest first."""
-    parent = {}
+def thresholds(conn):
+    from . import db
+    return THRESHOLDS.get(db.get_meta(conn, "overlaps_method", "tfidf"), THRESHOLDS["tfidf"])
+
+
+def owner(project):
+    return project["full_name"].split("/")[0].lower()
+
+
+def label(p, q, score, same, related):
+    """How q relates to p: mirror (same author, same name), same author, copy (same name and description elsewhere),
+    same thing, related."""
+    if owner(p) == owner(q):
+        return "mirror" if p["name"].lower() == q["name"].lower() else "same author"
+    dp, dq = p["description"].strip().lower(), q["description"].strip().lower()
+    if p["name"].lower() == q["name"].lower() and dp == dq or (dp == dq and len(dp) > 20):
+        return "copy"
+    return "same thing" if score >= same else "related"
+
+
+def distinct(p, q):
+    """True when q is another project, not a mirror, a copy or a sibling repository of p's author."""
+    return label(p, q, 1.0, 1.0, 1.0) not in ("mirror", "same author", "copy")
+
+
+def neighbourhood(conn, min_score):
+    """{project id: {neighbour id: score}} over the overlaps at or above min_score."""
+    nb = defaultdict(dict)
+    for r in conn.execute("SELECT a, b, score FROM overlaps WHERE score >= ?", (min_score,)):
+        nb[r["a"]][r["b"]] = r["score"]
+        nb[r["b"]][r["a"]] = r["score"]
+    return nb
+
+
+def families(conn, projects, per_family=5, mutual_top=5, limit=100):
+    """Tight groups of projects that look like the same thing, most notable first.
+
+    `projects` maps id -> row for every project in the overlaps. A family is a
+    seed and the neighbours that are mutually among each other's closest, at
+    the "same thing" threshold; members of one family are not reused, so a
+    chain A-B-C never becomes one blob. Mirrors, copies and repositories of
+    one author do not make a family, and a seed without a description does
+    not either (it would only gather the other "amiga stuff").
+    """
+    same, _ = thresholds(conn)
+    nb = neighbourhood(conn, same)
+    top = {i: sorted(n, key=lambda j: -n[j])[:mutual_top] for i, n in nb.items()}
+    seeds = sorted((i for i in nb if i in projects),
+                   key=lambda i: (projects[i]["archived"], -(projects[i]["stars"] or 0), projects[i]["name"].lower()))
+    used, out = set(), []
+    for seed in seeds:
+        if seed in used:
+            continue
+        p = projects[seed]
+        if not p["description"].strip():
+            continue
+        members = [j for j in sorted(nb[seed], key=lambda j: -nb[seed][j])
+                   if j not in used and j in projects and seed in top.get(j, ()) and distinct(p, projects[j])]
+        members = members[:per_family]
+        if not members:
+            continue
+        used.update([seed] + members)
+        words = Counter()
+        for r in conn.execute("SELECT shared FROM overlaps WHERE (a = ? AND b IN (%s)) OR (b = ? AND a IN (%s))"
+                              % (",".join("?" * len(members)), ",".join("?" * len(members))),
+                              [seed, *members, seed, *members]):
+            words.update(r["shared"].split())
+        out.append({"seed": p, "members": [{"project": projects[j], "score": nb[seed][j]} for j in members],
+                    "subject": [w for w, _ in words.most_common(5)]})
+        if len(out) >= limit:
+            break
+    return out
+
+
+def group_results(conn, rows):
+    """Group search results that look like the same thing (families of a concept). Returns [[row, ...], ...], groups first."""
+    same, related = thresholds(conn)
+    ids = [r["id"] for r in rows]
+    nb = neighbourhood(conn, (same + related) / 2)      # between "related" and "same thing": a concept is looser than a family
+    parent = {i: i for i in ids}
 
     def find(x):
-        parent.setdefault(x, x)
         while parent[x] != x:
             parent[x] = parent[parent[x]]
             x = parent[x]
         return x
 
-    for r in conn.execute("SELECT a, b FROM overlaps WHERE score >= ?", (min_score,)):
-        parent[find(r["a"])] = find(r["b"])
+    present = set(ids)
+    for i in ids:
+        for j in nb.get(i, ()):
+            if j in present:
+                parent[find(i)] = find(j)
     groups = defaultdict(list)
-    for x in list(parent):
-        groups[find(x)].append(x)
-    return sorted((g for g in groups.values() if len(g) > 1), key=len, reverse=True)
+    for r in rows:
+        groups[find(r["id"])].append(r)
+    ordered = sorted(groups.values(), key=lambda g: (-len(g), ids.index(g[0]["id"])))
+    return [sorted(g, key=lambda p: (p["archived"], -(p["stars"] or 0))) for g in ordered]

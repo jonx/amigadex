@@ -1,31 +1,65 @@
 {% extends "base.html" %}
+{% from "_macros.html" import project_item, platform_tags with context %}
 {% block title %}Overlaps · Amigadex{% endblock %}
 {% block body %}
-<h1>Projects that may be doing the same work</h1>
-<p class="lead">Groups of projects whose name, description, topics and README are very similar.
-The detection is automatic and will make mistakes; treat each group as a question, not a verdict.
-The first project in each group is the most starred one that is not archived, a natural place to pool effort.</p>
-{% for c in clusters %}
-<section class="cluster">
-  <h2>{{ c.members|length }} projects around {% for w in c.shared[:4] %}<code>{{ w }}</code> {% endfor %}</h2>
-  <table>
-    <thead><tr><th>Project</th><th>Stars</th><th>Last push</th><th>Platforms</th></tr></thead>
-    <tbody>
-    {% for p in c.members %}
-      <tr class="{{ 'archived' if p.archived }}">
-        <td><a href="{{ url_for('project_page', pid=p.id) }}">{{ p.full_name }}</a>
-            <span class="forge">{{ p.forge }}</span>
-            {% if loop.first and not p.archived %}<span class="tag lead-tag">most starred</span>{% endif %}
-            <div class="desc">{{ p.description | truncate(140) }}</div></td>
-        <td>{{ p.stars }}</td>
-        <td>{{ p.pushed | ago }}{% if p.archived %} · archived{% endif %}</td>
-        <td>{{ p.platforms }}</td>
-      </tr>
-    {% endfor %}
-    </tbody>
-  </table>
-</section>
+<h1>Who is building the same thing?</h1>
+<p class="lead">Type a concept to see the projects around it, grouped when they overlap; or browse the families
+below, projects that look like the same thing{% if method == 'vector' %} by meaning, whatever words they use{% else %} by the words they use{% endif %}.
+The detection is automatic and will make mistakes: treat each group as a question, not a verdict.</p>
+<form class="filters">
+  <input name="q" value="{{ q }}" placeholder="A concept: exFAT filesystem, MOD player, USB stack, SDL2 port, PiStorm...">
+  <button>Look</button>
+</form>
+
+{% if q %}
+  <h2>Around “{{ q }}” <span class="count">{{ total }}</span></h2>
+  {% for g in groups %}
+    {% if g|length > 1 %}
+    <section class="cluster">
+      <h3>{{ g|length }} projects that overlap</h3>
+      <ul class="list">{% for p in g %}{{ project_item(p) }}{% endfor %}</ul>
+    </section>
+    {% endif %}
+  {% endfor %}
+  {% set singles = groups | selectattr('__len__') | list %}
+  {% set alone = [] %}{% for g in groups if g|length == 1 %}{% set _ = alone.append(g[0]) %}{% endfor %}
+  {% if alone %}
+  <section>
+    <h3>On their own</h3>
+    <ul class="list">{% for p in alone %}{{ project_item(p) }}{% endfor %}</ul>
+  </section>
+  {% endif %}
+  {% if not groups %}<p class="empty">Nothing matches. Try other words, or <a href="{{ url_for('check_page') }}">describe the idea</a>.</p>{% endif %}
 {% else %}
-<p class="empty">No overlaps computed yet. They appear after the first full index refresh.</p>
-{% endfor %}
+  <h2>Families <span class="count">{{ families|length }}</span></h2>
+  <p class="hint">Each family starts from its most starred live project, a natural place to pool effort. Mirrors and
+  repositories of one author never form a family.</p>
+  {% for f in families %}
+  <section class="cluster">
+    <h3><a href="{{ url_for('project_page', pid=f.seed.id) }}">{{ f.seed.full_name }}</a>
+        {% if f.subject %}<span class="subject">{% for w in f.subject %}<code>{{ w }}</code> {% endfor %}</span>{% endif %}</h3>
+    <table>
+      <thead><tr><th>Project</th><th>Match</th><th>Stars</th><th>Last push</th><th>Platforms</th></tr></thead>
+      <tbody>
+        <tr class="{{ 'archived' if f.seed.archived }}">
+          <td><a href="{{ url_for('project_page', pid=f.seed.id) }}">{{ f.seed.full_name }}</a> <span class="forge">{{ f.seed.forge }}</span>
+              <div class="desc">{{ f.seed.description | truncate(140) }}</div></td>
+          <td><span class="tag lead-tag">most starred</span></td>
+          <td>{{ f.seed.stars }}</td><td>{{ f.seed.pushed | ago }}{% if f.seed.archived %} · archived{% endif %}</td>
+          <td>{{ platform_tags(f.seed.platforms) }}</td></tr>
+        {% for m in f.members %}
+        <tr class="{{ 'archived' if m.project.archived }}">
+          <td><a href="{{ url_for('project_page', pid=m.project.id) }}">{{ m.project.full_name }}</a> <span class="forge">{{ m.project.forge }}</span>
+              <div class="desc">{{ m.project.description | truncate(140) }}</div></td>
+          <td>{{ (m.score * 100) | round | int }}%</td>
+          <td>{{ m.project.stars }}</td><td>{{ m.project.pushed | ago }}{% if m.project.archived %} · archived{% endif %}</td>
+          <td>{{ platform_tags(m.project.platforms) }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  {% else %}
+  <p class="empty">No overlaps computed yet. They appear after the first full index refresh.</p>
+  {% endfor %}
+{% endif %}
 {% endblock %}

@@ -299,13 +299,18 @@ def create_app(db_path=DEFAULT_DB):
         return {r["id"]: r for r in conn().execute(f"SELECT * FROM projects WHERE id IN ({marks})", list(ids))}
 
     def overlaps_for(pid):
+        """This project's neighbours from the overlaps table, each with a label: same thing, related, mirror, same author."""
+        p = conn().execute("SELECT * FROM projects WHERE id = ?", (pid,)).fetchone()
         rows = conn().execute(
             """SELECT CASE WHEN a = ? THEN b ELSE a END AS other, score, shared
                FROM overlaps WHERE a = ? OR b = ? ORDER BY score DESC""",
             (pid, pid, pid),
         ).fetchall()
         found = projects_by_id([r["other"] for r in rows])
-        return [{"project": found[r["other"]], "score": r["score"], "shared": r["shared"].split()} for r in rows]
+        same, related = similarity.thresholds(conn())
+        return [{"project": found[r["other"]], "score": r["score"], "shared": r["shared"].split(),
+                 "label": similarity.label(p, found[r["other"]], r["score"], same, related)}
+                for r in rows if r["other"] in found and p is not None]
 
     def check_idea(text, limit=15):
         """Closest projects to an idea: by meaning when vectors are in use, by words always (they explain the match)."""
@@ -433,7 +438,9 @@ def create_app(db_path=DEFAULT_DB):
         p = conn().execute("SELECT * FROM projects WHERE id = ?", (pid,)).fetchone()
         if p is None:
             abort(404)
-        return render_template("project.html", p=p, overlaps=overlaps_for(pid), similar=similar_by_meaning(pid))
+        # Until the overlaps are recomputed from vectors, the vector neighbourhood is shown on its own.
+        similar = similar_by_meaning(pid) if db.get_meta(conn(), "overlaps_method", "tfidf") != "vector" else []
+        return render_template("project.html", p=p, overlaps=overlaps_for(pid), similar=similar)
 
     @app.route("/check", methods=["GET", "POST"])
     def check_page():
@@ -444,23 +451,17 @@ def create_app(db_path=DEFAULT_DB):
 
     @app.route("/overlaps")
     def overlaps_page():
-        groups = similarity.clusters(conn())[:100]
-        found = projects_by_id({i for grp in groups for i in grp})
-        clusters = []
-        for grp in groups:
-            # Live, popular projects first: the natural place to suggest joining forces.
-            members = sorted((found[i] for i in grp if i in found),
-                             key=lambda p: (p["archived"], -(p["stars"] or 0), p["name"].lower()))
-            ids = [p["id"] for p in members]
-            marks = ",".join("?" * len(ids))
-            shared = conn().execute(
-                f"SELECT shared FROM overlaps WHERE a IN ({marks}) AND b IN ({marks}) ORDER BY score DESC LIMIT 5",
-                ids + ids).fetchall()
-            words = []
-            for r in shared:
-                words += [w for w in r["shared"].split() if w not in words]
-            clusters.append({"members": members, "shared": words[:8]})
-        return render_template("overlaps.html", clusters=clusters)
+        """Families of projects that look like the same thing, or the projects around a concept, grouped."""
+        q = request.args.get("q", "").strip()
+        method = db.get_meta(conn(), "overlaps_method", "tfidf")
+        if q:
+            rows, total = search_projects(q, include_archived=True, limit=40)
+            groups = similarity.group_results(conn(), rows)
+            return render_template("overlaps.html", q=q, groups=groups, total=total, families=None, method=method)
+        ids = {r[0] for r in conn().execute("SELECT a FROM overlaps UNION SELECT b FROM overlaps")}
+        found = projects_by_id(ids)
+        families = similarity.families(conn(), found)
+        return render_template("overlaps.html", q=q, groups=None, total=0, families=families, method=method)
 
     @app.route("/sources")
     def sources_page():

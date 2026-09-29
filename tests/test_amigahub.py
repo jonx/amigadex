@@ -144,8 +144,42 @@ def test_overlaps_find_the_duplicate(filled):
     assert frozenset(("alice/exfat-handler", "bob/exfat-amiga")) in found
     assert not any("sdl2" in " ".join(p) for p in found)
     assert "exfat" in pairs[0]["shared"].split()
-    groups = similarity.clusters(filled)
-    assert len(groups) == 1 and len(groups[0]) == 2
+    assert db.get_meta(filled, "overlaps_method") == "tfidf"
+
+
+def test_families_and_labels(filled):
+    ids = {r[0] for r in filled.execute("SELECT a FROM overlaps UNION SELECT b FROM overlaps")}
+    found = {r["id"]: r for r in filled.execute("SELECT * FROM projects")}
+    fams = similarity.families(filled, found)
+    assert len(fams) == 1
+    assert fams[0]["seed"]["full_name"] == "alice/exfat-handler"                    # most starred leads
+    assert [m["project"]["full_name"] for m in fams[0]["members"]] == ["bob/exfat-amiga"]
+    assert "exfat" in fams[0]["subject"]
+    # A mirror of alice's repo on another forge never makes a family, and is labelled as such.
+    alice = found[[i for i in found if found[i]["full_name"] == "alice/exfat-handler"][0]]
+    mirror = {**dict(alice), "forge": "codeberg", "id": None}
+    del mirror["id"]
+    repos.store(filled, mirror)
+    filled.commit()
+    similarity.compute_overlaps(filled, log=lambda *_: None)
+    found = {r["id"]: r for r in filled.execute("SELECT * FROM projects")}
+    m = [p for p in found.values() if p["forge"] == "codeberg"][0]
+    assert similarity.label(alice, m, 0.99, 0.6, 0.35) == "mirror"
+    assert similarity.label(alice, found[[i for i in found if found[i]["full_name"] == "bob/exfat-amiga"][0]], 0.7, 0.6, 0.35) == "same thing"
+    fams = similarity.families(filled, found)
+    assert [m["project"]["full_name"] for m in fams[0]["members"]] == ["bob/exfat-amiga"]
+
+
+def test_overlaps_page_by_concept(filled):
+    c = create_app(filled.execute("PRAGMA database_list").fetchone()["file"]).test_client()
+    r = c.get("/overlaps")
+    assert b"Families" in r.data and b"alice/exfat-handler" in r.data and b"most starred" in r.data
+    r = c.get("/overlaps?q=exfat")
+    assert b"2 projects that overlap" in r.data
+    r = c.get("/overlaps?q=quake")
+    assert b"On their own" in r.data and b"that overlap" not in r.data
+    pid = filled.execute("SELECT id FROM projects WHERE full_name='alice/exfat-handler'").fetchone()[0]
+    assert b"same thing" in c.get(f"/projects/{pid}").data
 
 
 def test_idea_check_ranks_matching_project_first(filled):
