@@ -53,7 +53,8 @@ def test_sign_in_with_github(site):
     r = c.get(f"/auth/github/callback?code=the-code&state={state}")
     assert r.status_code == 302 and r.location.endswith("/projects")
     body = c.get("/").data
-    assert b"jonx" in body and b"/admin" in body and b"sign out" in body and b"changes nothing" not in body
+    assert b"jonx" in body and b"/admin" in body and b"sign out" in body
+    assert b"admin page" in c.get("/account").data
     assert [k for k, *_ in oauth.calls] == ["post", "get"]
     with c.session_transaction() as s:
         assert "tok" not in json.dumps(s)                            # the token is never kept
@@ -141,7 +142,10 @@ def test_plain_visitor_is_told_sign_in_changes_nothing_yet(filled, monkeypatch):
     c.get("/login")
     with c.session_transaction() as s:
         state = s["oauth_state"]
-    r = c.get(f"/auth/github/callback?code=the-code&state={state}", follow_redirects=True)
-    assert b"Signed in as visitor" in r.data and b"changes nothing" in r.data and b"/admin" not in r.data
-    assert b"changes nothing" not in c.get("/").data                  # shown once
-    assert b"nothing more to see yet" in c.get("/").data              # the hint stays in the bar
+    r = c.get(f"/auth/github/callback?code=the-code&state={state}")
+    assert r.status_code == 302 and r.location.endswith("/account")          # not back to the page: to their own page
+    r = c.get("/account")
+    assert b"Nothing here for now" in r.data and b"visitor" in r.data and b"/admin" not in r.data
+    assert b"nothing more to see yet" in c.get("/").data and b'href="/account"' in c.get("/").data
+    c.post("/logout", data={})
+    assert c.get("/account").status_code == 302                              # signed out: sent to sign in

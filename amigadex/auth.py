@@ -19,7 +19,7 @@ import secrets
 from urllib.parse import urlencode
 
 import requests
-from flask import abort, flash, g, redirect, request, session, url_for
+from flask import abort, g, redirect, request, session, url_for
 
 AUTHORIZE_URL = "https://github.com/login/oauth/authorize"
 TOKEN_URL = "https://github.com/login/oauth/access_token"
@@ -138,10 +138,14 @@ def register(app, http=None):
         session.clear()
         session.permanent = True
         session["user"] = {"login": profile["login"], "id": profile["id"]}
-        if not is_admin():
-            flash(f"Signed in as {profile['login']}. For now this changes nothing on the site: features for "
-                  "signed-in visitors will come, and you can sign out any time from the top bar.")
-        return redirect(after)
+        return redirect(after if is_admin() else url_for("account_page"))
+
+    @app.route("/account")
+    def account_page():
+        from flask import render_template
+        if not current_user():
+            return redirect(url_for("login", next="/account")) if enabled() else abort(404)
+        return render_template("account.html")
 
     @app.route("/logout", methods=["POST"])
     def logout():
