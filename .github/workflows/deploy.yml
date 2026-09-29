@@ -1,0 +1,66 @@
+# Test on every push and pull request; deploy main to Azure App Service.
+#
+# One-time setup, see README "Deploying to Azure App Service":
+#   - repository secret AZURE_WEBAPP_PUBLISH_PROFILE: the web app's publish profile (XML)
+#   - repository variable AZURE_WEBAPP_NAME: the web app name (defaults to amigadex)
+name: Test and deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt pytest
+      - run: python -m pytest -q
+
+  deploy:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      # Until the publish profile is stored, main is tested but not deployed.
+      CONFIGURED: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE != '' }}
+    steps:
+      - if: env.CONFIGURED != 'true'
+        run: echo "::notice::No AZURE_WEBAPP_PUBLISH_PROFILE secret yet, skipping the deployment"
+      - uses: actions/checkout@v4
+        if: env.CONFIGURED == 'true'
+      # The app is built on App Service by Oryx (SCM_DO_BUILD_DURING_DEPLOYMENT=true),
+      # which installs requirements.txt into antenv. Only the runtime files are shipped.
+      - name: Package
+        if: env.CONFIGURED == 'true'
+        run: |
+          mkdir -p dist
+          zip -qr dist/amigadex.zip amigadex config App_Data requirements.txt startup.sh \
+            -x 'amigadex/__pycache__/*'
+      - uses: azure/webapps-deploy@v3
+        if: env.CONFIGURED == 'true'
+        with:
+          app-name: ${{ vars.AZURE_WEBAPP_NAME || 'amigadex' }}
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+          package: dist/amigadex.zip
+      - name: Smoke test
+        if: env.CONFIGURED == 'true'
+        run: |
+          app="${{ vars.AZURE_WEBAPP_NAME || 'amigadex' }}"
+          for i in 1 2 3 4 5 6; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 "https://$app.azurewebsites.net/")
+            [ "$code" = 200 ] && { echo "up: $code"; exit 0; }
+            echo "attempt $i: $code"; sleep 20
+          done
+          exit 1

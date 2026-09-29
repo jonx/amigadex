@@ -11,6 +11,8 @@
 """
 
 import argparse
+import contextlib
+import fcntl
 import json
 import os
 import sys
@@ -64,6 +66,26 @@ def load_demo_sites(conn, data):
         conn.execute("INSERT OR IGNORE INTO site_links (src, dst, count) VALUES (?, ?, ?)", (ids[src], ids[dst], n))
 
 
+@contextlib.contextmanager
+def crawl_lock(db_path):
+    """One crawl at a time per database: a long site crawl must not overlap the next cron run.
+
+    Yields True when the lock was taken, False when another crawl holds it.
+    """
+    lock_path = f"{db_path}.lock"
+    os.makedirs(os.path.dirname(os.path.abspath(lock_path)), exist_ok=True)
+    with open(lock_path, "w") as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            yield False
+            return
+        try:
+            yield True
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="amigadex", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("command", choices=["news", "repos", "sites", "overlaps", "update", "check-sources", "demo", "serve"])
@@ -91,14 +113,18 @@ def main(argv=None):
         conn.commit()
         similarity.compute_overlaps(conn)
         return 0
-    if args.command in ("news", "update"):
-        news.crawl(conn, cfg.get("news", []))
-    if args.command in ("repos", "update"):
-        repos.crawl(conn, cfg.get("repos", {}), tokens_from_env())
-    if args.command in ("sites", "update"):
-        sites.crawl(conn, cfg.get("sites", {}), cfg.get("news", []))
-    if args.command in ("overlaps", "update"):
-        similarity.compute_overlaps(conn)
+    with crawl_lock(args.db) as mine:
+        if not mine:
+            print(f"[amigadex] another crawl is still running on {args.db}; skipping this run")
+            return 0
+        if args.command in ("news", "update"):
+            news.crawl(conn, cfg.get("news", []))
+        if args.command in ("repos", "update"):
+            repos.crawl(conn, cfg.get("repos", {}), tokens_from_env())
+        if args.command in ("sites", "update"):
+            sites.crawl(conn, cfg.get("sites", {}), cfg.get("news", []))
+        if args.command in ("overlaps", "update"):
+            similarity.compute_overlaps(conn)
     return 0
 
 

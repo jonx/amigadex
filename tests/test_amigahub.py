@@ -27,6 +27,17 @@ def test_journal_mode_is_configurable(tmp_path):
         db.connect(tmp_path / "bad.db", journal_mode="drop table")
 
 
+def test_second_crawl_is_skipped_while_one_runs(tmp_path, capsys):
+    from amigadex.__main__ import crawl_lock, main
+    db_path = str(tmp_path / "t.db")
+    with crawl_lock(db_path) as mine:
+        assert mine
+        assert main(["overlaps", "--db", db_path]) == 0            # would run compute_overlaps otherwise
+        assert "another crawl is still running" in capsys.readouterr().out
+    assert main(["overlaps", "--db", db_path]) == 0
+    assert "[overlaps]" in capsys.readouterr().out
+
+
 def test_fts_query_is_safe():
     assert db.fts_query('usb "stack" OR:*') == '"usb"* "stack"* "OR"*'
     assert db.fts_query("   ") == ""
