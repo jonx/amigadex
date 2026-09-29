@@ -248,7 +248,9 @@ class Crawler:
     def probe(self, limit):
         min_score = float(self.cfg.get("min_score", 3.0))
         rows = self.conn.execute(
-            "SELECT id, host, home, origin FROM sites WHERE status='candidate' ORDER BY id LIMIT ?", (limit,)).fetchall()
+            # Sites people submitted go first; link discovery can produce hundreds of candidates per run.
+            """SELECT id, host, home, origin FROM sites WHERE status='candidate'
+               ORDER BY origin = 'seed:submitted' DESC, id LIMIT ?""", (limit,)).fetchall()
         for site in rows:
             if not self.allowed(site["home"]):
                 self.conn.execute("UPDATE sites SET status='blocked', last_crawled=? WHERE id=?", (now_iso(), site["id"]))

@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Submit · Amigadex{% endblock %}
+{% block body %}
+<h1>Missing something? Submit it</h1>
+<p class="lead">A repository on GitHub, GitLab or Codeberg, an Amiga website, or the RSS or Atom feed of a news site.
+Nothing is published on the spot: the next index refresh checks it, a repository must talk about the Amiga, AROS or
+MorphOS somewhere, a site is probed like any other, a feed must parse. The result appears below within a few hours.</p>
+<form method="post" class="check">
+  <label>Address<input name="url" value="{{ form.get('url', '') }}" placeholder="https://github.com/owner/name, https://example.org/, https://example.org/feed" required></label>
+  <label>Note (optional)<input name="note" value="{{ form.get('note', '') }}" placeholder="What it is, if the address does not say"></label>
+  <label class="hp" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label>
+  <button>Submit</button>
+</form>
+{% if error %}<p class="fail">{{ error }}</p>{% endif %}
+{% if added %}<p class="ok">Thanks. <strong>{{ added.url }}</strong> is queued as a {{ added.kind }}
+  {%- if added.status != 'pending' %}; it was already submitted: {{ added.status }}, {{ added.message }}{% endif %}.</p>{% endif %}
+
+<section>
+  <h2>Recent submissions</h2>
+  <table>
+    <thead><tr><th>Address</th><th>Kind</th><th>Submitted</th><th>Outcome</th></tr></thead>
+    <tbody>
+    {% for s in rows %}
+      <tr><td><a href="{{ s.url }}" rel="noopener nofollow">{{ s.url | truncate(70) }}</a>
+              {% if s.note %}<div class="desc">{{ s.note | truncate(120) }}</div>{% endif %}</td>
+          <td>{{ s.kind }}</td><td>{{ s.submitted | ago }}</td>
+          <td class="{{ {'accepted': 'ok', 'rejected': 'fail'}.get(s.status, '') }}">{{ s.status }}{% if s.message %} · {{ s.message }}{% endif %}</td></tr>
+    {% else %}
+      <tr><td colspan="4" class="empty">Nothing submitted yet.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

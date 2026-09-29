@@ -26,6 +26,11 @@ A website with one search across the Amiga world. It provides three services:
    complementary to hand-curated directories such as
    [Amiga.directory](https://amiga.directory/), which the site links to.
 
+Anyone can propose a repository, a website or a feed on `/submit`; the next
+index refresh checks it (a repository must talk about the Amiga somewhere, a
+site is probed like any discovered site, a feed must parse) and the page
+shows the outcome and its reason.
+
 It is a single Python app with one SQLite file and no search server to run.
 
 Screenshots with the demo data: [home](docs/home.png), [search](docs/search.png), [does it exist?](docs/check.png),
@@ -49,7 +54,8 @@ python -m amigadex repos             # discover projects (first run takes a whil
 python -m amigadex sites             # discover and crawl community websites
 python -m amigadex overlaps          # recompute duplicate detection
 python -m amigadex reclassify        # re-run the relevance filter over stored projects, then overlaps
-python -m amigadex update            # all four; run it from cron, e.g. every 2 hours
+python -m amigadex submissions       # check what visitors proposed on /submit
+python -m amigadex update            # all of the above; run it from cron, e.g. every 2 hours
 ```
 
 The database is `data/amigadex.db`. Set `AMIGADEX_DB` or pass `--db` to
@@ -72,6 +78,7 @@ their feeds: run `check-sources` when a source stops delivering.
 | Platform and category tags | `amigadex/tagging.py` | Readable regex rules, easy to correct |
 | Community web crawler | `amigadex/sites.py` | Seeds from config, news sources and project homepages; follows links to new hosts, keeps those with enough Amiga vocabulary. Honours robots.txt, Crawl-delay and noindex, waits between requests, skips binaries, strips session parameters. An opt-out removes already indexed pages |
 | Duplicate detection | `amigadex/similarity.py` | TF-IDF over name, topics, description and README start, cosine similarity through an inverted index. Each match lists the words that caused it |
+| Submissions | `amigadex/submit.py` | `/submit` stores a URL with a status; `update` fetches a repository from its forge and applies the relevance filter, queues a site as a crawl candidate (probed first), reads a feed and keeps it as a news source in the database. A hidden form field and a per-address hourly limit keep simple bots out |
 | Website and JSON API | `amigadex/web.py`, `templates/` | Flask, server-rendered, works without JavaScript |
 | Deployment | `startup.sh`, `amigadex/scheduler.py`, `infra/`, `.github/workflows/` | gunicorn start, the in-process crawl schedule, Azure web app creation, GitHub Actions test and deploy |
 

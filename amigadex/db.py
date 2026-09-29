@@ -167,6 +167,31 @@ CREATE TABLE IF NOT EXISTS rejected (
     PRIMARY KEY (forge, full_name)
 );
 
+-- What visitors proposed through /submit, and what the crawl made of it.
+CREATE TABLE IF NOT EXISTS submissions (
+    id        INTEGER PRIMARY KEY,
+    url       TEXT NOT NULL UNIQUE,
+    kind      TEXT NOT NULL,                 -- repo, site, feed
+    note      TEXT NOT NULL DEFAULT '',
+    submitted TEXT NOT NULL,
+    ip_hash   TEXT NOT NULL DEFAULT '',
+    status    TEXT NOT NULL DEFAULT 'pending', -- pending, accepted, rejected
+    processed TEXT,
+    message   TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS submissions_ip ON submissions(ip_hash, submitted);
+
+-- News sources added by submission; the crawl reads them after config/sources.toml.
+CREATE TABLE IF NOT EXISTS feeds (
+    id       INTEGER PRIMARY KEY,
+    name     TEXT NOT NULL,
+    site     TEXT NOT NULL DEFAULT '',
+    feed     TEXT NOT NULL UNIQUE,
+    language TEXT NOT NULL DEFAULT 'en',
+    enabled  INTEGER NOT NULL DEFAULT 1,
+    added    TEXT NOT NULL
+);
+
 -- Small key/value store: versions of rules applied to the data, so a deploy
 -- with new rules can re-process what is already stored.
 CREATE TABLE IF NOT EXISTS meta (

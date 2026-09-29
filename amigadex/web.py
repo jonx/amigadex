@@ -6,7 +6,7 @@ from urllib.parse import urlencode
 from flask import Flask, abort, g, jsonify, render_template, request
 from markupsafe import Markup, escape
 
-from . import DEFAULT_DB, db, scheduler, similarity, tagging
+from . import DEFAULT_DB, db, scheduler, similarity, submit, tagging
 
 PAGE = 25
 PLATFORM_LABELS = {
@@ -266,6 +266,19 @@ def create_app(db_path=DEFAULT_DB):
             (f"%://{site['host']}%", f"%://www.{site['host']}%")).fetchall()
         return render_template("site.html", site=site, q=q, found=found, found_total=found_total, recent=recent,
                                inbound=inbound, outbound=outbound, via=via, projects=projects)
+
+    @app.route("/submit", methods=["GET", "POST"])
+    def submit_page():
+        error = added = None
+        form = request.form if request.method == "POST" else {}
+        if request.method == "POST" and not form.get("website"):      # the hidden field catches simple bots
+            try:
+                added = submit.add(conn(), form.get("url", ""), form.get("note", ""),
+                                   request.headers.get("X-Forwarded-For", request.remote_addr or "").split(",")[0].strip())
+                form = {}
+            except submit.SubmissionError as exc:
+                error = str(exc)
+        return render_template("submit.html", form=form, error=error, added=added, rows=submit.recent(conn()))
 
     @app.route("/bot")
     def bot_page():

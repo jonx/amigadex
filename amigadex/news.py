@@ -32,6 +32,10 @@ def _entry_date(entry):
     return None
 
 
+def feed_title(content):
+    return (feedparser.parse(content).feed or {}).get("title", "") or ""
+
+
 def parse_feed(content, source):
     """Parse feed bytes into news rows. `source` is one [[news]] entry from the config."""
     feed = feedparser.parse(content)

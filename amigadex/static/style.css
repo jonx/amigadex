@@ -98,3 +98,4 @@ mark { background: #ffe8a3; color: #111; padding: 0 1px; border-radius: 2px; }
 .plain { list-style: none; padding: 0; margin: 0; }
 .plain li { padding: 4px 0; border-bottom: 1px solid var(--line); }
 pre { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; }
+.hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
