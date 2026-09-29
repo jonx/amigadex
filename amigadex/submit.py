@@ -55,9 +55,35 @@ def ip_hash(addr):
     return hashlib.sha256(f"amigadex:{addr or ''}".encode()).hexdigest()[:16]
 
 
-def add(conn, url, note="", addr=""):
-    """Store a submission. Returns the row, existing or new."""
+def known(conn, kind, url, config_feeds=()):
+    """What Amigadex already has for this address, as {status, message, link} or None."""
+    host = sites.host_of(url)
+    if kind == "repo":
+        owner, name = [s for s in urlsplit(url).path.split("/") if s][:2]
+        row = conn.execute("SELECT id, full_name, forge FROM projects WHERE forge = ? AND LOWER(full_name) = LOWER(?)",
+                           (FORGES[host], f"{owner}/{name}")).fetchone()
+        if row:
+            return {"status": "known", "message": f"Already indexed as {row['full_name']}.", "link": f"/projects/{row['id']}"}
+    elif kind == "feed":
+        feeds = {f["feed"] for f in config_feeds} | {r[0] for r in conn.execute("SELECT feed FROM feeds")}
+        if url in feeds or url.replace("https://", "http://") in feeds or url.replace("http://", "https://") in feeds:
+            return {"status": "known", "message": "This feed is already a news source.", "link": "/sources"}
+    else:
+        row = conn.execute("SELECT id, status, title FROM sites WHERE host = ?", (host,)).fetchone()
+        if row and row["status"] in ("active", "dead"):
+            return {"status": "known", "message": f"{row['title'] or host} is already in the community web index.",
+                    "link": f"/sites/{row['id']}"}
+        if row and row["status"] == "candidate":
+            return {"status": "known", "message": f"{host} is already queued for the crawl.", "link": "/sites"}
+    return None
+
+
+def add(conn, url, note="", addr="", config_feeds=()):
+    """Store a submission. Returns the row (existing or new), or a `known` dict when Amigadex already has it."""
     kind, url = classify(url)
+    have = known(conn, kind, url, config_feeds)
+    if have:
+        return {"url": url, "kind": kind, **have}
     row = conn.execute("SELECT * FROM submissions WHERE url = ?", (url,)).fetchone()
     if row:
         return row
@@ -140,7 +166,10 @@ def process(conn, tokens=None, log=print, sessions=None, session=None):
     for sub in conn.execute("SELECT * FROM submissions WHERE status='pending' ORDER BY id").fetchall():
         done += 1
         try:
-            if sub["kind"] == "repo":
+            have = known(conn, sub["kind"], sub["url"])
+            if have and sub["kind"] != "site":
+                _finish(conn, sub["id"], "accepted", have["message"])
+            elif sub["kind"] == "repo":
                 row, status = _fetch_repo(sub["url"], tokens, sessions, log)
                 if status == 404:
                     _finish(conn, sub["id"], "rejected", "The forge does not know this repository (private, renamed or deleted?).")

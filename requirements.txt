@@ -3,3 +3,4 @@ feedparser>=6.0
 requests>=2.31
 gunicorn>=22
 numpy>=1.26
+emoji>=2.0

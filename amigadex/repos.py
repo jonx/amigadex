@@ -9,6 +9,7 @@ import re
 import time
 from datetime import date, timedelta
 
+import emoji
 import requests
 
 from . import tagging
@@ -30,7 +31,7 @@ RELEVANT_RE = re.compile(
 # world, or when the mention sits in an English or computing context and the
 # text does not read as Spanish or Portuguese.
 # Bump when the rules below change: the next crawl then re-runs them over the stored projects.
-RELEVANCE_VERSION = "2"
+RELEVANCE_VERSION = "3"
 
 UNIQUE_RE = re.compile(
     r"(?<![a-z0-9])(?:amigaos\d?|amigados|amigaone|amigaguide|amigashell|aos[34]|morphos|icaros|aros-?exec|arosworld|"
@@ -76,6 +77,11 @@ ROMANCE_RE = re.compile(
 CODE_LANGUAGES = {"c", "c++", "assembly", "rust", "go", "pascal", "makefile", "shell", "verilog", "vhdl", "systemverilog",
                   "kicad layout", "kicad schematic", "objective-c", "lua", "basic", "amos", "e", "modula-2", "oberon",
                   "ada", "fortran", "cmake", "m4", "nim", "zig", "d", "freebasic", "haxe", "rexx", "batchfile", "tcl"}
+
+
+def clean_description(text):
+    """GitHub descriptions carry emoji shortcodes (:closed_lock_with_key:); turn them into the characters."""
+    return " ".join(emoji.emojize(text or "", language="alias").split())
 
 
 def is_relevant(row):
@@ -180,7 +186,7 @@ class GitHub:
             "url": item["html_url"],
             "homepage": item.get("homepage") or "",
             "name": item["name"],
-            "description": item.get("description") or "",
+            "description": clean_description(item.get("description")),
             "topics": " ".join(item.get("topics") or []),
             "language": item.get("language") or "",
             "stars": item.get("stargazers_count", 0),
@@ -237,7 +243,7 @@ class GitLab:
             "url": item["web_url"],
             "homepage": "",
             "name": item["name"],
-            "description": item.get("description") or "",
+            "description": clean_description(item.get("description")),
             "topics": " ".join(item.get("topics") or item.get("tag_list") or []),
             "language": "",
             "stars": item.get("star_count", 0),
@@ -290,7 +296,7 @@ class Gitea:
             "url": item["html_url"],
             "homepage": item.get("website") or "",
             "name": item["name"],
-            "description": item.get("description") or "",
+            "description": clean_description(item.get("description")),
             "topics": " ".join(item.get("topics") or []),
             "language": item.get("language") or "",
             "stars": item.get("stars_count", 0),
@@ -365,6 +371,8 @@ def reclassify(conn, log=print):
     for r in rows:
         if is_relevant(dict(r)):
             kept += 1
+            if clean_description(r["description"]) != r["description"]:      # older rows kept emoji shortcodes
+                conn.execute("UPDATE projects SET description = ? WHERE id = ?", (clean_description(r["description"]), r["id"]))
             continue
         conn.execute("DELETE FROM projects WHERE id = ?", (r["id"],))
         conn.execute("INSERT OR REPLACE INTO rejected VALUES (?, ?, ?)", (r["forge"], r["full_name"], r["pushed"]))

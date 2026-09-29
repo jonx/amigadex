@@ -12,7 +12,9 @@ MorphOS somewhere, a site is probed like any other, a feed must parse. The resul
   <button>Submit</button>
 </form>
 {% if error %}<p class="fail">{{ error }}</p>{% endif %}
-{% if added %}<p class="ok">Thanks. <strong>{{ added.url }}</strong> is queued as a {{ added.kind }}
+{% if added and added.status == 'known' %}<p class="ok">Good news, Amigadex has it: {{ added.message }}
+  <a href="{{ added.link }}">See it</a>.</p>
+{% elif added %}<p class="ok">Thanks. <strong>{{ added.url }}</strong> is queued as a {{ added.kind }}
   {%- if added.status != 'pending' %}; it was already submitted: {{ added.status }}, {{ added.message }}{% endif %}.</p>{% endif %}
 
 <section>

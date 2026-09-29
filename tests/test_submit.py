@@ -78,3 +78,24 @@ def test_submit_page(conn):
     r = c.post("/submit", data={"url": "nope"})
     assert b"not a web address" in r.data
     assert b"github.com/alice/exfat-handler" in c.get("/sources").data or b"Submit it" in c.get("/sources").data
+
+
+def test_known_items_are_reported_at_once(filled):
+    c = create_app(filled.execute("PRAGMA database_list").fetchone()["file"]).test_client()
+    r = c.post("/submit", data={"url": "https://github.com/Alice/exfat-handler"})
+    assert b"Already indexed as alice/exfat-handler" in r.data and b"/projects/" in r.data
+    assert filled.execute("SELECT COUNT(*) FROM submissions").fetchone()[0] == 0        # nothing queued
+    filled.execute("INSERT INTO sites (host, home, title, status, first_seen) VALUES ('forum.example', 'https://forum.example/', 'The Forum', 'active', 'x')")
+    filled.commit()
+    r = c.post("/submit", data={"url": "https://www.forum.example/index.php"})
+    assert b"The Forum is already in the community web index" in r.data
+    have = submit.known(filled, "feed", "https://www.amiga-news.de/en/backends/news/rss20.xml",
+                        [{"feed": "https://www.amiga-news.de/en/backends/news/rss20.xml"}])
+    assert have["status"] == "known"
+    assert submit.known(filled, "repo", "https://github.com/nobody/nothing") is None
+
+
+def test_emoji_shortcodes_become_characters():
+    from amigadex import repos
+    assert repos.clean_description(":closed_lock_with_key: AmiSSL is the AmigaOS  SSL library") == "🔐 AmiSSL is the AmigaOS SSL library"
+    assert repos.GitHub.normalise({"full_name": "a/b", "name": "b", "html_url": "u", "description": ":rocket: fast"})["description"] == "🚀 fast"

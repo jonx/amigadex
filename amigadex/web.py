@@ -7,7 +7,7 @@ from flask import Flask, abort, g, jsonify, render_template, request, url_for
 from markupsafe import Markup, escape
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import DEFAULT_DB, db, embeddings, feeds, scheduler, similarity, submit, tagging
+from . import DEFAULT_DB, db, embeddings, feeds, load_sources, scheduler, similarity, submit, tagging
 
 PAGE = 25
 CANDIDATES = 200          # results each ranker contributes to the hybrid fusion
@@ -394,6 +394,12 @@ def create_app(db_path=DEFAULT_DB):
         return render_template("site.html", site=site, q=q, found=found, found_total=found_total, recent=recent,
                                inbound=inbound, outbound=outbound, via=via, projects=projects)
 
+    def config_news_feeds():
+        try:
+            return load_sources().get("news", [])
+        except OSError:
+            return []
+
     @app.route("/submit", methods=["GET", "POST"])
     def submit_page():
         error = added = None
@@ -401,7 +407,8 @@ def create_app(db_path=DEFAULT_DB):
         if request.method == "POST" and not form.get("website"):      # the hidden field catches simple bots
             try:
                 added = submit.add(conn(), form.get("url", ""), form.get("note", ""),
-                                   request.headers.get("X-Forwarded-For", request.remote_addr or "").split(",")[0].strip())
+                                   request.headers.get("X-Forwarded-For", request.remote_addr or "").split(",")[0].strip(),
+                                   config_news_feeds())
                 form = {}
             except submit.SubmissionError as exc:
                 error = str(exc)
