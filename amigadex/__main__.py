@@ -3,10 +3,11 @@
   news            fetch every enabled news feed
   repos           discover projects on GitHub, GitLab, Codeberg
   sites           discover and crawl community websites
+  embed           compute vectors for new or changed projects and news (needs OPENAI_API_KEY)
   overlaps        recompute which projects duplicate each other
   submissions     check what visitors submitted on /submit (repos, sites, feeds)
   reclassify      re-run the relevance filter over stored projects (after a rule change), then overlaps
-  update          submissions + news + repos + sites + overlaps (what the cron job runs)
+  update          submissions + news + repos + embed + sites + overlaps (what the cron job runs)
   check-sources   try every feed URL and report which ones work
   demo            load fictional sample data (config/demo.json) to try the site
   serve           run the website on http://127.0.0.1:8000
@@ -23,7 +24,7 @@ import tempfile
 
 import requests
 
-from . import DEFAULT_DB, DEFAULT_SOURCES, ROOT, db, load_sources, news, repos, similarity, sites, submit
+from . import DEFAULT_DB, DEFAULT_SOURCES, ROOT, db, embeddings, load_sources, news, repos, similarity, sites, submit
 
 
 def tokens_from_env():
@@ -95,7 +96,7 @@ def crawl_lock(db_path):
 
 def main(argv=None):
     p = argparse.ArgumentParser(prog="amigadex", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("command", choices=["news", "repos", "sites", "overlaps", "reclassify", "submissions", "update", "check-sources", "demo", "serve"])
+    p.add_argument("command", choices=["news", "repos", "sites", "embed", "overlaps", "reclassify", "submissions", "update", "check-sources", "demo", "serve"])
     p.add_argument("--db", default=DEFAULT_DB)
     p.add_argument("--sources", default=DEFAULT_SOURCES)
     p.add_argument("--host", default="127.0.0.1")
@@ -131,6 +132,8 @@ def main(argv=None):
             news.crawl(conn, news_sources)
         if args.command in ("repos", "update"):
             repos.crawl(conn, cfg.get("repos", {}), tokens_from_env())
+        if args.command in ("embed", "update"):
+            embeddings.update(conn)
         if args.command in ("sites", "update"):
             sites.crawl(conn, cfg.get("sites", {}), news_sources)
         if args.command == "reclassify":

@@ -7,6 +7,7 @@
   <section>
     <h2>News <span class="count">{{ news_total }}</span>
       {% if news_total > news|length %}<a class="more" href="{{ url_for('news_page', q=q) }}">see all →</a>{% endif %}</h2>
+    {% if by_meaning %}<p class="hint">No item contains these words; closest in meaning:</p>{% endif %}
     <ul class="list">{% for n in news %}{{ news_item(n) }}{% else %}<li class="empty">No news matches.</li>{% endfor %}</ul>
   </section>
   <section>

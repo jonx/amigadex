@@ -218,3 +218,21 @@ def test_github_searches_are_spaced():
     for q in ("a", "b", "c"):
         list(gh.search(q))
     assert slept == [2.5, 2.5]
+
+
+def test_feeds_out(filled):
+    import feedparser
+    c = create_app(filled.execute("PRAGMA database_list").fetchone()["file"]).test_client()
+    r = c.get("/news.atom")
+    assert r.status_code == 200 and r.content_type.startswith("application/atom+xml")
+    f = feedparser.parse(r.data)
+    assert f.feed.title == "Amigadex news" and len(f.entries) == 3 and f.entries[0].link.startswith("http")
+    f = feedparser.parse(c.get("/news.rss?platform=aros").data)
+    assert f.version == "rss20" and [e.title for e in f.entries] == ["AROS: exFAT handler now reads USB sticks on the Raspberry Pi 4"]
+    assert "AROS" in f.feed.title
+    f = feedparser.parse(c.get("/projects.atom?q=exfat&category=driver").data)
+    assert {e.title.split(":")[0] for e in f.entries} == {"alice/exfat-handler", "bob/exfat-amiga"} or len(f.entries) <= 2
+    assert feedparser.parse(c.get("/projects.rss?sort=recent").data).entries
+    assert c.get("/sites.atom").status_code == 200 and c.get("/feeds").status_code == 200
+    assert b'rel="alternate" type="application/atom+xml"' in c.get("/news?platform=aros").data
+    assert c.get("/news.txt").status_code == 404

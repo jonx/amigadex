@@ -52,6 +52,8 @@ python -m amigadex news              # fetch news
 export GITHUB_TOKEN=...              # a read-only token; without it GitHub allows 10 searches a minute
 python -m amigadex repos             # discover projects (first run takes a while)
 python -m amigadex sites             # discover and crawl community websites
+export OPENAI_API_KEY=...            # optional: search by meaning (see embeddings.py)
+python -m amigadex embed             # vectors for new or changed projects and news
 python -m amigadex overlaps          # recompute duplicate detection
 python -m amigadex reclassify        # re-run the relevance filter over stored projects, then overlaps
 python -m amigadex submissions       # check what visitors proposed on /submit
@@ -79,8 +81,13 @@ their feeds: run `check-sources` when a source stops delivering.
 | Community web crawler | `amigadex/sites.py` | Seeds from config, news sources and project homepages; follows links to new hosts, keeps those with enough Amiga vocabulary. Honours robots.txt, Crawl-delay and noindex, waits between requests, skips binaries, strips session parameters. An opt-out removes already indexed pages |
 | Duplicate detection | `amigadex/similarity.py` | TF-IDF over name, topics, description and README start, cosine similarity through an inverted index. Each match lists the words that caused it |
 | Submissions | `amigadex/submit.py` | `/submit` stores a URL with a status; `update` fetches a repository from its forge and applies the relevance filter, queues a site as a crawl candidate (probed first), reads a feed and keeps it as a news source in the database. A hidden form field and a per-address hourly limit keep simple bots out |
+| Search by meaning | `amigadex/embeddings.py` | One vector per project and news item from the OpenAI embeddings API (`OPENAI_API_KEY`; without it, words only), 256 dimensions as BLOBs in SQLite, dot products over a numpy matrix. Project search fuses BM25 and vectors by reciprocal rank; a news search with no word match falls back to meaning; "Does it exist?" and each project page use vectors first. Unchanged texts are never embedded twice |
+| Feeds out | `amigadex/feeds.py` | Atom and RSS 2.0 of news, projects and sites, with the pages' filters |
 | Website and JSON API | `amigadex/web.py`, `templates/` | Flask, server-rendered, works without JavaScript |
 | Deployment | `startup.sh`, `amigadex/scheduler.py`, `infra/`, `.github/workflows/` | gunicorn start, the in-process crawl schedule, Azure web app creation, GitHub Actions test and deploy |
+
+Feeds out: `/news.atom`, `/projects.atom`, `/sites.atom` (and `.rss`), each with the
+filters of its page (`q`, `platform`, `source`, `category`, `kind`, `sort=new|recent`); `/feeds` explains them.
 
 JSON API: `/api/news?q=`, `/api/projects?q=&platform=&category=&sort=`, `/api/sites?q=&kind=`, `/api/web?q=`,
 `/api/projects/<id>/similar`, `/api/check?description=`.
@@ -125,6 +132,7 @@ put in the GitHub repository (the publish profile as the secret
 | `WEBSITES_ENABLE_APP_SERVICE_STORAGE` | `true` | mounts the persistent `/home` share that holds the database |
 | `AMIGADEX_CRAWL_HOURS` | `3` | crawl interval of the in-process scheduler; unset or `0` disables it |
 | `GITHUB_TOKEN` | optional | read-only token, 30 searches a minute instead of 10 |
+| `OPENAI_API_KEY` | optional | turns on search by meaning; a few cents for the whole index, then only new or changed items. `AMIGADEX_EMBED_MAX_PER_RUN` (6000) caps one crawl |
 
 The B1 plan has one core and 1.75 GB shared with the other apps on it. Keep
 `sites_per_run` and `max_pages` in `config/sources.toml` modest, and watch the

@@ -1,8 +1,10 @@
 {% extends "base.html" %}
 {% from "_macros.html" import news_item, pager with context %}
 {% block title %}News · Amigadex{% endblock %}
+{% block feeds %}<link rel="alternate" type="application/atom+xml" title="Amigadex news{% if args.get('q') or args.get('platform') or args.get('source') %} (this filter){% endif %}" href="{{ url_for('news_feed', fmt='atom', **args) }}">{% endblock %}
 {% block body %}
-<h1>News <span class="count">{{ total }}</span></h1>
+<h1>News <span class="count">{{ total }}</span>
+  <span class="subscribe">subscribe: <a href="{{ url_for('news_feed', fmt='atom', **args) }}">Atom</a> · <a href="{{ url_for('news_feed', fmt='rss', **args) }}">RSS</a>{% if args.get('q') or args.get('platform') or args.get('source') %} (this filter){% endif %}</span></h1>
 <form class="filters">
   <input name="q" value="{{ args.get('q', '') }}" placeholder="Filter news">
   <select name="platform"><option value="">All platforms</option>
@@ -13,6 +15,7 @@
   </select>
   <button>Apply</button>
 </form>
+{% if by_meaning %}<p class="hint">No item contains these words. These are the closest in meaning.</p>{% endif %}
 <ul class="list">{% for n in rows %}{{ news_item(n) }}{% else %}<li class="empty">Nothing found.</li>{% endfor %}</ul>
 {{ pager(page, pages, args) }}
 {% endblock %}

@@ -192,6 +192,17 @@ CREATE TABLE IF NOT EXISTS feeds (
     added    TEXT NOT NULL
 );
 
+-- One vector per project and per news item, from the embeddings API (see embeddings.py).
+CREATE TABLE IF NOT EXISTS embeddings (
+    kind      TEXT NOT NULL,        -- project, news
+    id        INTEGER NOT NULL,     -- the row in that table
+    model     TEXT NOT NULL,
+    dim       INTEGER NOT NULL,
+    vec       BLOB NOT NULL,        -- float32, unit length
+    text_hash TEXT NOT NULL,        -- of the text embedded: unchanged text is not embedded again
+    PRIMARY KEY (kind, id)
+);
+
 -- Small key/value store: versions of rules applied to the data, so a deploy
 -- with new rules can re-process what is already stored.
 CREATE TABLE IF NOT EXISTS meta (

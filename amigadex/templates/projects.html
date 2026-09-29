@@ -2,7 +2,8 @@
 {% from "_macros.html" import project_item, pager with context %}
 {% block title %}Projects · Amigadex{% endblock %}
 {% block body %}
-<h1>Open source projects <span class="count">{{ total }}</span></h1>
+<h1>Open source projects <span class="count">{{ total }}</span>
+  <span class="subscribe">subscribe: <a href="{{ url_for('projects_feed', fmt='atom', **args) }}">Atom</a> · <a href="{{ url_for('projects_feed', fmt='rss', **args) }}">RSS</a>{% if args.get('q') or args.get('platform') or args.get('category') %} (this filter){% endif %}</span></h1>
 <form class="filters">
   <input name="q" value="{{ args.get('q', '') }}" placeholder="Filter projects">
   <select name="platform"><option value="">All platforms</option>

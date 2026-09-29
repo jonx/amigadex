@@ -18,8 +18,15 @@
   </dl>
 </article>
 
+{% if similar %}
+<section id="meaning">
+  <h2>About the same thing <span class="count">{{ similar|length }}</span></h2>
+  <p class="hint">Closest projects by meaning, whatever words they use. A high match with a live project is a place to join forces.</p>
+  <ul class="list">{% for o in similar %}{{ project_item(o.project, o.score) }}{% endfor %}</ul>
+</section>
+{% endif %}
 <section id="similar">
-  <h2>Projects that look similar <span class="count">{{ overlaps|length }}</span></h2>
+  <h2>Projects that share vocabulary <span class="count">{{ overlaps|length }}</span></h2>
   {% if overlaps %}
   <p class="hint">These projects share vocabulary with {{ p.name }}. If they solve the same problem,
      the maintainers may gain more from collaborating than from building in parallel.</p>

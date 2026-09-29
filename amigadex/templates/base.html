@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Amigadex{% endblock %}</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+{% block feeds %}<link rel="alternate" type="application/atom+xml" title="Amigadex news" href="{{ url_for('news_feed', fmt='atom') }}">{% endblock %}
 </head>
 <body>
 <header class="bar">
@@ -25,6 +26,7 @@
 </main>
 <footer>
   Amigadex indexes public news feeds, open source forges and community websites. Every result links to the original site.
+  <a href="{{ url_for('feeds_page') }}">Feeds</a> ·
   <a href="{{ url_for('submit_page') }}">Submit a site, repo or feed</a> ·
   <a href="{{ url_for('sources_page') }}">Sources and crawl status</a> ·
   <a href="{{ url_for('bot_page') }}">About the crawler, opting out</a>

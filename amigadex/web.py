@@ -3,12 +3,14 @@
 from datetime import datetime, timezone
 from urllib.parse import urlencode
 
-from flask import Flask, abort, g, jsonify, render_template, request
+from flask import Flask, abort, g, jsonify, render_template, request, url_for
 from markupsafe import Markup, escape
 
-from . import DEFAULT_DB, db, scheduler, similarity, submit, tagging
+from . import DEFAULT_DB, db, embeddings, feeds, scheduler, similarity, submit, tagging
 
 PAGE = 25
+CANDIDATES = 200          # results each ranker contributes to the hybrid fusion
+CLOSE = 0.55              # cosine above which two texts are about the same thing (text-embedding-3-small)
 PLATFORM_LABELS = {
     "amigaos3": "AmigaOS 3 / 68k",
     "amigaos4": "AmigaOS 4",
@@ -55,6 +57,33 @@ def create_app(db_path=DEFAULT_DB):
         if index_cache.get("stamp") != stamp:
             index_cache.update(stamp=stamp, index=similarity.load_index(conn()))
         return index_cache["index"]
+
+    matrix_cache, query_cache = {}, {}
+
+    def matrix(kind):
+        """The vectors of one kind, reloaded when the crawl stored new ones."""
+        st = embeddings.stamp(conn(), kind)
+        if matrix_cache.get((kind, "stamp")) != st:
+            matrix_cache[(kind, "stamp")] = st
+            matrix_cache[kind] = embeddings.Matrix(conn(), kind)
+        return matrix_cache[kind]
+
+    def query_vector(text):
+        """Embed a query, or None when vectors are not in use or the API fails; recent queries are cached."""
+        text = " ".join((text or "").split())[:1000]
+        if not text or not embeddings.available():
+            return None
+        if text in query_cache:
+            return query_cache[text]
+        try:
+            vec = embeddings.Client(log=app.logger.warning).embed([text])[0]
+        except Exception as exc:                       # search still works on words alone
+            app.logger.warning("query embedding failed: %s", exc)
+            return None
+        if len(query_cache) > 500:
+            query_cache.clear()
+        query_cache[text] = vec
+        return vec
 
     @app.template_filter("ago")
     def ago(iso):
@@ -111,14 +140,41 @@ def create_app(db_path=DEFAULT_DB):
         if q and not params["q"]:
             return [], 0
         total = conn().execute(f"SELECT COUNT(*) FROM news n {sql_where}", params).fetchone()[0]
+        if q and total == 0 and page == 1:
+            return news_by_meaning(q, platform, source, limit)
         rows = conn().execute(
             f"SELECT n.* FROM news n {sql_where} ORDER BY COALESCE(n.published, n.fetched) DESC LIMIT :lim OFFSET :off",
             {**params, "lim": limit, "off": (page - 1) * limit},
         ).fetchall()
         return rows, total
 
+    def news_by_meaning(q, platform="", source="", limit=PAGE):
+        """No word matched: the news items closest in meaning, if vectors are in use."""
+        vec = query_vector(q) if len(matrix("news")) else None
+        if vec is None:
+            return [], 0
+        hits = [(i, c) for i, c in matrix("news").search(vec, limit * 3) if c >= CLOSE - 0.1]
+        if not hits:
+            return [], 0
+        marks = ",".join("?" * len(hits))
+        where, params = [f"n.id IN ({marks})"], [i for i, _ in hits]
+        if platform:
+            where.append("(' ' || n.platforms || ' ') LIKE ?")
+            params.append(f"% {platform} %")
+        if source:
+            where.append("n.source = ?")
+            params.append(source)
+        found = {r["id"]: r for r in conn().execute(f"SELECT n.* FROM news n WHERE {' AND '.join(where)}", params)}
+        rows = [found[i] for i, _ in hits if i in found][:limit]
+        g.by_meaning = bool(rows)
+        return rows, len(rows)
+
     def search_projects(q="", platform="", category="", sort="", include_archived=True, page=1, limit=PAGE):
         where, params, join, order = [], {}, "", SORTS.get(sort) or "p.pushed DESC"
+        if q and not SORTS.get(sort) and len(matrix("project")):
+            hybrid = projects_hybrid(q, platform, category, include_archived, page, limit)
+            if hybrid is not None:
+                return hybrid
         if q:
             params["q"] = db.fts_query(q)
             if not params["q"]:
@@ -144,6 +200,44 @@ def create_app(db_path=DEFAULT_DB):
             {**params, "lim": limit, "off": (page - 1) * limit},
         ).fetchall()
         return rows, total
+
+    def projects_hybrid(q, platform="", category="", include_archived=True, page=1, limit=PAGE):
+        """Words (BM25) and meaning (vectors) fused by reciprocal rank; None when the query cannot be embedded."""
+        vec = query_vector(q)
+        fq = db.fts_query(q)
+        if vec is None or not fq:
+            return None
+        by_words = [r[0] for r in conn().execute(
+            "SELECT rowid FROM projects_fts WHERE projects_fts MATCH ? ORDER BY bm25(projects_fts, 10.0, 5.0, 5.0, 1.0, 2.0) LIMIT ?",
+            (fq, CANDIDATES))]
+        by_meaning = [i for i, c in matrix("project").search(vec, CANDIDATES) if c >= CLOSE - 0.2]
+        order = [i for i, _ in embeddings.rrf(by_words, by_meaning)]
+        if not order:
+            return [], 0
+        where, params = [f"p.id IN ({','.join('?' * len(order))})"], list(order)
+        if platform:
+            where.append("(' ' || p.platforms || ' ') LIKE ?")
+            params.append(f"% {platform} %")
+        if category:
+            where.append("p.category = ?")
+            params.append(category)
+        if not include_archived:
+            where.append("p.archived = 0")
+        found = {r["id"]: r for r in conn().execute(
+            f"""SELECT p.*, (SELECT COUNT(*) FROM overlaps o WHERE o.a = p.id OR o.b = p.id) AS overlap_count
+                FROM projects p WHERE {' AND '.join(where)}""", params)}
+        rows = [found[i] for i in order if i in found]
+        return rows[(page - 1) * limit: page * limit], len(rows)
+
+    def similar_by_meaning(pid, limit=8):
+        """Projects closest in meaning to one project, from its stored vector."""
+        m = matrix("project")
+        vec = m.vector(pid) if len(m) else None
+        if vec is None:
+            return []
+        hits = [(i, c) for i, c in m.search(vec, limit, exclude=pid) if c >= CLOSE]
+        found = projects_by_id([i for i, _ in hits])
+        return [{"project": found[i], "score": c} for i, c in hits if i in found]
 
     def search_pages(q, site_id=None, page=1, limit=PAGE):
         fq = db.fts_query(q)
@@ -197,9 +291,20 @@ def create_app(db_path=DEFAULT_DB):
         return [{"project": found[r["other"]], "score": r["score"], "shared": r["shared"].split()} for r in rows]
 
     def check_idea(text, limit=15):
+        """Closest projects to an idea: by meaning when vectors are in use, by words always (they explain the match)."""
+        name, keywords = request.values.get("name", ""), request.values.get("keywords", "")
         index = similarity_index()
-        tf = similarity.document(request.values.get("name", ""), text, request.values.get("keywords", ""), "")
-        hits = index.query(tf, limit=limit)
+        tf = similarity.document(name, text, keywords, "")
+        words = {i: (s, shared) for i, s, shared in index.query(tf, limit=limit * 2)}
+        vec = query_vector(" . ".join(p for p in (name, text, keywords) if p)) if len(matrix("project")) else None
+        if vec is None:
+            hits = [(i, s, shared) for i, (s, shared) in list(words.items())[:limit]]
+            g.check_strong = 0.35
+        else:
+            meaning = dict(matrix("project").search(vec, limit * 2))
+            order = [i for i, _ in embeddings.rrf(list(meaning), list(words))][:limit]
+            hits = [(i, meaning.get(i, 0.0), words.get(i, (0, []))[1]) for i in order]
+            g.check_strong = CLOSE
         found = projects_by_id([i for i, _, _ in hits])
         return [{"project": found[i], "score": s, "shared": shared} for i, s, shared in hits if i in found]
 
@@ -224,7 +329,7 @@ def create_app(db_path=DEFAULT_DB):
         news_rows, news_total = search_news(q, limit=8) if q else ([], 0)
         proj_rows, proj_total = search_projects(q, limit=8) if q else ([], 0)
         web_rows, web_total = search_pages(q, limit=8) if q else ([], 0)
-        return render_template("search.html", q=q, news=news_rows, news_total=news_total,
+        return render_template("search.html", q=q, news=news_rows, news_total=news_total, by_meaning=g.get("by_meaning"),
                                projects=proj_rows, projects_total=proj_total, web=web_rows, web_total=web_total)
 
     @app.route("/web")
@@ -280,6 +385,10 @@ def create_app(db_path=DEFAULT_DB):
                 error = str(exc)
         return render_template("submit.html", form=form, error=error, added=added, rows=submit.recent(conn()))
 
+    @app.route("/feeds")
+    def feeds_page():
+        return render_template("feeds.html", base=request.host_url.rstrip("/"))
+
     @app.route("/bot")
     def bot_page():
         return render_template("bot.html")
@@ -291,7 +400,7 @@ def create_app(db_path=DEFAULT_DB):
         rows, total = search_news(a.get("q", "").strip(), a.get("platform", ""), a.get("source", ""), page)
         sources = [r[0] for r in conn().execute("SELECT DISTINCT source FROM news ORDER BY source")]
         return render_template("news.html", rows=rows, total=total, page=page, pages=-(-total // PAGE),
-                               sources=sources, args=a)
+                               sources=sources, args=a, by_meaning=g.get("by_meaning"))
 
     @app.route("/projects")
     def projects_page():
@@ -307,13 +416,14 @@ def create_app(db_path=DEFAULT_DB):
         p = conn().execute("SELECT * FROM projects WHERE id = ?", (pid,)).fetchone()
         if p is None:
             abort(404)
-        return render_template("project.html", p=p, overlaps=overlaps_for(pid))
+        return render_template("project.html", p=p, overlaps=overlaps_for(pid), similar=similar_by_meaning(pid))
 
     @app.route("/check", methods=["GET", "POST"])
     def check_page():
         text = request.values.get("description", "").strip()
         results = check_idea(text) if (text or request.values.get("name")) else None
-        return render_template("check.html", text=text, results=results, form=request.values)
+        return render_template("check.html", text=text, results=results, form=request.values,
+                               strong=g.get("check_strong", 0.35), vectors=len(matrix("project")) > 0)
 
     @app.route("/overlaps")
     def overlaps_page():
@@ -341,6 +451,66 @@ def create_app(db_path=DEFAULT_DB):
             """SELECT kind, source, started, ok, items, message FROM crawl_log
                WHERE id IN (SELECT MAX(id) FROM crawl_log GROUP BY kind, source) ORDER BY kind, source""").fetchall()
         return render_template("sources.html", log=log)
+
+    # --------------------------------------------------------------- feeds
+
+    FEED_ITEMS = 50
+
+    def feed_response(kind, fmt, title, page_url, entries, subtitle=""):
+        self_url = request.url
+        if fmt == "rss":
+            body, ctype = feeds.rss(title, page_url, self_url, entries, subtitle), "application/rss+xml"
+        else:
+            body, ctype = feeds.atom(title, page_url, self_url, entries, subtitle), "application/atom+xml"
+        return app.response_class(body, content_type=f"{ctype}; charset=utf-8",
+                                  headers={"Cache-Control": "public, max-age=900"})
+
+    def describe(parts):
+        return ", ".join(p for p in parts if p)
+
+    @app.route("/news.<any(atom, rss):fmt>")
+    def news_feed(fmt):
+        a = request.args
+        q, platform, source = a.get("q", "").strip(), a.get("platform", ""), a.get("source", "")
+        rows, _ = search_news(q, platform, source, 1, FEED_ITEMS)
+        what = describe([f"“{q}”" if q else "", PLATFORM_LABELS.get(platform, platform), source])
+        entries = [{"id": n["url"], "title": n["title"], "link": n["url"], "updated": n["published"] or n["fetched"],
+                    "summary": n["summary"], "author": n["source"],
+                    "categories": [PLATFORM_LABELS.get(t, t) for t in n["platforms"].split()]} for n in rows]
+        return feed_response("news", fmt, f"Amigadex news{': ' + what if what else ''}",
+                             request.host_url.rstrip("/") + url_for("news_page", **{k: v for k, v in a.items() if v}),
+                             entries, "Amiga news from every site, in one feed. Filter with ?q=, ?platform=, ?source=.")
+
+    @app.route("/projects.<any(atom, rss):fmt>")
+    def projects_feed(fmt):
+        a = request.args
+        q, platform, category = a.get("q", "").strip(), a.get("platform", ""), a.get("category", "")
+        sort = a.get("sort") if a.get("sort") in ("new", "recent") else "new"
+        rows, _ = search_projects(q, platform, category, sort, a.get("archived", "0") == "1", 1, FEED_ITEMS)
+        what = describe([f"“{q}”" if q else "", PLATFORM_LABELS.get(platform, platform), category,
+                         "recently pushed" if sort == "recent" else "new"])
+        entries = [{"id": p["url"], "title": f"{p['full_name']}: {p['description']}" if p["description"] else p["full_name"],
+                    "link": p["url"], "updated": p["pushed"] if sort == "recent" else p["created"],
+                    "summary": describe([p["description"], p["language"], f"★ {p['stars']}", p["category"]]),
+                    "author": p["full_name"].split("/")[0],
+                    "categories": [p["category"]] + [PLATFORM_LABELS.get(t, t) for t in p["platforms"].split()]} for p in rows]
+        return feed_response("projects", fmt, f"Amigadex projects: {what}",
+                             request.host_url.rstrip("/") + url_for("projects_page", **{k: v for k, v in a.items() if v}),
+                             entries, "Open source Amiga projects found on the forges. Filter with ?q=, ?platform=, ?category=, ?sort=new|recent.")
+
+    @app.route("/sites.<any(atom, rss):fmt>")
+    def sites_feed(fmt):
+        a = request.args
+        kind, platform = a.get("kind", ""), a.get("platform", "")
+        rows, _ = list_sites("", kind, platform, "new", "active", 1, FEED_ITEMS)
+        what = describe([kind, PLATFORM_LABELS.get(platform, platform)])
+        entries = [{"id": s["home"], "title": s["title"] or s["host"], "link": s["home"], "updated": s["first_seen"],
+                    "summary": describe([s["description"], s["kind"], f"{s['pages']} pages indexed"]),
+                    "categories": ([s["kind"]] if s["kind"] else []) + [PLATFORM_LABELS.get(t, t) for t in s["platforms"].split()]}
+                   for s in rows]
+        return feed_response("sites", fmt, f"Amigadex: newly found community sites{': ' + what if what else ''}",
+                             request.host_url.rstrip("/") + url_for("sites_page", sort="new", **{k: v for k, v in a.items() if v}),
+                             entries, "Amiga websites the crawler discovered, newest first. Filter with ?kind=, ?platform=.")
 
     # ----------------------------------------------------------------- API
 

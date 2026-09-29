@@ -4,7 +4,7 @@
 {% block body %}
 <h1>Does it exist already?</h1>
 <p class="lead">Describe what you are building or planning. Amigadex compares it with every indexed
-project and shows the closest ones, so you can join, fork or coordinate before duplicating work.</p>
+project{% if vectors %} by meaning, not only by words,{% endif %} and shows the closest ones, so you can join, fork or coordinate before duplicating work.</p>
 <form method="post" class="check">
   <label>Project name (optional)<input name="name" value="{{ form.get('name', '') }}" placeholder="e.g. exfat-handler"></label>
   <label>What does it do?
@@ -15,7 +15,7 @@ project and shows the closest ones, so you can join, fork or coordinate before d
 
 {% if results is not none %}
 <section>
-  {% set strong = results | selectattr('score', 'ge', 0.35) | list %}
+  {% set strong = results | selectattr('score', 'ge', strong) | list %}
   {% if strong %}
     <h2>{{ strong|length }} project{{ 's' if strong|length > 1 }} look close to your idea</h2>
     <p class="hint">Before starting, consider opening an issue or contacting the maintainers of the top matches.

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Feeds · Amigadex{% endblock %}
+{% block body %}
+<article class="detail">
+<h1>Feeds</h1>
+<p class="lead">Everything Amigadex collects is available as Atom and RSS, so you can follow it in a feed reader,
+a forum sidebar or a script. Every feed takes the same filters as its page, so you can subscribe to exactly
+the slice you care about. Feeds are cached for fifteen minutes and hold the latest 50 items.</p>
+<h2>News</h2>
+<pre>{{ base }}/news.atom
+{{ base }}/news.rss
+{{ base }}/news.atom?platform=morphos            one platform: amigaos3, amigaos4, morphos, aros, classic-hw, emulation
+{{ base }}/news.atom?source=Amitopia             one site, as named on the news page
+{{ base }}/news.atom?q=pistorm                   items that match words (or, failing that, meaning)</pre>
+<h2>Projects</h2>
+<pre>{{ base }}/projects.atom                        new repositories, newest first
+{{ base }}/projects.atom?sort=recent            recently pushed repositories
+{{ base }}/projects.atom?platform=aros&amp;category=driver
+{{ base }}/projects.atom?q=sdl2</pre>
+<h2>Community web</h2>
+<pre>{{ base }}/sites.atom                           newly discovered sites
+{{ base }}/sites.atom?kind=forum
+{{ base }}/sites.atom?platform=amigaos4</pre>
+<p>Replace <code>.atom</code> with <code>.rss</code> for RSS 2.0. Every item links to the original site.</p>
+</article>
+{% endblock %}
