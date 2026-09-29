@@ -39,22 +39,46 @@ def finish(row):
 class GitHub:
     API = "https://api.github.com"
 
-    def __init__(self, token=None, session=None, log=print, sleep=time.sleep):
+    # GitHub allows 30 searches a minute with a token, 10 without, and adds a
+    # "secondary" limit on bursts. Spacing the searches keeps under both.
+    SEARCH_INTERVAL = {True: 2.5, False: 7.0}
+
+    def __init__(self, token=None, session=None, log=print, sleep=time.sleep, clock=time.monotonic):
         self.s = session or requests.Session()
         self.s.headers.update({"User-Agent": USER_AGENT, "Accept": "application/vnd.github+json"})
         if token:
             self.s.headers["Authorization"] = f"Bearer {token}"
-        self.log, self.sleep = log, sleep
+        self.log, self.sleep, self.clock = log, sleep, clock
+        self.search_interval = self.SEARCH_INTERVAL[bool(token)]
+        self._last_search = None
+
+    def _pace(self, path):
+        if not path.startswith("/search/"):
+            return
+        if self._last_search is not None:
+            wait = self._last_search + self.search_interval - self.clock()
+            if wait > 0:
+                self.sleep(wait)
+        self._last_search = self.clock()
 
     def _get(self, path, **params):
         for _ in range(5):
+            self._pace(path)
             r = self.s.get(self.API + path, params=params, timeout=30)
-            if r.status_code in (403, 429) and r.headers.get("X-RateLimit-Remaining") == "0":
+            if r.status_code not in (403, 429):
+                return r
+            if r.headers.get("X-RateLimit-Remaining") == "0":
+                # Primary limit: wait for the window to reset.
                 wait = max(1, int(r.headers.get("X-RateLimit-Reset", time.time() + 60)) - int(time.time())) + 1
-                self.log(f"[github] rate limited, sleeping {wait}s")
-                self.sleep(min(wait, 900))
-                continue
-            return r
+            elif r.headers.get("Retry-After"):
+                # Secondary limit: GitHub says how long to back off.
+                wait = int(r.headers["Retry-After"]) + 1
+            elif r.status_code == 429:
+                wait = 60
+            else:
+                return r                                  # a plain 403 is not a rate limit
+            self.log(f"[github] rate limited ({r.status_code}), sleeping {wait}s")
+            self.sleep(min(wait, 900))
         return r
 
     def search(self, query, created=None):
@@ -266,7 +290,7 @@ def _ingest(conn, forge_name, items, normalise, fetch_readme, include_forks, see
     return count
 
 
-def crawl(conn, config, tokens, log=print, sessions=None):
+def crawl(conn, config, tokens, log=print, sessions=None, sleep=time.sleep):
     """`config` is the [repos] table of sources.toml; `tokens` maps forge -> token."""
     sessions = sessions or {}
     include_forks = config.get("include_forks", False)
@@ -290,7 +314,7 @@ def crawl(conn, config, tokens, log=print, sessions=None):
 
     gh_cfg = config.get("github", {})
     if gh_cfg.get("enabled", True):
-        gh = GitHub(tokens.get("github"), sessions.get("github"), log)
+        gh = GitHub(tokens.get("github"), sessions.get("github"), log, sleep)
         for q in gh_cfg.get("queries", []):
             run(f"github {q}", lambda q=q: _ingest(
                 conn, "github", gh.search(q), gh.normalise,

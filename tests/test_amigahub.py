@@ -88,7 +88,7 @@ def test_github_search_slices_past_1000_results():
             total = 1500 if "2007-01-01..2026" in params["q"] else 10
             return FakeResponse(200, f'{{"total_count": {total}, "items": []}}')
 
-    gh = repos.GitHub(session=Paged({}), log=lambda *_: None)
+    gh = repos.GitHub(session=Paged({}), log=lambda *_: None, sleep=lambda s: None)
     list(gh.search("topic:amiga"))
     assert len(calls) == 3                                   # full range, then two halves
 
@@ -147,3 +147,33 @@ def test_empty_home_shows_no_commands(tmp_path):
     app = web.create_app(str(tmp_path / "empty.db"))
     html = app.test_client().get("/").get_data(as_text=True)
     assert "python -m" not in html
+
+
+def test_github_backs_off_on_secondary_rate_limit():
+    slept, answers = [], [FakeResponse(429, "{}", {"Retry-After": "7"}),
+                          FakeResponse(200, '{"total_count": 0, "items": []}')]
+
+    class Limited(FakeSession):
+        def get(self, url, params=None, headers=None, timeout=None):
+            return answers.pop(0)
+
+    gh = repos.GitHub(token="t", session=Limited({}), log=lambda *_: None, sleep=slept.append)
+    assert list(gh.search("topic:amiga")) == []
+    assert slept[0] == 8                                     # Retry-After + 1, then success
+
+
+def test_github_searches_are_spaced():
+    now, slept = [0.0], []
+
+    def sleep(s):
+        slept.append(s)
+        now[0] += s
+
+    class Quick(FakeSession):
+        def get(self, url, params=None, headers=None, timeout=None):
+            return FakeResponse(200, '{"total_count": 0, "items": []}')
+
+    gh = repos.GitHub(token="t", session=Quick({}), log=lambda *_: None, sleep=sleep, clock=lambda: now[0])
+    for q in ("a", "b", "c"):
+        list(gh.search(q))
+    assert slept == [2.5, 2.5]
