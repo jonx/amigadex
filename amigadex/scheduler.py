@@ -5,8 +5,9 @@ starts the crawl itself: a daemon thread runs `python -m amigadex update` in
 a subprocess every AMIGADEX_CRAWL_HOURS hours. The subprocess keeps crawl
 memory out of the web process, and its output goes to the container log.
 
-A marker file next to the database records when the last run started, so a
-restart or a deploy does not trigger a fresh crawl, and a failing crawl is
+A marker file next to the database records when the last run finished, so a
+restart or a deploy does not trigger a fresh crawl, a crawl cut short by a
+restart is resumed a minute after the app comes back, and a failing crawl is
 retried at the next interval, not in a loop. The crawl lock in __main__ still
 guards against two runs at once (a manual run from SSH, say).
 """
@@ -36,14 +37,14 @@ def due_in(db_path, hours, now=None):
 
 
 def run_once(db_path):
-    marker = marker_path(db_path)
-    os.makedirs(os.path.dirname(os.path.abspath(marker)), exist_ok=True)
-    with open(marker, "w") as f:
-        f.write(time.strftime("%Y-%m-%dT%H:%M:%SZ\n", time.gmtime()))
     print(f"[scheduler] crawl starting on {db_path}", flush=True)
     result = subprocess.run([sys.executable, "-m", "amigadex", "update", "--db", db_path],
                             cwd=str(ROOT), check=False)
     print(f"[scheduler] crawl finished with exit code {result.returncode}", flush=True)
+    marker = marker_path(db_path)
+    os.makedirs(os.path.dirname(os.path.abspath(marker)), exist_ok=True)
+    with open(marker, "w") as f:
+        f.write(time.strftime("%Y-%m-%dT%H:%M:%SZ\n", time.gmtime()))
 
 
 def _loop(db_path, hours, first_delay):
