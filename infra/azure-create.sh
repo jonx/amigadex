@@ -22,7 +22,7 @@ az webapp config appsettings set -g "$rg" -n "$app" -o none --settings \
     WEBSITES_ENABLE_APP_SERVICE_STORAGE=true \
     AMIGADEX_DB=/home/data/amigadex/amigadex.db \
     AMIGADEX_JOURNAL=delete \
-    WEBJOBS_IDLE_TIMEOUT=3600 \
+    AMIGADEX_CRAWL_HOURS=3 \
     WEBSITE_TIME_ZONE=UTC
 # Publish-profile deployments need the SCM basic-auth endpoint.
 az resource update -g "$rg" --namespace Microsoft.Web --parent "sites/$app" \

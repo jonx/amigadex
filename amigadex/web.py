@@ -6,7 +6,7 @@ from urllib.parse import urlencode
 from flask import Flask, abort, g, jsonify, render_template, request
 from markupsafe import Markup, escape
 
-from . import DEFAULT_DB, db, similarity, tagging
+from . import DEFAULT_DB, db, scheduler, similarity, tagging
 
 PAGE = 25
 PLATFORM_LABELS = {
@@ -36,6 +36,7 @@ def create_app(db_path=DEFAULT_DB):
     app = Flask(__name__)
     app.config["DB"] = db_path
     index_cache = {}
+    scheduler.start(db_path, scheduler.hours_from_env())
 
     def conn():
         if "conn" not in g:

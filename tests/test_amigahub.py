@@ -131,3 +131,19 @@ def test_web_pages(filled, tmp_path):
     api = c.get("/api/projects?q=exfat").get_json()
     assert api["total"] == 2 and "readme" not in api["items"][0]
     assert "exfat" in c.get("/api/check?description=exfat+usb").get_json()[0]["full_name"]
+
+
+def test_scheduler_waits_for_the_interval(tmp_path):
+    from amigadex import scheduler
+    db_path = str(tmp_path / "s.db")
+    assert scheduler.due_in(db_path, 3) <= 0                       # never ran: due now
+    open(scheduler.marker_path(db_path), "w").close()
+    assert 3 * 3600 - 5 < scheduler.due_in(db_path, 3) <= 3 * 3600
+    assert not scheduler.start(db_path, 0)                         # disabled by default
+
+
+def test_empty_home_shows_no_commands(tmp_path):
+    from amigadex import web
+    app = web.create_app(str(tmp_path / "empty.db"))
+    html = app.test_client().get("/").get_data(as_text=True)
+    assert "python -m" not in html

@@ -1,4 +1,0 @@
-{
-  "schedule": "0 15 */3 * * *",
-  "_comment": "NCRONTAB (seconds first): at hh:15 every 3 hours, UTC. A run that overlaps the next one is skipped by the lock in amigadex.__main__."
-}

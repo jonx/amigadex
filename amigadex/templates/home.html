@@ -15,15 +15,15 @@
 <div class="cols">
   <section>
     <h2>Latest news <a class="more" href="{{ url_for('news_page') }}">all news →</a></h2>
-    <ul class="list">{% for n in latest %}{{ news_item(n) }}{% else %}<li class="empty">No news yet. Run <code>python -m amigadex news</code>.</li>{% endfor %}</ul>
+    <ul class="list">{% for n in latest %}{{ news_item(n) }}{% else %}<li class="empty">No news collected yet. The index refreshes every few hours, check back soon.</li>{% endfor %}</ul>
   </section>
   <section>
     <h2>Recently active projects <a class="more" href="{{ url_for('projects_page', sort='recent') }}">all projects →</a></h2>
-    <ul class="list">{% for p in active %}{{ project_item(p) }}{% else %}<li class="empty">No projects yet. Run <code>python -m amigadex repos</code>.</li>{% endfor %}</ul>
+    <ul class="list">{% for p in active %}{{ project_item(p) }}{% else %}<li class="empty">No projects collected yet. The index refreshes every few hours, check back soon.</li>{% endfor %}</ul>
   </section>
 </div>
 <section>
   <h2>Recently discovered sites <a class="more" href="{{ url_for('sites_page', sort='new') }}">the community web →</a></h2>
-  <ul class="list grid">{% for s in fresh %}{{ site_item(s) }}{% else %}<li class="empty">No sites yet. Run <code>python -m amigadex sites</code>.</li>{% endfor %}</ul>
+  <ul class="list grid">{% for s in fresh %}{{ site_item(s) }}{% else %}<li class="empty">No sites discovered yet. The index refreshes every few hours, check back soon.</li>{% endfor %}</ul>
 </section>
 {% endblock %}

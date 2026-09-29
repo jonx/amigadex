@@ -46,7 +46,7 @@ jobs:
         if: env.CONFIGURED == 'true'
         run: |
           mkdir -p dist
-          zip -qr dist/amigadex.zip amigadex config App_Data requirements.txt startup.sh \
+          zip -qr dist/amigadex.zip amigadex config requirements.txt startup.sh \
             -x 'amigadex/__pycache__/*'
       - uses: azure/webapps-deploy@v3
         if: env.CONFIGURED == 'true'

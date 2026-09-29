@@ -72,7 +72,7 @@ their feeds: run `check-sources` when a source stops delivering.
 | Community web crawler | `amigadex/sites.py` | Seeds from config, news sources and project homepages; follows links to new hosts, keeps those with enough Amiga vocabulary. Honours robots.txt, Crawl-delay and noindex, waits between requests, skips binaries, strips session parameters. An opt-out removes already indexed pages |
 | Duplicate detection | `amigadex/similarity.py` | TF-IDF over name, topics, description and README start, cosine similarity through an inverted index. Each match lists the words that caused it |
 | Website and JSON API | `amigadex/web.py`, `templates/` | Flask, server-rendered, works without JavaScript |
-| Deployment | `startup.sh`, `App_Data/jobs/`, `infra/`, `.github/workflows/` | gunicorn start, the scheduled crawl WebJob, Azure web app creation, GitHub Actions test and deploy |
+| Deployment | `startup.sh`, `amigadex/scheduler.py`, `infra/`, `.github/workflows/` | gunicorn start, the in-process crawl schedule, Azure web app creation, GitHub Actions test and deploy |
 
 JSON API: `/api/news?q=`, `/api/projects?q=&platform=&category=&sort=`, `/api/sites?q=&kind=`, `/api/web?q=`,
 `/api/projects/<id>/similar`, `/api/check?description=`.
@@ -93,8 +93,9 @@ The site runs as a Python web app on a Linux App Service plan, next to other
 apps on the same plan. Deployments go through GitHub Actions
 (`.github/workflows/deploy.yml`): every push to `main` runs the tests, then
 zip-deploys to the web app, where Oryx installs `requirements.txt`. The crawl
-is a scheduled WebJob (`App_Data/jobs/triggered/update/`, every 3 hours)
-that runs in the app's container with the app's settings.
+runs inside the web app: with `AMIGADEX_CRAWL_HOURS` set, a background
+thread starts `python -m amigadex update` in a subprocess at that interval.
+App Service WebJobs are not used, because the Linux plan refuses to run them.
 
 One-time setup, from a machine with the Azure CLI logged in:
 
@@ -113,13 +114,14 @@ put in the GitHub repository (the publish profile as the secret
 | `AMIGADEX_DB` | `/home/data/amigadex/amigadex.db` | `/home` is the persistent share; everything else is lost on restart |
 | `AMIGADEX_JOURNAL` | `delete` | the share is SMB, where SQLite's WAL mode does not work; the plan stays on one instance |
 | `SCM_DO_BUILD_DURING_DEPLOYMENT` | `true` | Oryx builds the virtualenv on deploy |
-| `WEBSITES_ENABLE_APP_SERVICE_STORAGE` | `true` | WebJobs need the persistent share |
-| `WEBJOBS_IDLE_TIMEOUT` | `3600` | the crawler is silent while it waits between pages; the default kills it after 2 minutes |
+| `WEBSITES_ENABLE_APP_SERVICE_STORAGE` | `true` | mounts the persistent `/home` share that holds the database |
+| `AMIGADEX_CRAWL_HOURS` | `3` | crawl interval of the in-process scheduler; unset or `0` disables it |
 | `GITHUB_TOKEN` | optional | read-only token, 30 searches a minute instead of 10 |
 
 The B1 plan has one core and 1.75 GB shared with the other apps on it. Keep
 `sites_per_run` and `max_pages` in `config/sources.toml` modest, and watch the
-WebJob logs (App Service > WebJobs > Logs) after the first real crawls.
+crawl output in the container log (`az webapp log tail`, lines starting
+with `[scheduler]`) after the first real crawls.
 
 ## Crawling etiquette
 
