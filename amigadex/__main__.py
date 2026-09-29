@@ -111,7 +111,7 @@ def main(argv=None):
         create_app(args.db).run(host=args.host, port=args.port)
         return 0
 
-    conn = db.connect(args.db)
+    conn = db.connect(db.working_copy(args.db))
     if args.command == "demo":
         data = json.loads((ROOT / "config" / "demo.json").read_text())
         news.store(conn, data["news"])
@@ -142,6 +142,9 @@ def main(argv=None):
             conn.commit()
         if args.command in ("overlaps", "reclassify", "update"):
             similarity.compute_overlaps(conn)
+        conn.close()
+        if db.sync_back(args.db):
+            print(f"[db] working copy written back to {args.db}")
     return 0
 
 

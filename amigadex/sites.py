@@ -24,6 +24,7 @@ from urllib.robotparser import RobotFileParser
 import requests
 
 from . import tagging
+from .db import log_error
 from .news import now_iso
 from .repos import RELEVANT_RE
 
@@ -79,7 +80,11 @@ def canonical(url):
     if parts.scheme not in ("http", "https") or not parts.hostname:
         return None
     query = urlencode([(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if not SESSION_PARAMS.match(k)])
-    netloc = parts.hostname.lower() + (f":{parts.port}" if parts.port and parts.port not in (80, 443) else "")
+    try:
+        port = parts.port
+    except ValueError:                        # "http:// https://x" and other junk hrefs
+        return None
+    netloc = parts.hostname.lower() + (f":{port}" if port and port not in (80, 443) else "")
     return urlunsplit((parts.scheme, netloc, parts.path or "/", query, ""))
 
 
@@ -402,6 +407,7 @@ def crawl(conn, config, news_sources, session=None, log=print, sleep=time.sleep)
         ok, msg = True, "ok"
     except Exception as exc:
         ok, msg = False, f"{type(exc).__name__}: {exc}"
+        log_error(conn, "sites community web", exc, log)
     counts = conn.execute(
         "SELECT (SELECT COUNT(*) FROM sites WHERE status='active'), (SELECT COUNT(*) FROM pages)").fetchone()
     conn.execute(

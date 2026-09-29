@@ -12,6 +12,7 @@ from datetime import date, timedelta
 import requests
 
 from . import tagging
+from .db import log_error
 from .news import USER_AGENT, now_iso
 
 README_BYTES = 8000
@@ -399,6 +400,7 @@ def crawl(conn, config, tokens, log=print, sessions=None, sleep=time.sleep):
             ok, msg = True, f"{n} projects"
         except Exception as exc:
             n, ok, msg = 0, False, f"{type(exc).__name__}: {exc}"
+            log_error(conn, f"repos {label}", exc, log)
         conn.execute(
             "INSERT INTO crawl_log (kind, source, started, ok, items, message) VALUES ('repos', ?, ?, ?, ?, ?)",
             (label, started, ok, n, msg[:500]),

@@ -14,4 +14,18 @@
   {% endfor %}
   </tbody>
 </table>
+
+<h2>Recent errors <span class="count">{{ errors|length }}</span></h2>
+{% if errors %}
+<p class="hint">The last errors of the crawl and of the site, newest first, with their traceback.</p>
+<table>
+  <thead><tr><th>When</th><th>Where</th><th>Error</th></tr></thead>
+  <tbody>
+  {% for e in errors %}
+    <tr><td>{{ e.at | ago }}</td><td>{{ e.place }}</td>
+        <td class="fail">{{ e.error }}<details><summary>traceback</summary><pre>{{ e.trace }}</pre></details></td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<p class="empty">None recorded.</p>{% endif %}
 {% endblock %}

@@ -17,6 +17,7 @@ from urllib.parse import quote, urlsplit
 import requests
 
 from . import news, repos, sites
+from .db import log_error
 
 MAX_PER_HOUR = 10          # submissions from one address
 GIVE_UP_DAYS = 7           # a submission that could not be checked for this long is rejected
@@ -189,5 +190,6 @@ def process(conn, tokens=None, log=print, sessions=None, session=None):
                     _finish(conn, sub["id"], "accepted", "Queued for the community web crawl, which probes it at its next run.")
         except Exception as exc:
             _defer(conn, sub, f"Could not be checked ({type(exc).__name__}: {exc}); will try again at the next refresh.")
+            log_error(conn, f"submission {sub['url']}", exc, log)
         log(f"[submit] {sub['kind']} {sub['url']}: {conn.execute('SELECT message FROM submissions WHERE id=?', (sub['id'],)).fetchone()[0]}")
     return done

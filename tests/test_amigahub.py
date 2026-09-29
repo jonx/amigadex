@@ -1,5 +1,7 @@
 import pytest
 
+import os
+
 from amigadex import db, news, repos, similarity, tagging
 from amigadex.web import create_app
 
@@ -238,3 +240,43 @@ def test_feeds_out(filled):
     assert c.get("/news.txt").status_code == 404
     r = c.get("/news.atom", headers={"X-Forwarded-Proto": "https", "X-Forwarded-Host": "amigadex.example"})
     assert b'href="https://amigadex.example/news.atom"' in r.data
+
+
+def test_working_copy_of_a_database_on_a_share(tmp_path, monkeypatch):
+    share = tmp_path / "share"
+    monkeypatch.setattr(db, "SHARE_PREFIX", str(share) + "/")
+    monkeypatch.setattr(db.tempfile, "gettempdir", lambda: str(tmp_path / "local"))
+    store = str(share / "data" / "amigadex.db")
+    assert not db.is_store(str(tmp_path / "elsewhere.db"))
+    local = db.working_copy(store)                          # no store yet: an empty local copy
+    assert local.startswith(str(tmp_path / "local")) and not os.path.exists(store)
+    c = db.connect(local)
+    db.set_meta(c, "k", "v")
+    c.commit(); c.close()
+    assert db.sync_back(store) and os.path.exists(store)     # written back atomically
+    os.remove(local)
+    c = db.connect(db.working_copy(store))                   # a new container: restored from the store
+    assert db.get_meta(c, "k") == "v"
+    c.close()
+    monkeypatch.setenv("AMIGADEX_LOCAL_COPY", "0")
+    assert db.working_copy(store) == store                   # opt out: open the share directly
+
+
+def test_errors_are_recorded_with_traceback(filled):
+    from amigadex import sites
+    assert sites.canonical("http://example.org: https://example.org/") is None   # junk href with a bad port, no crash
+    session = FakeSession({"bad": FakeResponse(500)})
+    news.crawl(filled, [{"name": "Bad", "feed": "https://bad/rss"}], session=session, log=lambda *_: None)
+    errs = db.recent_errors(filled)
+    assert errs[0]["place"] == "news Bad" and "RuntimeError" in errs[0]["error"] and "Traceback" in errs[0]["trace"]
+    app = create_app(filled.execute("PRAGMA database_list").fetchone()["file"])
+
+    @app.route("/boom")
+    def boom():
+        raise KeyError("kaboom")
+
+    c = app.test_client()
+    assert c.get("/boom").status_code == 500
+    r = c.get("/sources")
+    assert b"web /boom" in r.data and b"kaboom" in r.data and b"Traceback" in r.data
+    assert c.get("/nope").status_code == 404                              # HTTP errors are not "errors"

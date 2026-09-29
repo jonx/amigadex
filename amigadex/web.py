@@ -40,7 +40,7 @@ def create_app(db_path=DEFAULT_DB):
     # Behind App Service (or nginx) the app sees http; the proxy's headers say what the visitor used,
     # and the feeds' self links must carry it.
     app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
-    app.config["DB"] = db_path
+    app.config["DB"] = db.working_copy(db_path)     # on Azure a local copy of the database on the /home share
     index_cache = {}
     scheduler.start(db_path, scheduler.hours_from_env())
 
@@ -48,6 +48,18 @@ def create_app(db_path=DEFAULT_DB):
         if "conn" not in g:
             g.conn = db.connect(app.config["DB"])
         return g.conn
+
+    @app.errorhandler(Exception)
+    def on_error(exc):
+        """Any unhandled error: keep it (traceback and all) where /sources can show it, then the usual 500."""
+        from werkzeug.exceptions import HTTPException
+        if isinstance(exc, HTTPException):
+            return exc
+        try:
+            db.log_error(conn(), f"web {request.path}", exc, log=lambda m: app.logger.error(m))
+        except Exception:
+            app.logger.exception("error while logging an error")
+        return "Internal Server Error (recorded on /sources)", 500
 
     @app.teardown_appcontext
     def close(_exc):
@@ -454,7 +466,7 @@ def create_app(db_path=DEFAULT_DB):
         log = conn().execute(
             """SELECT kind, source, started, ok, items, message FROM crawl_log
                WHERE id IN (SELECT MAX(id) FROM crawl_log GROUP BY kind, source) ORDER BY kind, source""").fetchall()
-        return render_template("sources.html", log=log)
+        return render_template("sources.html", log=log, errors=db.recent_errors(conn()))
 
     # --------------------------------------------------------------- feeds
 

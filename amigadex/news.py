@@ -8,6 +8,7 @@ import feedparser
 import requests
 
 from . import tagging
+from .db import log_error
 
 USER_AGENT = "AmigadexBot/0.1 (+https://amigadex.com/bot)"
 _TAG_RE = re.compile(r"<[^>]+>")
@@ -96,6 +97,7 @@ def crawl(conn, sources, session=None, log=print):
             ok = True
         except Exception as exc:  # one broken site must not stop the crawl
             msg, ok, new = f"{type(exc).__name__}: {exc}", False, 0
+            log_error(conn, f"news {src['name']}", exc, log)
         conn.execute(
             "INSERT INTO crawl_log (kind, source, started, ok, items, message) VALUES ('news', ?, ?, ?, ?, ?)",
             (src["name"], started, ok, new, msg[:500]),

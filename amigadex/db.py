@@ -1,7 +1,12 @@
 """SQLite storage. One file, FTS5 for search, no server to run."""
 
 import os
+import shutil
 import sqlite3
+import sys
+import tempfile
+import traceback
+from datetime import datetime, timezone
 from pathlib import Path
 
 # WAL gives the best concurrency on a local disk. It does not work on network
@@ -203,6 +208,15 @@ CREATE TABLE IF NOT EXISTS embeddings (
     PRIMARY KEY (kind, id)
 );
 
+-- What went wrong, in the crawl or in the web app, with the traceback: shown on /sources.
+CREATE TABLE IF NOT EXISTS errors (
+    id      INTEGER PRIMARY KEY,
+    at      TEXT NOT NULL,
+    place   TEXT NOT NULL,           -- "news amiga-news.de", "web /check"...
+    error   TEXT NOT NULL,           -- type and message
+    trace   TEXT NOT NULL DEFAULT ''
+);
+
 -- Small key/value store: versions of rules applied to the data, so a deploy
 -- with new rules can re-process what is already stored.
 CREATE TABLE IF NOT EXISTS meta (
@@ -262,3 +276,72 @@ def get_meta(conn, key, default=None):
 def set_meta(conn, key, value):
     conn.execute("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                  (key, str(value)))
+
+
+def log_error(conn, place, exc, log=print):
+    """Record an exception in the errors table and print its traceback, so both /sources and the container log show it."""
+    trace = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))[-4000:]
+    log(f"[error] {place}: {type(exc).__name__}: {exc}\n{trace}", file=sys.stderr) if log is print else log(f"[error] {place}: {trace}")
+    try:
+        conn.execute("INSERT INTO errors (at, place, error, trace) VALUES (?, ?, ?, ?)",
+                     (datetime.now(timezone.utc).replace(microsecond=0).isoformat(), place, f"{type(exc).__name__}: {exc}"[:500], trace))
+        conn.execute("DELETE FROM errors WHERE id NOT IN (SELECT id FROM errors ORDER BY id DESC LIMIT 200)")
+        conn.commit()
+    except sqlite3.Error:
+        pass                                  # the database itself may be the problem
+
+
+def recent_errors(conn, limit=20):
+    return conn.execute("SELECT * FROM errors ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+
+
+# ------------------------------------------------- working copy on a network share
+#
+# On Azure App Service the persistent disk (/home) is an SMB share, where SQLite
+# suffers from unreliable locks and "disk I/O error". So the database configured
+# there is only the *store*: the app works on a copy on the local disk, restored
+# from the store when the container starts and written back after each crawl.
+
+SHARE_PREFIX = os.environ.get("AMIGADEX_SHARE_PREFIX", "/home/")
+
+
+def is_store(path):
+    """True when `path` lives on the network share and needs a local working copy."""
+    if os.environ.get("AMIGADEX_LOCAL_COPY") == "0":
+        return False
+    return os.path.abspath(path).startswith(SHARE_PREFIX)
+
+
+def working_copy(path):
+    """The path to open: `path` itself, or its local working copy (restored from the store if missing)."""
+    if not is_store(path):
+        return path
+    local = os.path.join(tempfile.gettempdir(), "amigadex", os.path.basename(path))
+    os.makedirs(os.path.dirname(local), exist_ok=True)
+    if not os.path.exists(local) and os.path.exists(path):
+        _copy(path, local)
+    return local
+
+
+def sync_back(path):
+    """Write the local working copy back to the store, atomically. No-op when there is no store."""
+    if not is_store(path):
+        return False
+    local = working_copy(path)
+    if not os.path.exists(local):
+        return False
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    tmp = f"{path}.tmp"
+    _copy(local, tmp)
+    os.replace(tmp, path)
+    return True
+
+
+def _copy(src, dst):
+    """A consistent copy of a live SQLite file, through SQLite's own backup API."""
+    if os.path.exists(dst):
+        os.remove(dst)
+    with sqlite3.connect(src) as a, sqlite3.connect(dst) as b:
+        a.backup(b)
+    b.close()
+    a.close()

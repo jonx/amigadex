@@ -128,11 +128,16 @@ put in the GitHub repository (the publish profile as the secret
 | --- | --- | --- |
 | `AMIGADEX_DB` | `/home/data/amigadex/amigadex.db` | `/home` is the persistent share; everything else is lost on restart |
 | `AMIGADEX_JOURNAL` | `delete` | the share is SMB, where SQLite's WAL mode does not work; the plan stays on one instance |
+| | | A database under `/home` is treated as the *store*: the app works on a copy on the local disk, restored from the store when the container starts and written back after each crawl, because SQLite on the SMB share gives "disk I/O error" under load. `AMIGADEX_LOCAL_COPY=0` turns this off |
 | `SCM_DO_BUILD_DURING_DEPLOYMENT` | `true` | Oryx builds the virtualenv on deploy |
 | `WEBSITES_ENABLE_APP_SERVICE_STORAGE` | `true` | mounts the persistent `/home` share that holds the database |
 | `AMIGADEX_CRAWL_HOURS` | `3` | crawl interval of the in-process scheduler; unset or `0` disables it |
 | `GITHUB_TOKEN` | optional | read-only token, 30 searches a minute instead of 10 |
 | `OPENAI_API_KEY` | optional | turns on search by meaning; a few cents for the whole index, then only new or changed items. `AMIGADEX_EMBED_MAX_PER_RUN` (6000) caps one crawl |
+
+Errors of the crawl and of the site are kept with their traceback and shown
+at the bottom of `/sources`, so nobody needs the container log to see what
+broke. The container log has them too.
 
 The B1 plan has one core and 1.75 GB shared with the other apps on it. Keep
 `sites_per_run` and `max_pages` in `config/sources.toml` modest, and watch the
