@@ -71,6 +71,47 @@ def test_repo_crawl_filters_forks_and_irrelevant(filled):
     assert "aros" in alice["platforms"].split()
 
 
+def _row(name, description="", topics="", language="", readme=""):
+    return {"name": name, "description": description, "topics": topics, "language": language, "readme": readme}
+
+
+def test_relevance_filter():
+    # Unique Amiga vocabulary is enough on its own, in any language.
+    assert repos.is_relevant(_row("recalbox-whdload", "Prepara juegos de amiga whdload para recalbox"))
+    assert repos.is_relevant(_row("exfat", "", "", "C", "# exFAT\nFilesystem handler for AmigaOS 4.1 and MorphOS"))
+    assert repos.is_relevant(_row("a314", "A314 is a family of expansions for Amiga computers"))
+    # A bare "amiga" needs an English or computing context, or a systems language.
+    assert repos.is_relevant(_row("vscode-amiga-assembly", "Amiga Assembly extension for Visual Studio Code"))
+    assert repos.is_relevant(_row("amiga-stuff", "", "", "C"))
+    assert repos.is_relevant(_row("AmigaFontEditor", "Web application to create amiga binary font files", "", "JavaScript"))
+    # "Amiga" the friend, "aros" the earrings.
+    assert not repos.is_relevant(_row("para-mi-amiga", "Página de feliz cumpleaños para mi mejor amiga", "", "HTML"))
+    assert not repos.is_relevant(_row("SandryNails", "Site de uma amiga que trabalha com unhas", "", "CSS"))
+    assert not repos.is_relevant(_row("Medida-aros", "Para clientes JV, medida de aros"))
+    assert not repos.is_relevant(_row("url-amigaveis-php", "Como criar URL Amigável em PHP", "", "PHP"))
+    assert not repos.is_relevant(_row("todo-react", "A todo list in React", "", "TypeScript"))
+    assert not repos.is_relevant(_row("amigas", "", "", "HTML"))
+
+
+def test_reclassify_drops_stored_false_positives(filled):
+    repos.store(filled, repos.finish({"forge": "github", "full_name": "x/para-mi-amiga", "url": "u", "name": "para-mi-amiga",
+                                      "description": "Regalo para mi mejor amiga", "topics": "", "language": "HTML",
+                                      "stars": 0, "forks": 0, "is_fork": 0, "archived": 0, "license": "", "created": None,
+                                      "pushed": "2026-01-01T00:00:00Z", "readme": ""}))
+    filled.commit()
+    kept, dropped = repos.reclassify(filled, log=lambda *_: None)
+    assert (kept, dropped) == (4, 1)
+    assert filled.execute("SELECT COUNT(*) FROM projects WHERE full_name='x/para-mi-amiga'").fetchone()[0] == 0
+    assert filled.execute("SELECT pushed FROM rejected WHERE full_name='x/para-mi-amiga'").fetchone()[0] == "2026-01-01T00:00:00Z"
+
+
+def test_crawl_reclassifies_once_after_a_rule_change(filled):
+    assert db.get_meta(filled, "relevance_version") == repos.RELEVANCE_VERSION   # set by the crawl in the fixture
+    db.set_meta(filled, "relevance_version", "0")
+    assert repos.reclassify_if_rules_changed(filled, log=lambda *_: None)
+    assert not repos.reclassify_if_rules_changed(filled, log=lambda *_: None)
+
+
 def test_readme_not_refetched_when_unchanged(conn):
     cfg = {"github": {"queries": ["topic:amiga"]}}
     repos.crawl(conn, cfg, {}, log=lambda *_: None, sessions={"github": github_session()})

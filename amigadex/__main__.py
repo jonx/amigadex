@@ -4,6 +4,7 @@
   repos           discover projects on GitHub, GitLab, Codeberg
   sites           discover and crawl community websites
   overlaps        recompute which projects duplicate each other
+  reclassify      re-run the relevance filter over stored projects (after a rule change), then overlaps
   update          news + repos + sites + overlaps (what the cron job runs)
   check-sources   try every feed URL and report which ones work
   demo            load fictional sample data (config/demo.json) to try the site
@@ -93,7 +94,7 @@ def crawl_lock(db_path):
 
 def main(argv=None):
     p = argparse.ArgumentParser(prog="amigadex", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("command", choices=["news", "repos", "sites", "overlaps", "update", "check-sources", "demo", "serve"])
+    p.add_argument("command", choices=["news", "repos", "sites", "overlaps", "reclassify", "update", "check-sources", "demo", "serve"])
     p.add_argument("--db", default=DEFAULT_DB)
     p.add_argument("--sources", default=DEFAULT_SOURCES)
     p.add_argument("--host", default="127.0.0.1")
@@ -128,7 +129,11 @@ def main(argv=None):
             repos.crawl(conn, cfg.get("repos", {}), tokens_from_env())
         if args.command in ("sites", "update"):
             sites.crawl(conn, cfg.get("sites", {}), cfg.get("news", []))
-        if args.command in ("overlaps", "update"):
+        if args.command == "reclassify":
+            repos.reclassify(conn)
+            db.set_meta(conn, "relevance_version", repos.RELEVANCE_VERSION)
+            conn.commit()
+        if args.command in ("overlaps", "reclassify", "update"):
             similarity.compute_overlaps(conn)
     return 0
 

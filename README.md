@@ -48,6 +48,7 @@ export GITHUB_TOKEN=...              # a read-only token; without it GitHub allo
 python -m amigadex repos             # discover projects (first run takes a while)
 python -m amigadex sites             # discover and crawl community websites
 python -m amigadex overlaps          # recompute duplicate detection
+python -m amigadex reclassify        # re-run the relevance filter over stored projects, then overlaps
 python -m amigadex update            # all four; run it from cron, e.g. every 2 hours
 ```
 
@@ -67,7 +68,7 @@ their feeds: run `check-sources` when a source stops delivering.
 | --- | --- | --- |
 | Storage and search | `amigadex/db.py` | SQLite with FTS5 full-text indexes, BM25 ranking weighted towards names and descriptions |
 | News crawler | `amigadex/news.py` | RSS/Atom via feedparser, HTML stripped, deduplicated by URL, one broken site never stops the run |
-| Project crawler | `amigadex/repos.py` | GitHub search API, split by creation date to get past its 1000-result cap; GitLab and Gitea/Forgejo APIs. READMEs are only downloaded again when a repo was pushed. Forks and non-Amiga hits are dropped |
+| Project crawler | `amigadex/repos.py` | GitHub search API, split by creation date to get past its 1000-result cap; GitLab and Gitea/Forgejo APIs. READMEs are only downloaded again when a repo was pushed. Forks and non-Amiga hits are dropped: "amiga" is Spanish and Portuguese for "friend", so a bare mention needs an English or computing context, and unambiguous Amiga vocabulary wins in any language. When the rules change (`RELEVANCE_VERSION`), the next crawl re-runs them over the stored projects |
 | Platform and category tags | `amigadex/tagging.py` | Readable regex rules, easy to correct |
 | Community web crawler | `amigadex/sites.py` | Seeds from config, news sources and project homepages; follows links to new hosts, keeps those with enough Amiga vocabulary. Honours robots.txt, Crawl-delay and noindex, waits between requests, skips binaries, strips session parameters. An opt-out removes already indexed pages |
 | Duplicate detection | `amigadex/similarity.py` | TF-IDF over name, topics, description and README start, cosine similarity through an inverted index. Each match lists the words that caused it |

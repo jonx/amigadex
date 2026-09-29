@@ -2,7 +2,9 @@
 # every feed URL and tells you which ones answer and parse.
 #
 # Feed URLs were checked on 2026-09-29 with `check-sources`; each entry says
-# what was found. Several Amiga sites have no feed at all (those need an HTML
+# what was found. Sites checked and found without any feed on that date:
+# Obligement, MorphOS Team, AROS (sourceforge), morph.zone, A-EON, OS4Depot,
+# PPA.pl, AmigaLove, Apollo Computer, amigaos.net, a1k.org, amiga.org (main). Several Amiga sites have no feed at all (those need an HTML
 # scraper or the community-web crawl, see README "Next steps").
 
 [[news]]
@@ -64,6 +66,71 @@ feed = "https://www.morphos-team.net/news.xml"
 language = "en"
 platforms = ["morphos"]
 enabled = false   # 404, and no feed found on the site (2026-09-29); needs a scraper of /news
+
+[[news]]
+name = "Indie Retro News (Amiga)"
+site = "https://www.indieretronews.com/"
+feed = "https://www.indieretronews.com/feeds/posts/default/-/Amiga?alt=rss"
+language = "en"
+
+[[news]]
+name = "Amitopia"
+site = "https://amitopia.com/"
+feed = "https://amitopia.com/feed/"
+language = "en"
+
+[[news]]
+name = "Old School Game Blog"
+site = "https://oldschoolgameblog.com/"
+feed = "https://oldschoolgameblog.com/feed/"
+language = "en"
+
+[[news]]
+name = "Hyperion Entertainment"
+site = "https://www.hyperion-entertainment.com/"
+feed = "https://www.hyperion-entertainment.com/index.php?format=feed&type=rss"
+language = "en"
+
+[[news]]
+name = "Amigans.net"
+site = "https://www.amigans.net/"
+feed = "https://www.amigans.net/backend.php"
+language = "en"
+
+[[news]]
+name = "English Amiga Board (news forum)"
+site = "https://eab.abime.net/"
+feed = "https://eab.abime.net/external.php?type=RSS2&forumids=29"
+language = "en"
+
+[[news]]
+name = "Icaros Desktop"
+site = "https://vmwaros.blogspot.com/"
+feed = "https://vmwaros.blogspot.com/feeds/posts/default?alt=rss"
+language = "en"
+platforms = ["aros"]
+
+[[news]]
+name = "WHDLoad"
+site = "https://www.whdload.de/"
+feed = "https://www.whdload.de/news.xml"
+language = "en"
+platforms = ["amigaos3", "classic-hw"]
+
+[[news]]
+name = "MorphOS-Storage uploads"
+site = "https://www.morphos-storage.net/"
+feed = "https://www.morphos-storage.net/includes/rss.php"
+language = "en"
+platforms = ["morphos"]
+enabled = false   # file names only, high volume; for the "releases" section, like Aminet
+
+[[news]]
+name = "Amiga.org forum (news board)"
+site = "https://forum.amiga.org/"
+feed = "https://forum.amiga.org/index.php?action=.xml;type=rss2;board=news"
+language = "en"
+enabled = false   # forum replies ("Re: ...") rather than news; decide if you want them
 
 [[news]]
 name = "Aminet uploads"

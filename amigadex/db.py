@@ -167,6 +167,13 @@ CREATE TABLE IF NOT EXISTS rejected (
     PRIMARY KEY (forge, full_name)
 );
 
+-- Small key/value store: versions of rules applied to the data, so a deploy
+-- with new rules can re-process what is already stored.
+CREATE TABLE IF NOT EXISTS meta (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS crawl_log (
     id       INTEGER PRIMARY KEY,
     kind     TEXT NOT NULL,
@@ -209,3 +216,13 @@ def fts_query(text):
     """
     words = [w for w in "".join(c if c.isalnum() else " " for c in text).split() if w]
     return " ".join(f'"{w}"*' for w in words)
+
+
+def get_meta(conn, key, default=None):
+    row = conn.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+    return row[0] if row else default
+
+
+def set_meta(conn, key, value):
+    conn.execute("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                 (key, str(value)))
