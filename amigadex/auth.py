@@ -6,8 +6,11 @@ signed session cookie. The logins in AMIGADEX_ADMINS are the maintainers,
 who get the admin actions on the pages.
 
 Settings (environment): GITHUB_OAUTH_CLIENT_ID, GITHUB_OAUTH_CLIENT_SECRET,
-AMIGADEX_ADMINS ("jonx,other"). AMIGADEX_SECRET_KEY signs the cookies; when
-unset, a key is generated once and kept in the database's meta table.
+AMIGADEX_ADMINS ("jonx,other"), or the aros-pkg portal's own names
+(Portal__GitHub__ClientId, Portal__GitHub__ClientSecret, Portal__Admins), so
+the same OAuth app and the same settings serve both sites. AMIGADEX_SECRET_KEY
+signs the cookies; when unset, a key is generated once and kept in the
+database's meta table.
 """
 
 import functools
@@ -24,8 +27,17 @@ USER_URL = "https://api.github.com/user"
 COOKIE_DAYS = 30
 
 
+def _setting(*names):
+    for n in names:
+        v = os.environ.get(n, "").strip()
+        if v:
+            return v
+    return ""
+
+
 def client():
-    return os.environ.get("GITHUB_OAUTH_CLIENT_ID", "").strip(), os.environ.get("GITHUB_OAUTH_CLIENT_SECRET", "").strip()
+    return (_setting("GITHUB_OAUTH_CLIENT_ID", "Portal__GitHub__ClientId"),
+            _setting("GITHUB_OAUTH_CLIENT_SECRET", "Portal__GitHub__ClientSecret"))
 
 
 def enabled():
@@ -34,7 +46,8 @@ def enabled():
 
 
 def admins():
-    return {a.strip().lower() for a in os.environ.get("AMIGADEX_ADMINS", "").replace(";", ",").split(",") if a.strip()}
+    raw = _setting("AMIGADEX_ADMINS", "Portal__Admins")
+    return {a.strip().lower() for a in raw.replace(";", ",").split(",") if a.strip()}
 
 
 def secret_key(conn):

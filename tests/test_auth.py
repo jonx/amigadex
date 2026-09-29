@@ -119,3 +119,14 @@ def test_admin_actions(site, monkeypatch):
     log = [r["action"] for r in conn.execute("SELECT action FROM admin_log ORDER BY id")]
     assert log[0] == "project removed" and "run" in log and "submission reject" in log
     assert b"project removed" in c.get("/admin").data
+
+
+def test_portal_setting_names_work_too(filled, monkeypatch):
+    for n in ("GITHUB_OAUTH_CLIENT_ID", "GITHUB_OAUTH_CLIENT_SECRET", "AMIGADEX_ADMINS"):
+        monkeypatch.delenv(n, raising=False)
+    monkeypatch.setenv("Portal__GitHub__ClientId", "pid")
+    monkeypatch.setenv("Portal__GitHub__ClientSecret", "psecret")
+    monkeypatch.setenv("Portal__Admins", "jonx;other")
+    assert auth.client() == ("pid", "psecret") and auth.admins() == {"jonx", "other"}
+    c = create_app(filled.execute("PRAGMA database_list").fetchone()["file"]).test_client()
+    assert "client_id=pid" in c.get("/login").location

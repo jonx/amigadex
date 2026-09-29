@@ -181,6 +181,11 @@ Then these settings on the web app (Azure portal > Configuration, or
 | `AMIGADEX_ADMINS` | the maintainers' GitHub logins, comma-separated |
 | `AMIGADEX_SECRET_KEY` | optional; signs the cookies. Without it a key is generated once and kept in the database |
 
+The aros-pkg portal's names work too, so its three settings can be copied
+as they are: `Portal__GitHub__ClientId`, `Portal__GitHub__ClientSecret`,
+`Portal__Admins`. The same OAuth app serves both sites once
+`https://<site>/auth/github/callback` is added to its callback URLs.
+
 Without the two OAuth settings the sign-in link does not show and the
 admin routes answer 403.
 
