@@ -1,27 +1,27 @@
 # What Amigadex indexes. Edit freely; `python -m amigadex check-sources` tests
 # every feed URL and tells you which ones answer and parse.
 #
-# Feed URLs below are a starting list and must be verified before going live:
-# sites move their feeds, and several Amiga sites have no feed at all (those
-# need an HTML scraper, see README "Next steps").
+# Feed URLs were checked on 2026-09-29 with `check-sources`; each entry says
+# what was found. Several Amiga sites have no feed at all (those need an HTML
+# scraper or the community-web crawl, see README "Next steps").
 
 [[news]]
 name = "amiga-news.de"
 site = "https://www.amiga-news.de/en/"
-feed = "https://www.amiga-news.de/en/backend/news/index.rss"
+feed = "https://www.amiga-news.de/en/backends/news/rss20.xml"
 language = "en"
 
 [[news]]
 name = "amiga-news.de (DE)"
 site = "https://www.amiga-news.de/de/"
-feed = "https://www.amiga-news.de/de/backend/news/index.rss"
+feed = "https://www.amiga-news.de/de/backends/news/rss20.xml"
 language = "de"
 enabled = false   # same stories as the English feed; enable if you want German text indexed too
 
 [[news]]
 name = "AmigaWorld.net"
 site = "https://amigaworld.net/"
-feed = "https://amigaworld.net/modules/news/backend.php"
+feed = "https://amigaworld.net/modules/newsfeed/news_rss.php"
 language = "en"
 
 [[news]]
@@ -33,20 +33,21 @@ language = "en"
 [[news]]
 name = "Amiga Future"
 site = "https://www.amigafuture.de/"
-feed = "https://www.amigafuture.de/app.php/feed/news"
+feed = "https://www.amigafuture.de/app.php/feed/forum/9"   # the publisher's news board; the site-wide feed is mostly event listings
 language = "de"
 
 [[news]]
 name = "AmigaPortal.cz"
 site = "https://www.amigaportal.cz/"
-feed = "https://www.amigaportal.cz/rss.xml"
+feed = "https://www.amigaportal.cz/external?type=rss2"
 language = "cs"
 
 [[news]]
 name = "Obligement"
 site = "https://www.obligement.free.fr/"
-feed = "https://obligement.free.fr/rss.xml"
+feed = "http://obligement.free.fr/rss.xml"
 language = "fr"
+enabled = false   # no feed found on the site (2026-09-29); needs a scraper
 
 [[news]]
 name = "AROS news (aros.sourceforge.io)"
@@ -54,6 +55,7 @@ site = "https://aros.sourceforge.io/"
 feed = "https://aros.sourceforge.io/news.xml"
 language = "en"
 platforms = ["aros"]
+# 403 from the working environment on 2026-09-29 (SourceForge bot protection?); check from the server
 
 [[news]]
 name = "MorphOS Team"
@@ -61,11 +63,12 @@ site = "https://www.morphos-team.net/"
 feed = "https://www.morphos-team.net/news.xml"
 language = "en"
 platforms = ["morphos"]
+enabled = false   # 404, and no feed found on the site (2026-09-29); needs a scraper of /news
 
 [[news]]
 name = "Aminet uploads"
 site = "https://aminet.net/"
-feed = "https://aminet.net/rss/new.xml"
+feed = "https://aminet.net/feed"
 language = "en"
 enabled = false   # very high volume; better as its own "releases" section later
 

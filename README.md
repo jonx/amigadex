@@ -52,12 +52,14 @@ python -m amigadex update            # all four; run it from cron, e.g. every 2 
 ```
 
 The database is `data/amigadex.db`. Set `AMIGADEX_DB` or pass `--db` to
-put it elsewhere. Sources live in `config/sources.toml`: add a feed as a
+put it elsewhere. SQLite runs in WAL mode; on a network filesystem (an SMB
+share, the `/home` mount of Azure App Service) set `AMIGADEX_JOURNAL=delete`
+and run a single instance, because WAL needs shared memory that such mounts
+do not provide. Sources live in `config/sources.toml`: add a feed as a
 `[[news]]` block, a GitHub search as a line in `queries`.
 
-The feed URLs in `sources.toml` are a starting list that has not been
-checked against the live sites yet. Run `check-sources` first and fix or
-disable what fails.
+The feed URLs in `sources.toml` were checked on 2026-09-29. Sites move
+their feeds: run `check-sources` when a source stops delivering.
 
 ## How it works
 
@@ -98,6 +100,8 @@ blocked.
   whether some articles belong in the community-web seeds. Deferred on
   2026-09-28 because the network policy of the working environment blocked the
   site.
+- Obligement and MorphOS Team publish no feed: scrape their news pages, or
+  pick the news out of the community web crawl.
 
 - Read `sitemap.xml` where sites publish one, to crawl large forums efficiently.
 - Use the community web crawl to find news on sites without a feed.

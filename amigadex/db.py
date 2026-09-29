@@ -1,7 +1,14 @@
 """SQLite storage. One file, FTS5 for search, no server to run."""
 
+import os
 import sqlite3
 from pathlib import Path
+
+# WAL gives the best concurrency on a local disk. It does not work on network
+# filesystems (SMB/CIFS shares such as the /home mount of Azure App Service):
+# set AMIGADEX_JOURNAL=delete there and keep a single instance.
+JOURNAL_MODE = os.environ.get("AMIGADEX_JOURNAL", "wal").lower()
+BUSY_TIMEOUT = float(os.environ.get("AMIGADEX_BUSY_TIMEOUT", "30"))  # seconds to wait for a lock
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS news (
@@ -172,12 +179,15 @@ CREATE TABLE IF NOT EXISTS crawl_log (
 """
 
 
-def connect(path):
+def connect(path, journal_mode=None):
     Path(path).parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(path)
+    conn = sqlite3.connect(path, timeout=BUSY_TIMEOUT)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
-    conn.execute("PRAGMA journal_mode = WAL")
+    mode = (journal_mode or JOURNAL_MODE)
+    if mode not in ("wal", "delete", "truncate", "persist", "memory"):
+        raise ValueError(f"unknown journal mode {mode!r}")
+    conn.execute(f"PRAGMA journal_mode = {mode}")
     conn.executescript(SCHEMA)
     _migrate(conn)
     return conn

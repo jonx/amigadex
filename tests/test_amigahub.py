@@ -1,3 +1,5 @@
+import pytest
+
 from amigadex import db, news, repos, similarity, tagging
 from amigadex.web import create_app
 
@@ -12,6 +14,17 @@ def test_tagging():
     assert tagging.category("SDL2 port for AmigaOS 4") == "port"
     assert tagging.category("amiga game quake", "Quake for 68060 with AGA and RTG") == "game"   # topics first
     assert tagging.category("A todo list in React") == "other"
+
+
+def test_journal_mode_is_configurable(tmp_path):
+    c = db.connect(tmp_path / "wal.db")
+    assert c.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+    c.close()
+    c = db.connect(tmp_path / "rollback.db", journal_mode="delete")   # for SMB/CIFS mounts
+    assert c.execute("PRAGMA journal_mode").fetchone()[0] == "delete"
+    c.close()
+    with pytest.raises(ValueError):
+        db.connect(tmp_path / "bad.db", journal_mode="drop table")
 
 
 def test_fts_query_is_safe():
