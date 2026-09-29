@@ -83,7 +83,7 @@ JSON API: `/api/news?q=`, `/api/projects?q=&platform=&category=&sort=`, `/api/si
   four threads; put nginx or Caddy in front.
 - Run `python -m amigadex update` from cron or a systemd timer. A run that
   starts while the previous one is still crawling exits at once: the crawl
-  holds a lock file next to the database.
+  holds a lock file in the temp directory, one per database path.
 - A small VPS is enough: tens of thousands of projects and news items fit
   in a SQLite file of a few hundred MB.
 
