@@ -236,3 +236,5 @@ def test_feeds_out(filled):
     assert c.get("/sites.atom").status_code == 200 and c.get("/feeds").status_code == 200
     assert b'rel="alternate" type="application/atom+xml"' in c.get("/news?platform=aros").data
     assert c.get("/news.txt").status_code == 404
+    r = c.get("/news.atom", headers={"X-Forwarded-Proto": "https", "X-Forwarded-Host": "amigadex.example"})
+    assert b'href="https://amigadex.example/news.atom"' in r.data

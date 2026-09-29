@@ -5,6 +5,7 @@ from urllib.parse import urlencode
 
 from flask import Flask, abort, g, jsonify, render_template, request, url_for
 from markupsafe import Markup, escape
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from . import DEFAULT_DB, db, embeddings, feeds, scheduler, similarity, submit, tagging
 
@@ -36,6 +37,9 @@ SORTS = {
 
 def create_app(db_path=DEFAULT_DB):
     app = Flask(__name__)
+    # Behind App Service (or nginx) the app sees http; the proxy's headers say what the visitor used,
+    # and the feeds' self links must carry it.
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
     app.config["DB"] = db_path
     index_cache = {}
     scheduler.start(db_path, scheduler.hours_from_env())
