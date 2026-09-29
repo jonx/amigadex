@@ -142,8 +142,12 @@ def create_app(db_path=DEFAULT_DB):
         except ValueError:
             return 1
 
-    def search_news(q="", platform="", source="", page=1, limit=PAGE):
+    NEWS_KINDS = {"news": "n.kind = ''", "releases": "n.kind = 'releases'", "all": None}
+
+    def search_news(q="", platform="", source="", page=1, limit=PAGE, kind="news"):
         where, params = [], {}
+        if NEWS_KINDS.get(kind, NEWS_KINDS["news"]):
+            where.append(NEWS_KINDS.get(kind, NEWS_KINDS["news"]))
         if q:
             where.append("n.id IN (SELECT rowid FROM news_fts WHERE news_fts MATCH :q)")
             params["q"] = db.fts_query(q)
@@ -158,14 +162,14 @@ def create_app(db_path=DEFAULT_DB):
             return [], 0
         total = conn().execute(f"SELECT COUNT(*) FROM news n {sql_where}", params).fetchone()[0]
         if q and total == 0 and page == 1:
-            return news_by_meaning(q, platform, source, limit)
+            return news_by_meaning(q, platform, source, limit, kind)
         rows = conn().execute(
             f"SELECT n.* FROM news n {sql_where} ORDER BY COALESCE(n.published, n.fetched) DESC LIMIT :lim OFFSET :off",
             {**params, "lim": limit, "off": (page - 1) * limit},
         ).fetchall()
         return rows, total
 
-    def news_by_meaning(q, platform="", source="", limit=PAGE):
+    def news_by_meaning(q, platform="", source="", limit=PAGE, kind="news"):
         """No word matched: the news items closest in meaning, if vectors are in use."""
         vec = query_vector(q) if len(matrix("news")) else None
         if vec is None:
@@ -175,6 +179,8 @@ def create_app(db_path=DEFAULT_DB):
             return [], 0
         marks = ",".join("?" * len(hits))
         where, params = [f"n.id IN ({marks})"], [i for i, _ in hits]
+        if NEWS_KINDS.get(kind, NEWS_KINDS["news"]):
+            where.append(NEWS_KINDS.get(kind, NEWS_KINDS["news"]))
         if platform:
             where.append("(' ' || n.platforms || ' ') LIKE ?")
             params.append(f"% {platform} %")
@@ -337,9 +343,10 @@ def create_app(db_path=DEFAULT_DB):
         latest, _ = search_news(limit=12)
         active, _ = search_projects(sort="recent", include_archived=False, limit=10)
         stats = conn().execute(
-            """SELECT (SELECT COUNT(*) FROM news) AS news, (SELECT COUNT(*) FROM projects) AS projects,
+            """SELECT (SELECT COUNT(*) FROM news WHERE kind = '') AS news, (SELECT COUNT(*) FROM projects) AS projects,
+                      (SELECT COUNT(*) FROM news WHERE kind = 'releases') AS releases,
                       (SELECT COUNT(*) FROM overlaps) AS overlaps,
-                      (SELECT COUNT(DISTINCT source) FROM news) AS sources,
+                      (SELECT COUNT(DISTINCT source) FROM news WHERE kind = '') AS sources,
                       (SELECT COUNT(*) FROM sites WHERE status = 'active') AS sites,
                       (SELECT COUNT(*) FROM pages) AS pages""").fetchone()
         fresh, _ = list_sites(sort="new", limit=6)
@@ -426,10 +433,12 @@ def create_app(db_path=DEFAULT_DB):
     def news_page():
         a = request.args
         page = page_arg()
-        rows, total = search_news(a.get("q", "").strip(), a.get("platform", ""), a.get("source", ""), page)
-        sources = [r[0] for r in conn().execute("SELECT DISTINCT source FROM news ORDER BY source")]
+        kind = a.get("kind") if a.get("kind") in NEWS_KINDS else "news"
+        rows, total = search_news(a.get("q", "").strip(), a.get("platform", ""), a.get("source", ""), page, kind=kind)
+        sources = [r[0] for r in conn().execute("SELECT DISTINCT source FROM news WHERE kind = ? ORDER BY source",
+                                                 ("releases" if kind == "releases" else "",))]
         return render_template("news.html", rows=rows, total=total, page=page, pages=-(-total // PAGE),
-                               sources=sources, args=a, by_meaning=g.get("by_meaning"))
+                               sources=sources, args=a, by_meaning=g.get("by_meaning"), kind=kind)
 
     @app.route("/projects")
     def projects_page():
@@ -497,8 +506,10 @@ def create_app(db_path=DEFAULT_DB):
     def news_feed(fmt):
         a = request.args
         q, platform, source = a.get("q", "").strip(), a.get("platform", ""), a.get("source", "")
-        rows, _ = search_news(q, platform, source, 1, FEED_ITEMS)
-        what = describe([f"“{q}”" if q else "", PLATFORM_LABELS.get(platform, platform), source])
+        kind = a.get("kind") if a.get("kind") in NEWS_KINDS else "news"
+        rows, _ = search_news(q, platform, source, 1, FEED_ITEMS, kind=kind)
+        what = describe([f"“{q}”" if q else "", PLATFORM_LABELS.get(platform, platform), source,
+                         {"releases": "releases", "all": "news and releases"}.get(kind, "")])
         entries = [{"id": n["url"], "title": n["title"], "link": n["url"], "updated": n["published"] or n["fetched"],
                     "summary": n["summary"], "author": n["source"],
                     "categories": [PLATFORM_LABELS.get(t, t) for t in n["platforms"].split()]} for n in rows]

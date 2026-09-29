@@ -5,7 +5,7 @@
 {% macro news_item(n) -%}
 <li class="news">
   <a class="title" href="{{ n.url }}" rel="noopener">{{ n.title }}</a>
-  <div class="meta">{{ n.source }} · {{ (n.published or n.fetched) | ago }} {{ platform_tags(n.platforms) }}</div>
+  <div class="meta">{{ n.source }} · {{ (n.published or n.fetched) | ago }}{% if n.kind == 'releases' %} <span class="tag">release</span>{% endif %} {{ platform_tags(n.platforms) }}</div>
   {% if n.summary %}<p>{{ n.summary | truncate(260) }}</p>{% endif %}
 </li>
 {%- endmacro %}

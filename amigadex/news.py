@@ -13,6 +13,9 @@ from .db import log_error
 USER_AGENT = "AmigadexBot/0.1 (+https://amigadex.com/bot)"
 _TAG_RE = re.compile(r"<[^>]+>")
 _WS_RE = re.compile(r"\s+")
+_BOARD_PREFIX = re.compile(r"^[^•]{1,40} • ")                    # phpBB feeds: "Board name • Title"
+_EMPTY_SUMMARY = re.compile(r"^(?:new|update[d]?|re-?release[d]?)\s*:\s*(?:done )?by \S+\s*$", re.I)   # "new: done by Vesuri"
+MIN_SUMMARY = 25
 
 
 def now_iso():
@@ -43,10 +46,12 @@ def parse_feed(content, source):
     rows = []
     for entry in feed.entries:
         url = entry.get("link") or entry.get("id")
-        title = clean_text(entry.get("title"), 300)
+        title = _BOARD_PREFIX.sub("", clean_text(entry.get("title"), 300))
         if not url or not title:
             continue
         summary = clean_text(entry.get("summary") or entry.get("description"))
+        if len(summary) < MIN_SUMMARY or _EMPTY_SUMMARY.match(summary) or summary.lower() == title.lower():
+            summary = ""                                  # says nothing the title does not
         tags = set(tagging.platforms(title, summary))
         tags.update(source.get("platforms", []))
         rows.append({
@@ -57,6 +62,7 @@ def parse_feed(content, source):
             "language": source.get("language", "en"),
             "published": _entry_date(entry),
             "platforms": " ".join(sorted(tags)),
+            "kind": source.get("kind", ""),
         })
     return rows
 
@@ -68,12 +74,12 @@ def store(conn, rows):
     for r in rows:
         new += conn.execute("SELECT 1 FROM news WHERE url = ?", (r["url"],)).fetchone() is None
         conn.execute(
-            """INSERT INTO news (url, title, summary, source, language, published, fetched, platforms)
-               VALUES (:url, :title, :summary, :source, :language, :published, :fetched, :platforms)
+            """INSERT INTO news (url, title, summary, source, language, published, fetched, platforms, kind)
+               VALUES (:url, :title, :summary, :source, :language, :published, :fetched, :platforms, :kind)
                ON CONFLICT(url) DO UPDATE SET
-                 title=excluded.title, summary=excluded.summary, platforms=excluded.platforms,
+                 title=excluded.title, summary=excluded.summary, platforms=excluded.platforms, kind=excluded.kind,
                  published=COALESCE(news.published, excluded.published)""",
-            {**r, "fetched": fetched},
+            {"kind": "", **r, "fetched": fetched},
         )
     conn.commit()
     return new

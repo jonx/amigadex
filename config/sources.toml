@@ -7,6 +7,8 @@
 # PPA.pl, AmigaLove, Apollo Computer, amigaos.net, a1k.org, amiga.org (main). Several Amiga sites have no feed at all (those need an HTML
 # scraper or the community-web crawl, see README "Next steps").
 
+# A source with kind = "releases" (upload feeds: file names, one line each) is
+# kept out of the news list by default and shown under "Releases".
 [[news]]
 name = "amiga-news.de"
 site = "https://www.amiga-news.de/en/"
@@ -96,6 +98,7 @@ name = "Amigans.net"
 site = "https://www.amigans.net/"
 feed = "https://www.amigans.net/backend.php"
 language = "en"
+platforms = ["amigaos4"]   # the AmigaOS 4 community site
 
 [[news]]
 name = "English Amiga Board (news forum)"
@@ -116,6 +119,7 @@ site = "https://www.whdload.de/"
 feed = "https://www.whdload.de/news.xml"
 language = "en"
 platforms = ["amigaos3", "classic-hw"]
+kind = "releases"
 
 [[news]]
 name = "MorphOS-Storage uploads"
@@ -123,7 +127,8 @@ site = "https://www.morphos-storage.net/"
 feed = "https://www.morphos-storage.net/includes/rss.php"
 language = "en"
 platforms = ["morphos"]
-enabled = false   # file names only, high volume; for the "releases" section, like Aminet
+enabled = true
+kind = "releases"
 
 [[news]]
 name = "Amiga.org forum (news board)"
@@ -137,7 +142,8 @@ name = "Aminet uploads"
 site = "https://aminet.net/"
 feed = "https://aminet.net/feed"
 language = "en"
-enabled = false   # very high volume; better as its own "releases" section later
+enabled = true
+kind = "releases"
 
 [[news]]
 name = "r/amiga"

@@ -338,3 +338,21 @@ def test_damaged_database_is_rebuilt(filled, tmp_path):
     assert db.repair(path, log=lambda *_: None) is None          # fine now
     db.ensure_healthy(path)
     c.close()
+
+
+def test_news_kinds_titles_and_summaries(conn):
+    rss = (FIXTURES / "news.rss").read_bytes()
+    rows = news.parse_feed(rss, {"name": "Board", "feed": "x", "kind": "releases"})
+    assert all(r["kind"] == "releases" for r in rows)
+    forum = b'<rss><channel><item><title>APC&amp;TCP-News &#8226; Amiga Future 182 released</title><link>https://x/1</link>' \
+            b'<description>new: done by Vesuri</description></item></channel></rss>'
+    row = news.parse_feed(forum, {"name": "F", "feed": "x"})[0]
+    assert row["title"] == "Amiga Future 182 released" and row["summary"] == "" and row["kind"] == ""
+    news.store(conn, rows + [row])
+    c = create_app(conn.execute("PRAGMA database_list").fetchone()["file"]).test_client()
+    assert b"Amiga Future 182" in c.get("/news").data and b"MorphOS 3.20" not in c.get("/news").data
+    assert b"MorphOS 3.20" in c.get("/news?kind=releases").data and b"release</span>" in c.get("/news?kind=releases").data
+    assert b"MorphOS 3.20" in c.get("/news?kind=all").data
+    import feedparser
+    assert len(feedparser.parse(c.get("/news.atom?kind=releases").data).entries) == 3
+    assert len(feedparser.parse(c.get("/news.atom").data).entries) == 1

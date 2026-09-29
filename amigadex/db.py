@@ -25,7 +25,8 @@ CREATE TABLE IF NOT EXISTS news (
     language    TEXT NOT NULL DEFAULT 'en',
     published   TEXT,               -- ISO 8601, UTC
     fetched     TEXT NOT NULL,
-    platforms   TEXT NOT NULL DEFAULT ''   -- space-separated tags
+    platforms   TEXT NOT NULL DEFAULT '',  -- space-separated tags
+    kind        TEXT NOT NULL DEFAULT ''   -- '' for news, 'releases' for upload feeds (Aminet, WHDLoad...)
 );
 CREATE INDEX IF NOT EXISTS news_published ON news(published DESC);
 
@@ -255,6 +256,10 @@ def _migrate(conn):
     cols = {r["name"] for r in conn.execute("PRAGMA table_info(projects)")}
     if "homepage" not in cols:
         conn.execute("ALTER TABLE projects ADD COLUMN homepage TEXT NOT NULL DEFAULT ''")
+        conn.commit()
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(news)")}
+    if "kind" not in cols:
+        conn.execute("ALTER TABLE news ADD COLUMN kind TEXT NOT NULL DEFAULT ''")
         conn.commit()
 
 
