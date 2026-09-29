@@ -13,9 +13,11 @@
 import argparse
 import contextlib
 import fcntl
+import hashlib
 import json
 import os
 import sys
+import tempfile
 
 import requests
 
@@ -71,13 +73,16 @@ def crawl_lock(db_path):
     """One crawl at a time per database: a long site crawl must not overlap the next cron run.
 
     Yields True when the lock was taken, False when another crawl holds it.
+    The lock file lives on the local disk, not next to the database: on Azure
+    App Service the database is on an SMB share where flock is unreliable.
+    A lock that cannot be taken for any reason other than "busy" is an error.
     """
-    lock_path = f"{db_path}.lock"
-    os.makedirs(os.path.dirname(os.path.abspath(lock_path)), exist_ok=True)
+    key = hashlib.sha1(os.path.abspath(db_path).encode()).hexdigest()[:12]
+    lock_path = os.path.join(tempfile.gettempdir(), f"amigadex-{key}.lock")
     with open(lock_path, "w") as f:
         try:
             fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
+        except BlockingIOError:
             yield False
             return
         try:

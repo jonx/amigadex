@@ -25,8 +25,8 @@ az webapp config appsettings set -g "$rg" -n "$app" -o none --settings \
     WEBJOBS_IDLE_TIMEOUT=3600 \
     WEBSITE_TIME_ZONE=UTC
 # Publish-profile deployments need the SCM basic-auth endpoint.
-az resource update -g "$rg" --resource-type Microsoft.Web/sites/basicPublishingCredentialsPolicies \
-    --name scm --parent "sites/$app" --set properties.allow=true -o none
+az resource update -g "$rg" --namespace Microsoft.Web --parent "sites/$app" \
+    --resource-type basicPublishingCredentialsPolicies --name scm --set properties.allow=true -o none
 # One instance only: SQLite on the shared mount tolerates one writer and no WAL.
 az appservice plan update -g "$rg" -n "$plan" --number-of-workers 1 -o none
 

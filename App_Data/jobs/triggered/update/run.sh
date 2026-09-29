@@ -7,11 +7,15 @@
 # WEBSITES_ENABLE_APP_SERVICE_STORAGE=true and a WEBJOBS_IDLE_TIMEOUT longer
 # than the quietest stretch of a crawl (the crawler waits 2 s between pages).
 set -eu
-cd /home/site/wwwroot
-# Oryx puts the packages in antenv, either in place or extracted under /tmp at startup.
-for venv in antenv/bin/activate /tmp/*/antenv/bin/activate; do
-    if [ -f "$venv" ]; then . "$venv"; break; fi
+# Oryx extracts the build (code + antenv virtualenv) under /tmp at container
+# startup; /home/site/wwwroot only holds the compressed output. Find the code.
+app=""
+for d in /tmp/* /home/site/wwwroot; do
+    if [ -d "$d/amigadex" ]; then app=$d; break; fi
 done
+[ -n "$app" ] || { echo "amigadex update: no extracted app found under /tmp or wwwroot" >&2; exit 1; }
+cd "$app"
+[ -f antenv/bin/activate ] && . antenv/bin/activate
 python -c "import flask, feedparser, requests" 2>/dev/null || python -m pip install -q --user -r requirements.txt
-echo "amigadex update: $(date -u +%FT%TZ) db=${AMIGADEX_DB:-data/amigadex.db}"
+echo "amigadex update: $(date -u +%FT%TZ) app=$app db=${AMIGADEX_DB:-data/amigadex.db}"
 exec python -m amigadex update
