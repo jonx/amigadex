@@ -53,7 +53,7 @@ def test_sign_in_with_github(site):
     r = c.get(f"/auth/github/callback?code=the-code&state={state}")
     assert r.status_code == 302 and r.location.endswith("/projects")
     body = c.get("/").data
-    assert b"jonx" in body and b"/admin" in body and b"sign out" in body
+    assert b"jonx" in body and b"/admin" in body and b"sign out" in body and b"changes nothing" not in body
     assert [k for k, *_ in oauth.calls] == ["post", "get"]
     with c.session_transaction() as s:
         assert "tok" not in json.dumps(s)                            # the token is never kept
@@ -130,3 +130,18 @@ def test_portal_setting_names_work_too(filled, monkeypatch):
     assert auth.client() == ("pid", "psecret") and auth.admins() == {"jonx", "other"}
     c = create_app(filled.execute("PRAGMA database_list").fetchone()["file"]).test_client()
     assert "client_id=pid" in c.get("/login").location
+
+
+def test_plain_visitor_is_told_sign_in_changes_nothing_yet(filled, monkeypatch):
+    monkeypatch.setenv("GITHUB_OAUTH_CLIENT_ID", "cid")
+    monkeypatch.setenv("GITHUB_OAUTH_CLIENT_SECRET", "sekret")
+    monkeypatch.setenv("AMIGADEX_ADMINS", "jonx")
+    monkeypatch.setenv("AMIGADEX_DEV", "1")
+    c = create_app(filled.execute("PRAGMA database_list").fetchone()["file"], oauth_http=FakeOAuth("visitor")).test_client()
+    c.get("/login")
+    with c.session_transaction() as s:
+        state = s["oauth_state"]
+    r = c.get(f"/auth/github/callback?code=the-code&state={state}", follow_redirects=True)
+    assert b"Signed in as visitor" in r.data and b"changes nothing" in r.data and b"/admin" not in r.data
+    assert b"changes nothing" not in c.get("/").data                  # shown once
+    assert b"nothing more to see yet" in c.get("/").data              # the hint stays in the bar

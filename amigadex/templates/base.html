@@ -24,7 +24,7 @@
   </form>
   <div class="account">
     {% if user %}
-      <span title="Signed in with GitHub">{{ user.login }}</span>
+      <span title="Signed in with GitHub{% if not user.admin %}; nothing more to see yet{% endif %}">{{ user.login }}</span>
       {% if user.admin %}· <a href="{{ url_for('admin_page') }}">Admin</a>{% endif %}
       <form method="post" action="{{ url_for('logout') }}" class="inline"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="link">sign out</button></form>
     {% elif auth_enabled %}
@@ -33,6 +33,7 @@
   </div>
 </header>
 <main>
+{% for message in get_flashed_messages() %}<p class="notice">{{ message }}</p>{% endfor %}
 {% block body %}{% endblock %}
 </main>
 <footer>
