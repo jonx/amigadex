@@ -280,3 +280,27 @@ def test_errors_are_recorded_with_traceback(filled):
     r = c.get("/sources")
     assert b"web /boom" in r.data and b"kaboom" in r.data and b"Traceback" in r.data
     assert c.get("/nope").status_code == 404                              # HTTP errors are not "errors"
+
+
+def test_damaged_database_is_rebuilt(filled, tmp_path):
+    path = filled.execute("PRAGMA database_list").fetchone()["file"]
+    n_projects = filled.execute("SELECT COUNT(*) FROM projects").fetchone()[0]
+    filled.execute("INSERT INTO sites (id, host, home, first_seen) VALUES (1, 'x', 'https://x/', 'x')")
+    for i in range(300):
+        filled.execute("INSERT INTO pages (site_id, url, title, text, fetched) VALUES (1, ?, 't', ?, 'x')",
+                       (f"https://x/{i}", "amiga " * 400))
+    filled.commit(); filled.close()
+    assert db.quick_check(path) == "ok"
+    with open(path, "r+b") as f:                              # trash a few pages in the middle of the file
+        size = os.path.getsize(path)
+        f.seek(size // 2)
+        f.write(b"\xff" * 4096 * 6)
+    assert db.quick_check(path) != "ok"
+    counts = db.repair(path, log=lambda *_: None)
+    assert counts["projects"] == n_projects and counts["news"] == 3
+    assert db.quick_check(path) == "ok"
+    c = db.connect(path)
+    assert c.execute("SELECT COUNT(*) FROM projects_fts WHERE projects_fts MATCH 'exfat'").fetchone()[0] == 2  # FTS rebuilt
+    assert db.repair(path, log=lambda *_: None) is None          # fine now
+    db.ensure_healthy(path)
+    c.close()

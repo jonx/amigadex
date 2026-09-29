@@ -41,6 +41,7 @@ def create_app(db_path=DEFAULT_DB):
     # and the feeds' self links must carry it.
     app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
     app.config["DB"] = db.working_copy(db_path)     # on Azure a local copy of the database on the /home share
+    db.ensure_healthy(app.config["DB"], log=lambda m: print(m, flush=True))
     index_cache = {}
     scheduler.start(db_path, scheduler.hours_from_env())
 

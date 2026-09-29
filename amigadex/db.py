@@ -278,6 +278,105 @@ def set_meta(conn, key, value):
                  (key, str(value)))
 
 
+# ------------------------------------------------------------------- repair
+
+# Base tables, in an order that respects foreign keys. FTS tables are rebuilt by
+# the triggers as rows are inserted.
+BASE_TABLES = ["news", "projects", "overlaps", "sites", "pages", "site_links", "rejected", "crawl_log",
+               "submissions", "feeds", "embeddings", "meta", "errors"]
+
+
+def quick_check(path):
+    """SQLite's own verdict on the file: 'ok' or the first problems found."""
+    conn = sqlite3.connect(path)
+    try:
+        return conn.execute("PRAGMA quick_check").fetchone()[0]
+    except sqlite3.DatabaseError as exc:
+        return str(exc)
+    finally:
+        conn.close()
+
+
+def repair(path, log=print):
+    """Rebuild a damaged database from whatever is still readable. Returns the row counts, or None when it was fine.
+
+    Every table is copied into a fresh file, whole when possible, else in
+    rowid ranges that shrink around the unreadable pages. The index is
+    rebuilt by the next crawl anyway, so losing a few rows costs nothing.
+    """
+    verdict = quick_check(path)
+    if verdict == "ok":
+        return None
+    log(f"[db] {path} is damaged ({verdict[:120]}); rebuilding from what is readable")
+    fresh = f"{path}.repaired"
+    if os.path.exists(fresh):
+        os.remove(fresh)
+    dst = connect(fresh)
+    dst.execute("PRAGMA foreign_keys = OFF")          # a parent row may be among the unreadable ones
+    dst.execute("ATTACH DATABASE ? AS old", (path,))
+    counts = {}
+    for table in BASE_TABLES:
+        try:
+            old_cols = [r[1] for r in dst.execute(f"PRAGMA old.table_info({table})")]
+        except sqlite3.DatabaseError:
+            old_cols = []
+        cols = [c for c in old_cols if c in {r[1] for r in dst.execute(f"PRAGMA main.table_info({table})")}]
+        if not cols:
+            counts[table] = 0
+            continue
+        collist = ", ".join(cols)
+        try:
+            dst.execute(f"INSERT OR IGNORE INTO main.{table} ({collist}) SELECT {collist} FROM old.{table}")
+            dst.commit()
+        except sqlite3.DatabaseError:
+            dst.rollback()
+            _salvage(dst, table, collist, log)
+        counts[table] = dst.execute(f"SELECT COUNT(*) FROM main.{table}").fetchone()[0]
+    dst.execute("DETACH DATABASE old")
+    dst.close()
+    os.replace(fresh, path)
+    log(f"[db] rebuilt: " + ", ".join(f"{t} {n}" for t, n in counts.items() if n))
+    return counts
+
+
+def _salvage(dst, table, collist, log):
+    """Copy a table in rowid ranges, halving a range that fails until single rows are skipped."""
+    try:
+        lo, hi = dst.execute(f"SELECT MIN(rowid), MAX(rowid) FROM old.{table}").fetchone()
+    except sqlite3.DatabaseError:
+        lo, hi = 1, 1 << 24
+    if lo is None:
+        return
+    todo, lost = [(lo, hi)], 0
+    while todo:
+        a, b = todo.pop()
+        try:
+            dst.execute(f"INSERT OR IGNORE INTO main.{table} ({collist}) SELECT {collist} FROM old.{table} "
+                        f"WHERE rowid BETWEEN ? AND ?", (a, b))
+            dst.commit()
+        except sqlite3.DatabaseError:
+            dst.rollback()
+            if a == b:
+                lost += 1
+            else:
+                mid = (a + b) // 2
+                todo += [(mid + 1, b), (a, mid)]
+    log(f"[db] {table}: salvaged in pieces, {lost} rows unreadable")
+
+
+def ensure_healthy(path, log=print):
+    """Repair `path` if SQLite finds it damaged; safe to call from several processes."""
+    if not os.path.exists(path):
+        return
+    with open(f"{path}.repair-lock", "w") as f:
+        import fcntl
+        fcntl.flock(f, fcntl.LOCK_EX)
+        try:
+            repair(path, log)
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
+
+
 def log_error(conn, place, exc, log=print):
     """Record an exception in the errors table and print its traceback, so both /sources and the container log show it."""
     trace = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))[-4000:]
