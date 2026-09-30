@@ -2,7 +2,7 @@ import pytest
 
 import os
 
-from amigadex import db, news, repos, similarity, sites, tagging
+from amigadex import DEFAULT_SOURCES, db, news, repos, similarity, sites, tagging
 from amigadex.web import create_app
 
 from conftest import FIXTURES, FakeResponse, FakeSession, github_session
@@ -46,6 +46,13 @@ def test_resumed_update_skips_fresh_phases(tmp_path, capsys, monkeypatch):
     assert main(["update", "--db", db_path]) == 0
     out = capsys.readouterr().out
     assert "[news] ran" not in out and "news: done" in out and "[sites] ran" in out   # resumed: only what is due
+    sources = tmp_path / "sources.toml"                                        # the sources file changed: news and
+    sources.write_text(open(DEFAULT_SOURCES).read() + "\n# a new source\n")        # repos run again although fresh
+    assert main(["update", "--db", db_path, "--sources", str(sources)]) == 0
+    out = capsys.readouterr().out
+    assert "[news] ran" in out and "[repos] ran" in out and "overlaps: done" in out
+    assert main(["update", "--db", db_path, "--sources", str(sources)]) == 0   # same file again: fresh, skipped
+    assert "[news] ran" not in capsys.readouterr().out
     monkeypatch.setenv("AMIGADEX_CRAWL_HOURS", "0")                            # cron mode: everything, every time
     assert main(["update", "--db", db_path]) == 0
     assert "[news] ran" in capsys.readouterr().out
@@ -244,8 +251,19 @@ def test_scheduler_waits_for_the_interval(tmp_path):
     c = db.connect(db_path)
     db.set_meta(c, "phase:overlaps", news.now_iso())                # the database says a crawl just finished
     c.commit(); c.close()
+    assert scheduler.due_in(db_path, 3) <= 0                       # ... but no phase recorded which sources file it read
+    from amigadex.__main__ import CONFIG_PHASES, config_stamp
+    c = db.connect(db_path)
+    for name in CONFIG_PHASES:
+        db.set_meta(c, f"config:{name}", config_stamp(DEFAULT_SOURCES))
+    c.commit(); c.close()
     assert 3 * 3600 - 5 < scheduler.due_in(db_path, 3) <= 3 * 3600
     c = db.connect(db_path)
+    db.set_meta(c, "config:news", "stale")                          # the sources file changed since: due now
+    c.commit(); c.close()
+    assert scheduler.due_in(db_path, 3) <= 0
+    c = db.connect(db_path)
+    db.set_meta(c, "config:news", config_stamp(DEFAULT_SOURCES))
     db.set_meta(c, "phase:overlaps", "2000-01-01T00:00:00+00:00")   # long overdue
     c.commit(); c.close()
     assert scheduler.due_in(db_path, 3) <= 0

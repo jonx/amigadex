@@ -112,7 +112,10 @@ JSON API: `/api/news?q=`, `/api/projects?q=&platform=&category=&sort=`, `/api/si
   finished; with the in-process schedule (`AMIGADEX_CRAWL_HOURS`), a run
   that resumes after a restart skips the phases finished within three
   quarters of the interval, so a deploy in the middle of a long crawl
-  costs one phase, not the run.
+  costs one phase, not the run. The phases that read `config/sources.toml`
+  (news, repos, sites) also record which version of the file they used: a
+  deploy that changes it is followed by a crawl of those phases within a
+  minute, so a new source does not wait for the next full pass.
 - A small VPS is enough: tens of thousands of projects and news items fit
   in a SQLite file of a few hundred MB.
 

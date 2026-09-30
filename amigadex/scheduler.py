@@ -9,7 +9,8 @@ The database records when the last complete crawl finished (the overlaps
 phase), so a restart or a deploy does not trigger a fresh crawl, a crawl cut
 short by a restart is resumed a minute after the app comes back, and a
 crawl that fails is tried again ten minutes later, doing only the phases
-that are left. The crawl lock in __main__ still guards against two runs at
+that are left. A deploy that changes config/sources.toml is followed by a
+crawl of the phases that read it, so a new source does not wait hours. The crawl lock in __main__ still guards against two runs at
 once (a manual run from SSH, say).
 """
 
@@ -51,10 +52,25 @@ def last_finished(db_path):
     return None
 
 
+def sources_changed(db_path):
+    """True when config/sources.toml is not the file the last crawl used: a deploy that adds a source is followed
+    by a crawl right away, and `update` then does only the phases that read the file."""
+    from . import DEFAULT_SOURCES, db
+    from .__main__ import config_pending
+    try:
+        conn = db.connect(db.working_copy(db_path))
+        try:
+            return config_pending(conn, DEFAULT_SOURCES)
+        finally:
+            conn.close()
+    except Exception:
+        return False
+
+
 def due_in(db_path, hours, now=None):
     """Seconds until the next crawl is due; 0 or less means now."""
     last = last_finished(db_path)
-    if last is None:
+    if last is None or sources_changed(db_path):
         return 0
     return last + hours * 3600 - (now if now is not None else time.time())
 
@@ -144,8 +160,9 @@ def _loop(db_path, hours, first_delay):
         except Exception as e:  # never let the thread die
             print(f"[scheduler] crawl could not start: {e}", flush=True)
             ok = False
-        if not ok:
-            # The phases already done are recorded, so the retry only does what is left.
+        if not ok or due_in(db_path, hours) <= 0:
+            # The phases already done are recorded, so the retry only does what is left. A run that leaves the
+            # crawl still due (another crawl held the lock, say) waits the same way rather than spinning.
             time.sleep(RETRY_AFTER_FAILURE)
 
 

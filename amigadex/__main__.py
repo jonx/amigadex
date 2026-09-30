@@ -83,6 +83,25 @@ def fresh_hours():
         return 0.0
 
 
+CONFIG_PHASES = ("news", "repos", "sites")   # the phases that read config/sources.toml
+
+
+def config_stamp(path):
+    """A short hash of the sources file. A phase done with an older file is not skipped as fresh: a source added
+    by a deploy is crawled by the very next run, not by the next full pass hours later."""
+    try:
+        with open(path, "rb") as f:
+            return hashlib.sha1(f.read()).hexdigest()[:12]
+    except OSError:
+        return ""
+
+
+def config_pending(conn, sources_path):
+    """True when a phase that reads the sources file last ran with a different one (or never recorded which)."""
+    stamp = config_stamp(sources_path)
+    return any(db.get_meta(conn, f"config:{name}") != stamp for name in CONFIG_PHASES)
+
+
 def phase_age(conn, name):
     """Seconds since the phase last finished; infinite when it never did."""
     from datetime import datetime, timezone
@@ -178,17 +197,24 @@ def main(argv=None):
         elif args.command != "update":
             phases = [ph for ph in phases if ph[0] == args.command]
         fresh = fresh_hours() if args.command == "update" else 0
+        stamp = config_stamp(args.sources)
         for name, run in phases:
-            if fresh and phase_age(conn, name) < fresh * 3600:
+            same_config = name not in CONFIG_PHASES or db.get_meta(conn, f"config:{name}") == stamp
+            if fresh and same_config and phase_age(conn, name) < fresh * 3600:
                 print(f"[amigadex] {name}: done {phase_age(conn, name) / 3600:.1f} h ago, skipped (resumed run)")
                 continue
             try:
                 run()
             except Exception as exc:                  # one phase must not take the others down
                 db.log_error(conn, f"update {name}", exc)
+                if name in CONFIG_PHASES:             # tried with this file: the scheduler must not retry for ever
+                    db.set_meta(conn, f"config:{name}", stamp)
+                    conn.commit()
             else:
                 db.set_meta(conn, f"phase:{name}", news.now_iso())
                 db.set_meta(conn, f"mem:{name}", peak_rss_mb())
+                if name in CONFIG_PHASES:
+                    db.set_meta(conn, f"config:{name}", stamp)
                 print(f"[amigadex] {name} done, peak memory {peak_rss_mb()} MB", flush=True)
                 conn.commit()
             # Written back after every phase, so a restart in the middle of a long crawl loses one phase, not the run.
