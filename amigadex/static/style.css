@@ -32,7 +32,6 @@ h2 { font-size: 1.15rem; margin: 24px 0 8px; display: flex; align-items: baselin
 .more { margin-left: auto; font-size: .85rem; font-weight: 400; }
 .lead { color: var(--muted); }
 .hint { color: var(--muted); font-size: .92rem; }
-.lead, .hint, .prose { max-width: 720px; }
 .empty { color: var(--muted); font-style: italic; list-style: none; }
 
 .hero { text-align: center; padding: 24px 0 8px; }
@@ -40,7 +39,7 @@ h2 { font-size: 1.15rem; margin: 24px 0 8px; display: flex; align-items: baselin
 .hero p { color: var(--muted); }
 .big-search { display: flex; align-items: stretch; gap: 8px; max-width: 640px; margin: 16px auto 8px; }
 .big-search button { font-size: 1.05rem; padding: 0 18px; }
-.big-search.left { max-width: 720px; margin: 12px 0 14px; }
+.big-search.left { max-width: none; margin: 12px 0 14px; }
 .big-search input { flex: 1; font-size: 1.1rem; padding: 10px 14px; border: 2px solid var(--line); border-radius: var(--radius);
                     background: var(--panel); color: var(--text); }
 button, .button { background: var(--orange); color: #111; border: 0; border-radius: var(--radius); padding: 8px 16px;
@@ -134,7 +133,6 @@ button.link { background: none; border: 0; padding: 0; color: var(--muted); text
 .door { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 20px; }
 .door h2 { margin-top: 0; }
 .door .big-search { margin: 12px 0 0; max-width: none; }
-.door .hint, .door .lead { max-width: none; }
 .door-check { border-color: var(--orange); }
 .callout { background: var(--panel); border-left: 4px solid var(--orange); padding: 8px 14px; border-radius: var(--radius); }
 .pin button.link { font-size: .8rem; color: var(--muted); text-decoration: none; }
