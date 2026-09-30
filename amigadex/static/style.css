@@ -30,14 +30,17 @@ h1 { font-size: 1.6rem; margin: 0 0 12px; }
 h2 { font-size: 1.15rem; margin: 24px 0 8px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .count { color: var(--muted); font-weight: 400; font-size: .9em; }
 .more { margin-left: auto; font-size: .85rem; font-weight: 400; }
-.lead { color: var(--muted); max-width: 70ch; }
+.lead { color: var(--muted); }
 .hint { color: var(--muted); font-size: .92rem; }
+.lead, .hint, .prose { max-width: 720px; }
 .empty { color: var(--muted); font-style: italic; list-style: none; }
 
 .hero { text-align: center; padding: 24px 0 8px; }
 .hero h1 { font-size: 1.9rem; }
 .hero p { color: var(--muted); }
-.big-search { display: flex; gap: 8px; max-width: 640px; margin: 16px auto 8px; }
+.big-search { display: flex; align-items: stretch; gap: 8px; max-width: 640px; margin: 16px auto 8px; }
+.big-search button { font-size: 1.05rem; padding: 0 18px; }
+.big-search.left { max-width: 720px; margin: 12px 0 14px; }
 .big-search input { flex: 1; font-size: 1.1rem; padding: 10px 14px; border: 2px solid var(--line); border-radius: var(--radius);
                     background: var(--panel); color: var(--text); }
 button, .button { background: var(--orange); color: #111; border: 0; border-radius: var(--radius); padding: 8px 16px;
@@ -114,6 +117,7 @@ pre { background: var(--panel); border: 1px solid var(--line); border-radius: va
 .cluster col.c-push { width: 11%; } .cluster col.c-platforms { width: 15%; }
 .cluster td { overflow-wrap: anywhere; }
 form.inline { display: inline; }
+td.break { word-break: break-all; }
 button.link { background: none; border: 0; padding: 0; color: var(--muted); text-decoration: underline; cursor: pointer; font: inherit; font-size: .85rem; }
 .admin { margin-top: 12px; padding-top: 8px; border-top: 1px dashed var(--line); }
 .actions form { margin-right: 6px; }
@@ -130,6 +134,7 @@ button.link { background: none; border: 0; padding: 0; color: var(--muted); text
 .door { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 20px; }
 .door h2 { margin-top: 0; }
 .door .big-search { margin: 12px 0 0; max-width: none; }
+.door .hint, .door .lead { max-width: none; }
 .door-check { border-color: var(--orange); }
 .callout { background: var(--panel); border-left: 4px solid var(--orange); padding: 8px 14px; border-radius: var(--radius); }
 .pin button.link { font-size: .8rem; color: var(--muted); text-decoration: none; }

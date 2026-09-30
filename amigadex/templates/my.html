@@ -47,7 +47,7 @@ this page then shows what is new since your last visit, from those pins only. Be
   <h2>Add a source by hand</h2>
   <p class="hint">A news feed, a website, a forum, a repository on GitHub, GitLab or Codeberg. What you add is indexed for
      everyone at the next refresh and pinned for you as soon as it is in.</p>
-  <form method="post" action="{{ url_for('my_add') }}" class="big-search">
+  <form method="post" action="{{ url_for('my_add') }}" class="big-search left">
     <input name="url" placeholder="https://example.org/feed, https://forum.example.org/, https://github.com/owner/name" required aria-label="Address">
     <button>Add</button>
   </form>
@@ -57,7 +57,7 @@ this page then shows what is new since your last visit, from those pins only. Be
   <table>
     <thead><tr><th>Address</th><th>Kind</th><th>Where it stands</th></tr></thead>
     <tbody>{% for a in additions %}
-      <tr><td>{{ a.url | truncate(60) }}</td><td>{{ a.kind }}</td>
+      <tr><td class="break">{{ a.url }}</td><td>{{ a.kind }}</td>
           <td class="{{ {'indexed': 'ok', 'rejected': 'fail'}.get(a.state, '') }}">
             {% if a.state == 'pending' %}<strong>Not indexed yet.</strong> {{ a.message }}
               {% set m = next_refresh() %}{% if m is not none %} The next refresh is in about {{ m }} min.{% endif %}
