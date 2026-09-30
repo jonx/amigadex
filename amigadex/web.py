@@ -157,14 +157,16 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
 
     NEWS_KINDS = {"news": "n.kind = ''", "releases": "n.kind = 'releases'", "discussions": "n.kind = 'discussions'", "all": None}
 
-    def search_news(q="", platform="", source="", page=1, limit=PAGE, kind="news", language="", by_date=False):
+    def search_news(q="", platform="", source="", page=1, limit=PAGE, kind="news", language="", by_date=False, personal=True):
+        """`personal`: apply the visitor's hidden languages (their cookie). Feeds pass False: a reader sends no cookie,
+        and a feed must mean the same thing for everyone."""
         where, params = [], {}
         if NEWS_KINDS.get(kind, NEWS_KINDS["news"]):
             where.append(NEWS_KINDS.get(kind, NEWS_KINDS["news"]))
         if language:
             where.append("n.language = :lang")
             params["lang"] = language
-        elif hidden_languages():
+        elif personal and hidden_languages():
             hidden = hidden_languages()
             where.append("n.language NOT IN (" + ",".join(f":nl{i}" for i in range(len(hidden))) + ")")
             params.update({f"nl{i}": x for i, x in enumerate(hidden)})
@@ -925,7 +927,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
         a = request.args
         q, platform, source = a.get("q", "").strip(), a.get("platform", ""), a.getlist("source")
         kind = a.get("kind") if a.get("kind") in NEWS_KINDS else "news"
-        rows, _ = search_news(q, platform, source, 1, FEED_ITEMS, kind=kind, language=a.get("language", ""))
+        rows, _ = search_news(q, platform, source, 1, FEED_ITEMS, kind=kind, language=a.get("language", ""), personal=False)
         what = describe([f"“{q}”" if q else "", PLATFORM_LABELS.get(platform, platform), ", ".join(source), a.get("language", ""),
                          {"releases": "releases", "discussions": "discussions", "all": "news, releases and discussions"}.get(kind, "")])
         entries = [{"id": n["url"], "title": n["title"], "link": n["url"], "updated": n["published"] or n["fetched"],
