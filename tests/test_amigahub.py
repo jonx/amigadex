@@ -239,8 +239,21 @@ def test_scheduler_waits_for_the_interval(tmp_path):
     db_path = str(tmp_path / "s.db")
     assert scheduler.due_in(db_path, 3) <= 0                       # never ran: due now
     open(scheduler.marker_path(db_path), "w").close()
-    assert 3 * 3600 - 5 < scheduler.due_in(db_path, 3) <= 3 * 3600
+    assert 3 * 3600 - 5 < scheduler.due_in(db_path, 3) <= 3 * 3600  # marker: fallback when the database says nothing
+    c = db.connect(db_path)
+    db.set_meta(c, "phase:overlaps", "2000-01-01T00:00:00+00:00")   # the database knows better: long overdue
+    c.commit(); c.close()
+    assert scheduler.due_in(db_path, 3) <= 0
     assert not scheduler.start(db_path, 0)                         # disabled by default
+
+
+def test_scheduler_marks_only_clean_runs(tmp_path, monkeypatch):
+    from amigadex import scheduler
+    db_path = str(tmp_path / "s.db")
+    codes = iter([1, 0])
+    monkeypatch.setattr(scheduler.subprocess, "run", lambda *a, **k: type("R", (), {"returncode": next(codes)})())
+    assert scheduler.run_once(db_path) is False and not os.path.exists(scheduler.marker_path(db_path))
+    assert scheduler.run_once(db_path) is True and os.path.exists(scheduler.marker_path(db_path))
 
 
 def test_empty_home_shows_no_commands(tmp_path):
