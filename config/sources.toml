@@ -9,11 +9,16 @@
 
 # A source with kind = "releases" (upload feeds: file names, one line each) is
 # kept out of the news list by default and shown under "Releases".
+#
+# `weight` says how much a source matters (1 by default): it lifts its items in
+# search results and puts them first within a day on the home page and in the
+# digest. Use 2 for the reference news sites, 0.5 for high-volume feeds.
 [[news]]
 name = "amiga-news.de"
 site = "https://www.amiga-news.de/en/"
 feed = "https://www.amiga-news.de/en/backends/news/rss20.xml"
 language = "en"
+weight = 2
 
 [[news]]
 name = "amiga-news.de (DE)"
@@ -27,12 +32,14 @@ name = "AmigaWorld.net"
 site = "https://amigaworld.net/"
 feed = "https://amigaworld.net/modules/newsfeed/news_rss.php"
 language = "en"
+weight = 1.5
 
 [[news]]
 name = "Generation Amiga"
 site = "https://www.generationamiga.com/"
 feed = "https://www.generationamiga.com/feed/"
 language = "en"
+weight = 1.5
 
 [[news]]
 name = "Amiga Future"
@@ -52,6 +59,7 @@ site = "https://www.obligement.free.fr/"
 feed = "http://obligement.free.fr/"
 scraper = "obligement"   # no feed: the dated entries of the home page are read (scrape.py)
 language = "fr"
+weight = 1.5
 
 [[news]]
 name = "AROS news (aros.sourceforge.io)"
@@ -68,12 +76,14 @@ feed = "https://www.morphos-team.net/news"
 scraper = "morphos-team"   # no feed: the <story> entries of the news page are read (scrape.py)
 language = "en"
 platforms = ["morphos"]
+weight = 2
 
 [[news]]
 name = "Indie Retro News (Amiga)"
 site = "https://www.indieretronews.com/"
 feed = "https://www.indieretronews.com/feeds/posts/default/-/Amiga?alt=rss"
 language = "en"
+weight = 1
 
 [[news]]
 name = "Amitopia"
@@ -92,6 +102,7 @@ name = "Hyperion Entertainment"
 site = "https://www.hyperion-entertainment.com/"
 feed = "https://www.hyperion-entertainment.com/index.php?format=feed&type=rss"
 language = "en"
+weight = 1.5
 
 [[news]]
 name = "Amigans.net"
@@ -99,6 +110,7 @@ site = "https://www.amigans.net/"
 feed = "https://www.amigans.net/backend.php"
 language = "en"
 platforms = ["amigaos4"]   # the AmigaOS 4 community site
+weight = 1.5
 
 [[news]]
 name = "English Amiga Board (news forum)"
@@ -120,6 +132,7 @@ feed = "https://www.whdload.de/news.xml"
 language = "en"
 platforms = ["amigaos3", "classic-hw"]
 kind = "releases"
+weight = 0.5
 
 [[news]]
 name = "MorphOS-Storage uploads"
@@ -129,6 +142,7 @@ language = "en"
 platforms = ["morphos"]
 enabled = true
 kind = "releases"
+weight = 0.5
 
 [[news]]
 name = "Amiga.org forum (news board)"
@@ -144,6 +158,7 @@ feed = "https://aminet.net/feed"
 language = "en"
 enabled = true
 kind = "releases"
+weight = 0.5
 
 [[news]]
 name = "r/amiga"
@@ -237,6 +252,7 @@ include_forks = false
 [repos.github]
 # Set GITHUB_TOKEN in the environment; without it GitHub allows 10 searches a minute.
 queries = [
+  "org:AmigaPorts",              # AmigaDev: ports, apps, drivers, libraries for AmigaOS 3/4, WarpOS, MorphOS, AROS
   "topic:amiga",
   "topic:amigaos",
   "topic:amigaos3",

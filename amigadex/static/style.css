@@ -126,3 +126,9 @@ button.link { background: none; border: 0; padding: 0; color: var(--muted); text
 .verdict button { font-size: .8rem; padding: 2px 8px; margin-left: 4px; }
 .verdict button.chosen { background: var(--orange); color: #111; border-color: var(--orange); }
 .check-inline { display: inline-block; margin: 0 10px; font-weight: 400; }
+.doors { margin: 8px 0 24px; }
+.door { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 20px; }
+.door h2 { margin-top: 0; }
+.door .big-search { margin: 12px 0 0; max-width: none; }
+.door-check { border-color: var(--orange); }
+.callout { background: var(--panel); border-left: 4px solid var(--orange); padding: 8px 14px; border-radius: var(--radius); }

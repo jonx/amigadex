@@ -3,6 +3,8 @@
 {% block title %}{{ q }} · Amigadex{% endblock %}
 {% block body %}
 <h1>Results for “{{ q }}”</h1>
+<p class="callout">Looking for something to build, or checking nobody built it yet?
+  <a href="{{ url_for('check_page', description=q) }}">Describe the idea</a> and Amigadex finds the closest projects by meaning, not only by these words.</p>
 <div class="cols">
   <section>
     <h2>News <span class="count">{{ news_total }}</span>

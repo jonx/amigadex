@@ -34,7 +34,7 @@ def _row(url, title, summary, source, published):
     tags = set(tagging.platforms(title, summary)) | set(source.get("platforms", []))
     return {"url": url, "title": title, "summary": summary, "source": source["name"],
             "language": source.get("language", "en"), "published": published,
-            "platforms": " ".join(sorted(tags)), "kind": source.get("kind", "")}
+            "platforms": " ".join(sorted(tags)), "kind": source.get("kind", ""), "weight": float(source.get("weight", 1))}
 
 
 def obligement(page, source, base="http://obligement.free.fr/"):

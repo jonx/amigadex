@@ -69,6 +69,7 @@ def parse_feed(content, source):
             "published": _entry_date(entry),
             "platforms": " ".join(sorted(tags)),
             "kind": source.get("kind", ""),
+            "weight": float(source.get("weight", 1)),
         })
     return rows
 
@@ -80,12 +81,12 @@ def store(conn, rows):
     for r in rows:
         new += conn.execute("SELECT 1 FROM news WHERE url = ?", (r["url"],)).fetchone() is None
         conn.execute(
-            """INSERT INTO news (url, title, summary, source, language, published, fetched, platforms, kind)
-               VALUES (:url, :title, :summary, :source, :language, :published, :fetched, :platforms, :kind)
+            """INSERT INTO news (url, title, summary, source, language, published, fetched, platforms, kind, weight)
+               VALUES (:url, :title, :summary, :source, :language, :published, :fetched, :platforms, :kind, :weight)
                ON CONFLICT(url) DO UPDATE SET
                  title=excluded.title, summary=excluded.summary, platforms=excluded.platforms, kind=excluded.kind,
-                 published=COALESCE(news.published, excluded.published)""",
-            {"kind": "", **r, "fetched": fetched},
+                 weight=excluded.weight, published=COALESCE(news.published, excluded.published)""",
+            {"kind": "", "weight": 1.0, **r, "fetched": fetched},
         )
     conn.commit()
     return new

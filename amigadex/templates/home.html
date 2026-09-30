@@ -5,12 +5,26 @@
   <h1>Everything happening in the Amiga world, in one search.</h1>
   <p>{{ stats.news }} news items from {{ stats.sources }} sources · <a href="{{ url_for('news_page', kind='releases') }}">{{ stats.releases }} releases</a> · {{ stats.projects }} open source projects ·
      {{ stats.sites }} community sites ({{ stats.pages }} pages) · <a href="{{ url_for('overlaps_page') }}">{{ families }} families of look-alike projects</a></p>
-  <form action="{{ url_for('search') }}" class="big-search">
-    <input name="q" placeholder="e.g. USB stack, MUI, SDL, Quake, PiStorm, exFAT" autofocus aria-label="Search">
-    <button>Search</button>
-  </form>
-  <p class="hint">Starting a project? <a href="{{ url_for('check_page') }}">Check whether someone is already building it</a>.</p>
 </section>
+<div class="cols doors">
+  <section class="door">
+    <h2>Search</h2>
+    <p class="hint">News, releases, projects and the pages of community sites, in one query.</p>
+    <form action="{{ url_for('search') }}" class="big-search">
+      <input name="q" placeholder="e.g. USB stack, MUI, SDL, Quake, PiStorm, exFAT" autofocus aria-label="Search">
+      <button>Search</button>
+    </form>
+  </section>
+  <section class="door door-check">
+    <h2>Building something? Check your idea</h2>
+    <p class="hint">Describe it in a sentence: Amigadex finds the projects that already do it, by meaning, so you can join
+       or build on them instead of starting from zero.</p>
+    <form action="{{ url_for('check_page') }}" class="big-search">
+      <input name="description" placeholder="e.g. an exFAT filesystem handler for AmigaOS and AROS" aria-label="Describe your idea">
+      <button>Who did it?</button>
+    </form>
+  </section>
+</div>
 
 <div class="cols">
   <section>

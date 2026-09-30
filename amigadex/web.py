@@ -153,7 +153,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
 
     NEWS_KINDS = {"news": "n.kind = ''", "releases": "n.kind = 'releases'", "all": None}
 
-    def search_news(q="", platform="", source="", page=1, limit=PAGE, kind="news", language=""):
+    def search_news(q="", platform="", source="", page=1, limit=PAGE, kind="news", language="", by_date=False):
         where, params = [], {}
         if NEWS_KINDS.get(kind, NEWS_KINDS["news"]):
             where.append(NEWS_KINDS.get(kind, NEWS_KINDS["news"]))
@@ -175,8 +175,11 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
         total = conn().execute(f"SELECT COUNT(*) FROM news n {sql_where}", params).fetchone()[0]
         if q and total == 0 and page == 1:
             return news_by_meaning(q, platform, source, limit, kind)
+        # Within a day, the sources that matter come first (weight); a word search ranks by BM25 lifted by the weight.
+        order = ("(SELECT bm25(news_fts) FROM news_fts WHERE news_fts.rowid = n.id) / n.weight"
+                 if q and not by_date else "date(COALESCE(n.published, n.fetched)) DESC, n.weight DESC, COALESCE(n.published, n.fetched) DESC")
         rows = conn().execute(
-            f"SELECT n.* FROM news n {sql_where} ORDER BY COALESCE(n.published, n.fetched) DESC LIMIT :lim OFFSET :off",
+            f"SELECT n.* FROM news n {sql_where} ORDER BY {order} LIMIT :lim OFFSET :off",
             {**params, "lim": limit, "off": (page - 1) * limit},
         ).fetchall()
         return rows, total
