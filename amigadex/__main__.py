@@ -163,12 +163,16 @@ def main(argv=None):
             if fresh and phase_age(conn, name) < fresh * 3600:
                 print(f"[amigadex] {name}: done {phase_age(conn, name) / 3600:.1f} h ago, skipped (resumed run)")
                 continue
-            run()
-            db.set_meta(conn, f"phase:{name}", news.now_iso())
-            conn.commit()
+            try:
+                run()
+            except Exception as exc:                  # one phase must not take the others down
+                db.log_error(conn, f"update {name}", exc)
+            else:
+                db.set_meta(conn, f"phase:{name}", news.now_iso())
+                conn.commit()
             # Written back after every phase, so a restart in the middle of a long crawl loses one phase, not the run.
             if db.sync_back(args.db):
-                print(f"[db] working copy written back to {args.db} after {name}")
+                print(f"[db] working copy written back to {args.db} after {name}", flush=True)
         conn.close()
     return 0
 

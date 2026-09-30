@@ -384,3 +384,16 @@ def test_news_kinds_titles_and_summaries(conn):
     conn.commit()
     assert b"Amiga Future 182" in c.get("/news?language=fr").data and b"Amiga Future 182" not in c.get("/news?language=en").data
     assert len(feedparser.parse(c.get("/news.atom?language=fr").data).entries) == 1
+
+
+def test_sync_back_failure_is_logged_not_fatal(tmp_path, monkeypatch):
+    share = tmp_path / "share"
+    monkeypatch.setattr(db, "SHARE_PREFIX", str(share) + "/")
+    monkeypatch.setattr(db.tempfile, "gettempdir", lambda: str(tmp_path / "local"))
+    store = str(share / "amigadex.db")
+    c = db.connect(db.working_copy(store)); c.close()
+    monkeypatch.setattr(db.shutil, "copyfile", lambda a, b: (_ for _ in ()).throw(OSError("disk I/O error")))
+    assert db.sync_back(store, log=lambda *_: None) is False
+    c = db.connect(db.working_copy(store))
+    assert db.recent_errors(c)[0]["place"] == "db sync_back"
+    c.close()

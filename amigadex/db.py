@@ -432,29 +432,53 @@ def working_copy(path):
     local = os.path.join(tempfile.gettempdir(), "amigadex", os.path.basename(path))
     os.makedirs(os.path.dirname(local), exist_ok=True)
     if not os.path.exists(local) and os.path.exists(path):
-        _copy(path, local)
+        # The store is a plain, consistent file (written whole, then renamed): a byte copy is enough,
+        # and SQLite never opens a file on the share.
+        shutil.copyfile(path, local + ".restoring")
+        os.replace(local + ".restoring", local)
     return local
 
 
-def sync_back(path):
-    """Write the local working copy back to the store, atomically. No-op when there is no store."""
+def sync_back(path, log=print):
+    """Write the local working copy back to the store, atomically. No-op when there is no store.
+
+    SQLite's backup API makes a consistent snapshot on the local disk; that
+    file is then copied to the share as bytes and renamed into place, so
+    SQLite itself never touches the SMB mount (where it gets I/O errors).
+    """
     if not is_store(path):
         return False
     local = working_copy(path)
     if not os.path.exists(local):
         return False
-    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    tmp = f"{path}.tmp"
-    _copy(local, tmp)
-    os.replace(tmp, path)
-    return True
+    snapshot = local + ".snapshot"
+    try:
+        _snapshot(local, snapshot)
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        shutil.copyfile(snapshot, f"{path}.tmp")
+        os.replace(f"{path}.tmp", path)
+        return True
+    except Exception as exc:                       # the share is the fragile part: say so, do not die
+        log(f"[db] could not write the working copy back to {path}: {type(exc).__name__}: {exc}")
+        try:
+            conn = sqlite3.connect(local)
+            log_error(conn, "db sync_back", exc, log)
+            conn.close()
+        except sqlite3.Error:
+            pass
+        return False
+    finally:
+        if os.path.exists(snapshot):
+            os.remove(snapshot)
 
 
-def _copy(src, dst):
-    """A consistent copy of a live SQLite file, through SQLite's own backup API."""
+def _snapshot(src, dst):
+    """A consistent copy of a live SQLite file, on the same local disk, through SQLite's backup API."""
     if os.path.exists(dst):
         os.remove(dst)
-    with sqlite3.connect(src) as a, sqlite3.connect(dst) as b:
+    a, b = sqlite3.connect(src), sqlite3.connect(dst)
+    try:
         a.backup(b)
-    b.close()
-    a.close()
+    finally:
+        b.close()
+        a.close()
