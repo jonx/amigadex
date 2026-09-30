@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% from "_macros.html" import platform_tags, pin_button, project_item with context %}
+{% block title %}My Amigadex{% endblock %}
+{% block body %}
+<h1>My Amigadex</h1>
+{% set p = prefs() %}
+{% if not (p.src or p.pf or p.site or p.proj) %}
+<p class="lead">Your own corner of the site, without an account. Pin what you care about while you browse: a news source,
+a platform, a community site, a project. Everything you pin is kept in one cookie on this browser, nothing on the server;
+this page then shows what is new since your last visit, from those pins only. Below, every source, to start pinning.</p>
+{% else %}
+<p class="lead">New since {{ since | ago }}, from what you pinned. Kept in a cookie on this browser, nothing on the server.
+<a href="{{ feed_url }}">The same digest as an Atom feed</a>.</p>
+{% endif %}
+
+{% if p.src or p.pf %}
+<section>
+  <h2>News <span class="count">{{ n_news }}</span></h2>
+  {% for d in days %}
+  <h3>{{ d.day }}</h3>
+  <ul class="plain digest">{% for n in d.news %}
+    <li><a href="{{ n.url }}" rel="noopener">{{ n.title }}</a> <span class="desc">{{ n.source }}{% if n.platforms %} · {{ n.platforms }}{% endif %}</span></li>
+  {% endfor %}</ul>
+  {% else %}<p class="empty">Nothing new from your sources since your last visit.</p>{% endfor %}
+</section>
+{% endif %}
+
+{% if sites %}
+<section>
+  <h2>Pinned sites</h2>
+  <ul class="plain">{% for s in sites %}
+    <li><a href="{{ url_for('site_page', sid=s.id) }}">{{ s.title or s.host }}</a>
+      {% if s.fresh %}<span class="tag lead-tag">{{ s.fresh }} new page{{ 's' if s.fresh > 1 }} indexed</span>{% else %}<span class="desc">nothing new indexed</span>{% endif %}
+      {{ pin_button('site', s.id, 'site') }}</li>
+  {% endfor %}</ul>
+</section>
+{% endif %}
+
+{% if projects %}
+<section>
+  <h2>Pinned projects</h2>
+  <ul class="list">{% for pr in projects %}{{ project_item(pr, None, None, 'pushed since your visit' if pr.fresh else None) }}{% endfor %}</ul>
+</section>
+{% endif %}
+
+<section>
+  <h2>Your pins</h2>
+  <p class="hint">Sources: {% for x in p.src %}<span class="tag">{{ x }} {{ pin_button('src', x, 'source') }}</span> {% else %}none yet{% endfor %}
+  <br>Platforms: {% for x in p.pf %}<span class="tag">{{ PLATFORM_LABELS.get(x, x) }} {{ pin_button('pf', x, 'platform') }}</span> {% else %}none, so every platform{% endfor %}</p>
+  <h3>All news sources</h3>
+  <ul class="plain">{% for x in all_sources %}<li>{{ x }} {{ pin_button('src', x, 'source') }}</li>{% endfor %}</ul>
+  <h3>Platforms</h3>
+  <ul class="plain">{% for k, v in PLATFORM_LABELS.items() %}<li>{{ v }} {{ pin_button('pf', k, 'platform') }}</li>{% endfor %}</ul>
+</section>
+{% endblock %}

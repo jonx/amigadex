@@ -1,10 +1,12 @@
 """The website. Server-rendered pages plus a small JSON API with the same data."""
 
+import base64
+import json
 import os
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 
-from flask import Flask, abort, g, jsonify, redirect, render_template, request, url_for
+from flask import Flask, abort, g, jsonify, make_response, redirect, render_template, request, url_for
 from markupsafe import Markup, escape
 from werkzeug.middleware.proxy_fix import ProxyFix
 
@@ -166,9 +168,11 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
         if platform:
             where.append("(' ' || n.platforms || ' ') LIKE :pl")
             params["pl"] = f"% {platform} %"
-        if source:
-            where.append("n.source = :src")
-            params["src"] = source
+        sources = [source] if isinstance(source, str) else list(source or [])
+        sources = [x for x in sources if x]
+        if sources:
+            where.append("n.source IN (" + ",".join(f":src{i}" for i in range(len(sources))) + ")")
+            params.update({f"src{i}": x for i, x in enumerate(sources)})
         sql_where = ("WHERE " + " AND ".join(where)) if where else ""
         if q and not params["q"]:
             return [], 0
@@ -199,9 +203,11 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
         if platform:
             where.append("(' ' || n.platforms || ' ') LIKE ?")
             params.append(f"% {platform} %")
-        if source:
-            where.append("n.source = ?")
-            params.append(source)
+        sources = [source] if isinstance(source, str) else list(source or [])
+        sources = [x for x in sources if x]
+        if sources:
+            where.append("n.source IN (" + ",".join("?" * len(sources)) + ")")
+            params.extend(sources)
         found = {r["id"]: r for r in conn().execute(f"SELECT n.* FROM news n WHERE {' AND '.join(where)}", params)}
         rows = [found[i] for i, _ in hits if i in found][:limit]
         g.by_meaning = bool(rows)
@@ -393,6 +399,98 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
             g.check_strong = CLOSE
         found = projects_by_id([i for i, _, _ in hits])
         return [{"project": found[i], "score": s, "shared": shared} for i, s, shared in hits if i in found]
+
+    # ---------------------------------------------------------------- pins
+    #
+    # "My Amigadex" lives in one cookie on the visitor's browser: pinned sources, platforms, sites and projects,
+    # and when they last read their digest. Nothing is stored on the server and no account is involved.
+
+    PIN_KINDS = {"src": "source", "pf": "platform", "site": "site", "proj": "project"}
+    PIN_COOKIE, PIN_MAX = "amigadex", 40
+
+    def prefs():
+        if "prefs" not in g:
+            try:
+                raw = request.cookies.get(PIN_COOKIE, "")
+                data = json.loads(base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)).decode()) if raw else {}
+                data = data if isinstance(data, dict) else {}
+            except (ValueError, UnicodeDecodeError):
+                data = {}
+            g.prefs = {k: [x for x in data.get(k, []) if isinstance(x, (str, int))][:PIN_MAX] for k in PIN_KINDS}
+            g.prefs["seen"] = data.get("seen") if isinstance(data.get("seen"), str) else None
+        return g.prefs
+
+    def with_prefs(response, p):
+        # base64url keeps the cookie free of quotes and commas, which cookie syntax would otherwise mangle
+        raw = base64.urlsafe_b64encode(json.dumps(p, separators=(",", ":")).encode()).decode().rstrip("=")
+        response.set_cookie(PIN_COOKIE, raw, max_age=365 * 86400, samesite="Lax",
+                            httponly=True, secure=app.config["SESSION_COOKIE_SECURE"])
+        return response
+
+    def pinned(kind, value):
+        return value in prefs().get(kind, [])
+
+    @app.context_processor
+    def _pins():
+        return {"pinned": pinned, "prefs": prefs}
+
+    @app.route("/pin", methods=["POST"])
+    def pin():
+        kind, value = request.form.get("kind", ""), request.form.get("value", "").strip()
+        if kind not in PIN_KINDS or not value:
+            abort(400)
+        if kind in ("site", "proj"):
+            if not value.isdigit():
+                abort(400)
+            value = int(value)
+        p = prefs()
+        items = p[kind]
+        if value in items:
+            items.remove(value)
+        elif len(items) < PIN_MAX:
+            items.append(value)
+        return with_prefs(back(url_for("my_page")), p)
+
+    @app.route("/my")
+    def my_page():
+        """The visitor's digest: what is new since their last visit, from what they pinned; and the pins themselves."""
+        p = prefs()
+        now = datetime.now(timezone.utc).replace(microsecond=0)
+        since = p["seen"] or (now - timedelta(days=14)).isoformat()     # two weeks on a first visit
+        sources, platforms = p["src"], p["pf"]
+        news_rows = conn().execute(
+            f"""SELECT * FROM news WHERE kind = '' AND COALESCE(published, fetched) > ?
+                {"AND source IN (" + ",".join("?" * len(sources)) + ")" if sources else ""}
+                {"AND (" + " OR ".join("(' ' || platforms || ' ') LIKE ?" for _ in platforms) + ")" if platforms else ""}
+                ORDER BY date(COALESCE(published, fetched)) DESC, weight DESC, COALESCE(published, fetched) DESC LIMIT 200""",
+            [since, *sources, *[f"% {x} %" for x in platforms]]).fetchall()
+        days = []
+        for n in news_rows:
+            day = (n["published"] or n["fetched"])[:10]
+            if not days or days[-1]["day"] != day:
+                days.append({"day": day, "news": []})
+            days[-1]["news"].append(n)
+        sites_rows = projects_rows = []
+        if p["site"]:
+            marks = ",".join("?" * len(p["site"]))
+            sites_rows = conn().execute(
+                f"""SELECT s.id, s.host, s.title, s.kind, s.status,
+                           (SELECT COUNT(*) FROM pages pg WHERE pg.site_id = s.id AND pg.fetched > ?) AS fresh
+                    FROM sites s WHERE s.id IN ({marks})""", [since, *p["site"]]).fetchall()
+        if p["proj"]:
+            marks = ",".join("?" * len(p["proj"]))
+            projects_rows = conn().execute(
+                f"""SELECT p.*, (p.pushed > ?) AS fresh,
+                           (SELECT COUNT(*) FROM overlaps o WHERE o.a = p.id OR o.b = p.id) AS overlap_count
+                    FROM projects p WHERE p.id IN ({marks}) ORDER BY p.pushed DESC""", [since, *p["proj"]]).fetchall()
+        all_sources = [r[0] for r in conn().execute("SELECT DISTINCT source FROM news WHERE kind = '' ORDER BY source")]
+        feed_args = [("source", x) for x in sources] + [("platform", x) for x in platforms]
+        resp = make_response(render_template(
+            "my.html", days=days, since=since, sites=sites_rows, projects=projects_rows, all_sources=all_sources,
+            feed_url=url_for("news_feed", fmt="atom") + ("?" + urlencode(feed_args) if feed_args else ""),
+            n_news=len(news_rows)))
+        p["seen"] = now.isoformat()
+        return with_prefs(resp, p)
 
     # --------------------------------------------------------------- pages
 
@@ -736,10 +834,10 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
     @app.route("/news.<any(atom, rss):fmt>")
     def news_feed(fmt):
         a = request.args
-        q, platform, source = a.get("q", "").strip(), a.get("platform", ""), a.get("source", "")
+        q, platform, source = a.get("q", "").strip(), a.get("platform", ""), a.getlist("source")
         kind = a.get("kind") if a.get("kind") in NEWS_KINDS else "news"
         rows, _ = search_news(q, platform, source, 1, FEED_ITEMS, kind=kind, language=a.get("language", ""))
-        what = describe([f"“{q}”" if q else "", PLATFORM_LABELS.get(platform, platform), source, a.get("language", ""),
+        what = describe([f"“{q}”" if q else "", PLATFORM_LABELS.get(platform, platform), ", ".join(source), a.get("language", ""),
                          {"releases": "releases", "all": "news and releases"}.get(kind, "")])
         entries = [{"id": n["url"], "title": n["title"], "link": n["url"], "updated": n["published"] or n["fetched"],
                     "summary": n["summary"], "author": n["source"],

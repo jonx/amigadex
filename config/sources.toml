@@ -3,8 +3,8 @@
 #
 # Feed URLs were checked on 2026-09-29 with `check-sources`; each entry says
 # what was found. Sites checked and found without any feed on that date:
-# Obligement, MorphOS Team, AROS (sourceforge), morph.zone, A-EON, OS4Depot,
-# PPA.pl, AmigaLove, Apollo Computer, amigaos.net, a1k.org, amiga.org (main). Several Amiga sites have no feed at all (those need an HTML
+# AROS (sourceforge), morph.zone, A-EON, OS4Depot, AmigaLove, Apollo Computer,
+# amigaos.net, a1k.org, amiga.org (main). Several Amiga sites have no feed at all (those need an HTML
 # scraper or the community-web crawl, see README "Next steps").
 
 # A source with kind = "releases" (upload feeds: file names, one line each) is
@@ -77,6 +77,13 @@ scraper = "morphos-team"   # no feed: the <story> entries of the news page are r
 language = "en"
 platforms = ["morphos"]
 weight = 2
+
+[[news]]
+name = "PPA.pl"
+site = "https://www.ppa.pl/"
+feed = "http://www.ppa.pl/aktualnosci/rss/"
+language = "pl"
+weight = 1.5
 
 [[news]]
 name = "Indie Retro News (Amiga)"

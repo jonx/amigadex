@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% from "_macros.html" import page_item, platform_tags with context %}
+{% from "_macros.html" import page_item, platform_tags, pin_button with context %}
 {% block title %}{{ site.title or site.host }} · Amigadex{% endblock %}
 {% block body %}
 <article class="detail">
   <h1>{{ site.title or site.host }} {% if site.kind %}<span class="forge">{{ site.kind }}</span>{% endif %}</h1>
   {% if site.description %}<p class="lead">{{ site.description }}</p>{% endif %}
-  <p><a class="button" href="{{ site.home }}" rel="noopener">Visit {{ site.host }}</a></p>
+  <p><a class="button" href="{{ site.home }}" rel="noopener">Visit {{ site.host }}</a> {{ pin_button('site', site.id, 'site') }}</p>
   <dl>
     <dt>Status</dt><dd>{% if site.status == 'dead' %}<strong>Not answering</strong>, last seen {{ site.last_ok | ago or 'never' }}{% else %}Online, checked {{ site.last_ok | ago }}{% endif %}</dd>
     <dt>Platforms</dt><dd>{{ platform_tags(site.platforms) or '—' }}</dd>

@@ -153,6 +153,17 @@ The B1 plan has one core and 1.75 GB shared with the other apps on it. Keep
 crawl output in the container log (`az webapp log tail`, lines starting
 with `[scheduler]`) after the first real crawls.
 
+## My Amigadex: pins and a digest, without an account
+
+Readers who follow a few sources every morning do not want another
+account, nor a login through another site. `/my` is theirs: while
+browsing, they pin a news source, a platform, a community site or a
+project (the pin button next to each), and the page then shows what is
+new since their last visit from those pins only, grouped by day, titles
+only, with the same digest available as an Atom feed for their reader.
+Everything lives in one cookie on their browser (`amigadex`, base64 JSON,
+one year); the server stores nothing and knows nobody.
+
 ## Signing in and maintaining the site
 
 "Sign in with GitHub" works like on the aros-pkg portal: the OAuth app asks

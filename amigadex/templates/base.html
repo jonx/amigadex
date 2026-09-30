@@ -18,6 +18,7 @@
     <a href="{{ url_for('sites_page') }}">Community web</a>
     <a href="{{ url_for('check_page') }}">Check your idea</a>
     <a href="{{ url_for('overlaps_page') }}">Overlaps</a>
+    <a href="{{ url_for('my_page') }}" class="my">My Amigadex</a>
   </nav>
   <form class="search" action="{{ url_for('search') }}">
     <input name="q" value="{{ q or request.args.get('q', '') }}" placeholder="Search news, projects and sites" aria-label="Search">

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import news_item, pager with context %}
+{% from "_macros.html" import news_item, pager, pin_button with context %}
 {% block title %}News · Amigadex{% endblock %}
 {% block feeds %}<link rel="alternate" type="application/atom+xml" title="Amigadex news{% if args.get('q') or args.get('platform') or args.get('source') %} (this filter){% endif %}" href="{{ url_for('news_feed', fmt='atom', **args) }}">{% endblock %}
 {% block body %}
@@ -23,6 +23,9 @@
   </select>
   <button>Apply</button>
 </form>
+{% if args.get('platform') or args.get('source') %}<p class="hint">
+  {% if args.get('platform') %}{{ PLATFORM_LABELS.get(args.get('platform'), args.get('platform')) }}: {{ pin_button('pf', args.get('platform'), 'platform') }}{% endif %}
+  {% if args.get('source') %}{{ args.get('source') }}: {{ pin_button('src', args.get('source'), 'source') }}{% endif %}</p>{% endif %}
 {% if by_meaning %}<p class="hint">No item contains these words. These are the closest in meaning.</p>{% endif %}
 <ul class="list">{% for n in rows %}{{ news_item(n) }}{% else %}<li class="empty">Nothing found.</li>{% endfor %}</ul>
 {{ pager(page, pages, args) }}

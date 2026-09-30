@@ -132,3 +132,7 @@ button.link { background: none; border: 0; padding: 0; color: var(--muted); text
 .door .big-search { margin: 12px 0 0; max-width: none; }
 .door-check { border-color: var(--orange); }
 .callout { background: var(--panel); border-left: 4px solid var(--orange); padding: 8px 14px; border-radius: var(--radius); }
+.pin button.link { font-size: .8rem; color: var(--muted); text-decoration: none; }
+.pin button.link.on { color: var(--orange); font-weight: 600; }
+.digest li { padding: 3px 0; border-bottom: 0; }
+nav a.my { font-weight: 600; }

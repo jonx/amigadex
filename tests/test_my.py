@@ -1,0 +1,69 @@
+import json
+
+from amigadex.web import create_app
+
+
+def client_for(conn, monkeypatch):
+    monkeypatch.setenv("AMIGADEX_DEV", "1")
+    return create_app(conn.execute("PRAGMA database_list").fetchone()["file"]).test_client()
+
+
+import base64
+
+
+def cookie(c):
+    raw = c.get_cookie("amigadex")
+    return json.loads(base64.urlsafe_b64decode(raw.value + "=" * (-len(raw.value) % 4))) if raw else {}
+
+
+def set_prefs(c, **p):
+    data = {"src": [], "pf": [], "site": [], "proj": [], "seen": None, **p}
+    c.set_cookie("amigadex", base64.urlsafe_b64encode(json.dumps(data).encode()).decode().rstrip("="))
+
+
+def test_pins_live_in_a_cookie_only(filled, monkeypatch):
+    c = client_for(filled, monkeypatch)
+    r = c.get("/my")
+    assert r.status_code == 200 and b"without an account" in r.data and b"Sample" in r.data   # every source, to pin
+    r = c.post("/pin", data={"kind": "src", "value": "Sample", "back": "/news"})
+    assert r.status_code == 302 and r.location.endswith("/news")
+    assert cookie(c)["src"] == ["Sample"]
+    assert b"\xe2\x98\x85 pinned" in c.get("/news").data                       # the source shows as pinned on its items
+    c.post("/pin", data={"kind": "pf", "value": "aros"})
+    c.post("/pin", data={"kind": "src", "value": "Sample"})                     # toggle off
+    assert cookie(c)["src"] == [] and cookie(c)["pf"] == ["aros"]
+    assert c.post("/pin", data={"kind": "nope", "value": "x"}).status_code == 400
+    assert c.post("/pin", data={"kind": "site", "value": "abc"}).status_code == 400
+    assert filled.execute("SELECT COUNT(*) FROM meta WHERE key LIKE '%pin%'").fetchone()[0] == 0   # nothing server-side
+
+
+def test_digest_shows_what_is_new_from_the_pins(filled, monkeypatch):
+    c = client_for(filled, monkeypatch)
+    c.post("/pin", data={"kind": "src", "value": "Sample"})
+    pid = filled.execute("SELECT id FROM projects WHERE full_name='alice/exfat-handler'").fetchone()[0]
+    c.post("/pin", data={"kind": "proj", "value": str(pid)})
+    set_prefs(c, src=["Sample"], proj=[pid], seen="2020-01-01T00:00:00+00:00")   # last visit long ago
+    r = c.get("/my")
+    assert b"MorphOS 3.20" in r.data and b"digest" in r.data and b"alice/exfat-handler" in r.data
+    assert b"/news.atom?source=Sample" in r.data                               # the same digest for a feed reader
+    seen = cookie(c)["seen"]
+    assert seen
+    set_prefs(c, src=["Sample"], proj=[pid], seen="2030-01-01T00:00:00+00:00")
+    assert b"Nothing new from your sources" in c.get("/my").data              # already seen everything
+    # platforms narrow the digest
+    set_prefs(c, src=["Sample"], pf=["morphos"])
+    r = c.get("/my")
+    assert b"MorphOS 3.20" in r.data and b"PiStorm" not in r.data
+    # a broken cookie is just an empty one
+    c.set_cookie("amigadex", "{not json")
+    assert c.get("/my").status_code == 200
+
+
+def test_news_page_takes_several_sources(filled):
+    import feedparser
+    c = create_app(filled.execute("PRAGMA database_list").fetchone()["file"]).test_client()
+    filled.execute("INSERT INTO news (url, title, source, fetched, published) VALUES ('https://x/o', 'Other item', 'Other', '2026-01-01', '2026-01-01')")
+    filled.commit()
+    both = feedparser.parse(c.get("/news.atom?source=Sample&source=Other").data).entries
+    one = feedparser.parse(c.get("/news.atom?source=Other").data).entries
+    assert len(both) == 4 and len(one) == 1
