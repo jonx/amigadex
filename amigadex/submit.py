@@ -73,7 +73,11 @@ def known(conn, kind, url, config_feeds=()):
                 return {"status": "known", "message": f"This feed is already the news source “{names[candidate]}”.",
                         "link": "/sources", "pin": ("src", names[candidate])}
     else:
-        row = conn.execute("SELECT id, status, title FROM sites WHERE host = ?", (host,)).fetchone()
+        row = conn.execute("SELECT id, status, title, pages, last_error FROM sites WHERE host = ?", (host,)).fetchone()
+        if row and row["status"] == "dead" and not row["pages"]:
+            # Probed, never read: saying "already in the index" would hide that the crawler was turned away.
+            return {"status": "failed", "link": f"/sites/{row['id']}",
+                    "message": f"The crawler could not read {host}" + (f": {row['last_error']}" if row["last_error"] else "") + "."}
         if row and row["status"] in ("active", "dead"):
             return {"status": "known", "message": f"{row['title'] or host} is already in the community web index.",
                     "link": f"/sites/{row['id']}", "pin": ("site", row["id"])}
@@ -86,6 +90,8 @@ def add(conn, url, note="", addr="", config_feeds=()):
     """Store a submission. Returns the row (existing or new), or a `known` dict when Amigadex already has it."""
     kind, url = classify(url)
     have = known(conn, kind, url, config_feeds)
+    if have and have.get("status") == "failed":
+        have = None                          # a site the crawler could not read gets another look
     if have:
         return {"url": url, "kind": kind, **have}
     row = conn.execute("SELECT * FROM submissions WHERE url = ?", (url,)).fetchone()

@@ -99,3 +99,19 @@ def test_emoji_shortcodes_become_characters():
     from amigadex import repos
     assert repos.clean_description(":closed_lock_with_key: AmiSSL is the AmigaOS  SSL library") == "🔐 AmiSSL is the AmigaOS SSL library"
     assert repos.GitHub.normalise({"full_name": "a/b", "name": "b", "html_url": "u", "description": ":rocket: fast"})["description"] == "🚀 fast"
+
+
+def test_a_site_the_crawler_could_not_read_is_not_called_indexed(filled):
+    filled.execute("INSERT INTO sites (host, home, status, origin, first_seen, last_error) VALUES "
+                   "('walled.example', 'https://walled.example/', 'dead', 'seed:submitted', '2026-01-01T00:00:00+00:00', "
+                   "'HTTPError: 429 Client Error')")
+    filled.commit()
+    have = submit.known(filled, "site", "https://walled.example/")
+    assert have["status"] == "failed" and "429" in have["message"] and "pin" not in have
+    assert submit.add(filled, "https://walled.example/")["status"] == "pending"     # another look, not "known"
+    c = create_app(filled.execute("PRAGMA database_list").fetchone()["file"]).test_client()
+    c.post("/my/add", data={"url": "https://walled.example/"})
+    page = c.get("/my").data.decode()
+    assert "could not read walled.example" in page and "Not taken" in page and "Pinned for you" not in page
+    site = c.get("/sites/%d" % filled.execute("SELECT id FROM sites WHERE host='walled.example'").fetchone()[0]).data.decode()
+    assert "429" in site and "submitted by a visitor" in site

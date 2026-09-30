@@ -525,6 +525,8 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
                     p[k].append(v)
                 p["wait"].remove(url)
                 out.append({"url": url, "kind": kind, "state": "indexed", "message": have["message"] + " Pinned for you.", "link": have["link"]})
+            elif have and have.get("status") == "failed":
+                out.append({"url": url, "kind": kind, "state": "rejected", "message": have["message"], "link": have["link"]})
             elif sub is None:
                 p["wait"].remove(url)
                 out.append({"url": url, "kind": kind, "state": "gone", "message": "No longer in the queue."})
