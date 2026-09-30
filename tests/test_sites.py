@@ -174,3 +174,32 @@ def test_time_budget_ends_the_sites_phase(conn):
     crawler.crawl(cfg["seed"], [])
     assert any("time budget" in m for m in logs)
     assert conn.execute("SELECT COUNT(*) FROM pages").fetchone()[0] == 0
+
+
+def test_big_or_binary_bodies_are_never_read_whole():
+    import io
+
+    class Raw:
+        def __init__(self, size):
+            self.left, self.reads = size, 0
+
+        def read(self, n, decode_content=True):
+            self.reads += 1
+            n = min(n, self.left)
+            self.left -= n
+            return b"x" * n
+
+    class Resp:
+        def __init__(self, size, headers):
+            self.raw, self.headers, self.status_code, self.closed = Raw(size), headers, 200, False
+
+        def close(self):
+            self.closed = True
+
+    r = Resp(500 * 1024 * 1024, {"Content-Type": "text/html"})            # a 500 MB "page"
+    body = sites.read_limited(r, sites.MAX_BYTES)
+    assert len(body) == sites.MAX_BYTES and r.closed and r.raw.left > 400 * 1024 * 1024
+    assert sites.too_big(Resp(1, {"Content-Length": str(10 * sites.MAX_BYTES)}), sites.MAX_BYTES)
+    assert not sites.too_big(Resp(1, {}), sites.MAX_BYTES)
+    assert sites.decode_html("caf\u00e9".encode("latin-1"), "text/html; charset=ISO-8859-1") == "caf\u00e9"
+    assert sites.decode_html(b'<meta charset="utf-8">\xc3\xa9') == '<meta charset="utf-8">\u00e9'

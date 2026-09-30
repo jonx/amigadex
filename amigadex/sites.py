@@ -65,6 +65,44 @@ KINDS = [
 ]
 
 
+def read_limited(response, limit):
+    """At most `limit` bytes of a streamed response's body, then the connection is closed.
+
+    Never let one link to a disk image or an archive without a known extension
+    pull hundreds of MB into memory: the body is read in pieces up to the limit.
+    """
+    raw = getattr(response, "raw", None)
+    if raw is None or not hasattr(raw, "read"):
+        return response.content[:limit]
+    chunks, size = [], 0
+    try:
+        while size < limit:
+            piece = raw.read(min(65536, limit - size), decode_content=True)
+            if not piece:
+                break
+            chunks.append(piece)
+            size += len(piece)
+    finally:
+        response.close()
+    return b"".join(chunks)
+
+
+def decode_html(body, content_type=""):
+    """Bytes to text: the header's charset, else a <meta charset>, else UTF-8 with replacement."""
+    m = re.search(r"charset=([\w-]+)", content_type or "", re.I) or re.search(rb"charset=[\"']?([\w-]+)", body[:4096], re.I)
+    enc = m.group(1) if m else "utf-8"
+    enc = enc.decode() if isinstance(enc, bytes) else enc
+    try:
+        return body.decode(enc, errors="replace")
+    except LookupError:
+        return body.decode("utf-8", errors="replace")
+
+
+def too_big(response, limit):
+    length = response.headers.get("Content-Length")
+    return bool(length and length.isdigit() and int(length) > limit)
+
+
 def host_of(url):
     host = (urlsplit(url).hostname or "").lower()
     return host[4:] if host.startswith("www.") else host
@@ -213,10 +251,11 @@ class Crawler:
             url = todo.popleft()
             read += 1
             try:
-                r = self.s.get(url, timeout=20)
-                if r.status_code != 200:
+                r = self.s.get(url, timeout=20, stream=True)
+                if r.status_code != 200 or too_big(r, MAX_BYTES * 16):
+                    r.close()
                     continue
-                body = r.content[:MAX_BYTES * 4]
+                body = read_limited(r, MAX_BYTES * 4)
                 if url.endswith(".gz") or body[:2] == b"\x1f\x8b":
                     import gzip
                     body = gzip.decompress(body)
@@ -249,11 +288,12 @@ class Crawler:
         if wait > 0:
             self.sleep(wait)
         self.last_hit[host] = self.clock()
-        r = self.s.get(url, timeout=20)
+        r = self.s.get(url, timeout=20, stream=True)
         ctype = r.headers.get("Content-Type", "text/html")
-        if r.status_code != 200 or "html" not in ctype.lower():
+        if r.status_code != 200 or "html" not in ctype.lower() or too_big(r, MAX_BYTES * 4):
+            r.close()
             return None
-        body = r.text[:MAX_BYTES]
+        body = decode_html(read_limited(r, MAX_BYTES), ctype)
         final = canonical(getattr(r, "url", None) or url) or url
         return final, body, r.headers.get("Last-Modified")
 
