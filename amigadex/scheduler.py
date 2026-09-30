@@ -84,8 +84,10 @@ def _record_kill(db_path, signum):
     try:
         conn = db.connect(db.working_copy(db_path))
         try:
+            mem = ", ".join(f"{k} {v} MB" for k, v in memory().items())
             db.log_error(conn, "crawl process", RuntimeError(
-                f"the crawl was killed by signal {signum}" + (" (out of memory?)" if signum == 9 else "")))
+                f"the crawl was killed by signal {signum}" + (" (out of memory?)" if signum == 9 else "")
+                + f"; web process view: {mem}"))
         finally:
             conn.close()
     except Exception as e:

@@ -502,7 +502,9 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
         log = conn().execute(
             """SELECT kind, source, started, ok, items, message FROM crawl_log
                WHERE id IN (SELECT MAX(id) FROM crawl_log GROUP BY kind, source) ORDER BY kind, source""").fetchall()
-        return render_template("sources.html", log=log, errors=db.recent_errors(conn()))
+        mem = {r["key"][4:]: r["value"] for r in conn().execute("SELECT key, value FROM meta WHERE key LIKE 'mem:%'")}
+        return render_template("sources.html", log=log, errors=db.recent_errors(conn()), crawl_memory=mem,
+                               host_memory=scheduler.memory())
 
     # --------------------------------------------------------------- admin
 

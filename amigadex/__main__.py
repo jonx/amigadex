@@ -65,6 +65,14 @@ def load_demo_sites(conn, data):
         conn.execute("INSERT OR IGNORE INTO site_links (src, dst, count) VALUES (?, ?, ?)", (ids[src], ids[dst], n))
 
 
+def peak_rss_mb():
+    try:
+        import resource
+        return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024
+    except Exception:
+        return 0
+
+
 def fresh_hours():
     """How recent a finished phase must be to be skipped by a resumed `update`: three quarters of the crawl
     interval, so a run cut short by a restart picks up where it stopped, and the next scheduled run does everything.
@@ -180,6 +188,8 @@ def main(argv=None):
                 db.log_error(conn, f"update {name}", exc)
             else:
                 db.set_meta(conn, f"phase:{name}", news.now_iso())
+                db.set_meta(conn, f"mem:{name}", peak_rss_mb())
+                print(f"[amigadex] {name} done, peak memory {peak_rss_mb()} MB", flush=True)
                 conn.commit()
             # Written back after every phase, so a restart in the middle of a long crawl loses one phase, not the run.
             if db.sync_back(args.db):

@@ -15,6 +15,11 @@
   </tbody>
 </table>
 
+{% if crawl_memory or host_memory %}
+<p class="hint">Crawl process, peak memory after each phase (MB): {% for k, v in crawl_memory.items() %}{{ k }} {{ v }}{{ ' · ' if not loop.last }}{% endfor %}.
+   Container now (MB): {% for k, v in host_memory.items() %}{{ k | replace('_', ' ') }} {{ v }}{{ ' · ' if not loop.last }}{% endfor %}.</p>
+{% endif %}
+
 <h2>Recent errors <span class="count">{{ errors|length }}</span></h2>
 {% if errors %}
 <p class="hint">The last errors of the crawl and of the site, newest first, with their traceback.</p>
