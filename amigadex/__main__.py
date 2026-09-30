@@ -64,6 +64,28 @@ def load_demo_sites(conn, data):
         conn.execute("INSERT OR IGNORE INTO site_links (src, dst, count) VALUES (?, ?, ?)", (ids[src], ids[dst], n))
 
 
+def fresh_hours():
+    """How recent a finished phase must be to be skipped by a resumed `update`: three quarters of the crawl
+    interval, so a run cut short by a restart picks up where it stopped, and the next scheduled run does everything.
+    0 when there is no in-process schedule (cron): then every run does everything."""
+    try:
+        return 0.75 * float(os.environ.get("AMIGADEX_CRAWL_HOURS", "0"))
+    except ValueError:
+        return 0.0
+
+
+def phase_age(conn, name):
+    """Seconds since the phase last finished; infinite when it never did."""
+    from datetime import datetime, timezone
+    done = db.get_meta(conn, f"phase:{name}")
+    if not done:
+        return float("inf")
+    try:
+        return (datetime.now(timezone.utc) - datetime.fromisoformat(done)).total_seconds()
+    except ValueError:
+        return float("inf")
+
+
 @contextlib.contextmanager
 def crawl_lock(db_path):
     """One crawl at a time per database: a long site crawl must not overlap the next cron run.
@@ -120,26 +142,34 @@ def main(argv=None):
         if not mine:
             print(f"[amigadex] another crawl is still running on {args.db}; skipping this run")
             return 0
-        if args.command in ("submissions", "update"):
-            submit.process(conn, tokens_from_env())
         news_sources = cfg.get("news", []) + submit.feed_sources(conn)
-        if args.command in ("news", "update"):
-            news.crawl(conn, news_sources)
-        if args.command in ("repos", "update"):
-            repos.crawl(conn, cfg.get("repos", {}), tokens_from_env())
-        if args.command in ("embed", "update"):
-            embeddings.update(conn)
-        if args.command in ("sites", "update"):
-            sites.crawl(conn, cfg.get("sites", {}), news_sources)
+        phases = [
+            ("submissions", lambda: submit.process(conn, tokens_from_env())),
+            ("news", lambda: news.crawl(conn, news_sources)),
+            ("repos", lambda: repos.crawl(conn, cfg.get("repos", {}), tokens_from_env())),
+            ("embed", lambda: embeddings.update(conn)),
+            ("sites", lambda: sites.crawl(conn, cfg.get("sites", {}), news_sources)),
+            ("overlaps", lambda: similarity.compute_overlaps(conn)),
+        ]
         if args.command == "reclassify":
             repos.reclassify(conn)
             db.set_meta(conn, "relevance_version", repos.RELEVANCE_VERSION)
             conn.commit()
-        if args.command in ("overlaps", "reclassify", "update"):
-            similarity.compute_overlaps(conn)
+            phases = [phases[-1]]
+        elif args.command != "update":
+            phases = [ph for ph in phases if ph[0] == args.command]
+        fresh = fresh_hours() if args.command == "update" else 0
+        for name, run in phases:
+            if fresh and phase_age(conn, name) < fresh * 3600:
+                print(f"[amigadex] {name}: done {phase_age(conn, name) / 3600:.1f} h ago, skipped (resumed run)")
+                continue
+            run()
+            db.set_meta(conn, f"phase:{name}", news.now_iso())
+            conn.commit()
+            # Written back after every phase, so a restart in the middle of a long crawl loses one phase, not the run.
+            if db.sync_back(args.db):
+                print(f"[db] working copy written back to {args.db} after {name}")
         conn.close()
-        if db.sync_back(args.db):
-            print(f"[db] working copy written back to {args.db}")
     return 0
 
 

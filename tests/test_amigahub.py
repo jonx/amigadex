@@ -2,7 +2,7 @@ import pytest
 
 import os
 
-from amigadex import db, news, repos, similarity, tagging
+from amigadex import db, news, repos, similarity, sites, tagging
 from amigadex.web import create_app
 
 from conftest import FIXTURES, FakeResponse, FakeSession, github_session
@@ -27,6 +27,30 @@ def test_journal_mode_is_configurable(tmp_path):
     c.close()
     with pytest.raises(ValueError):
         db.connect(tmp_path / "bad.db", journal_mode="drop table")
+
+
+def test_resumed_update_skips_fresh_phases(tmp_path, capsys, monkeypatch):
+    from amigadex.__main__ import main
+    db_path = str(tmp_path / "t.db")
+    monkeypatch.setenv("AMIGADEX_CRAWL_HOURS", "3")
+    monkeypatch.setattr(news, "crawl", lambda *a, **k: print("[news] ran"))
+    monkeypatch.setattr(repos, "crawl", lambda *a, **k: print("[repos] ran"))
+    monkeypatch.setattr(sites, "crawl", lambda *a, **k: print("[sites] ran"))
+    assert main(["update", "--db", db_path]) == 0
+    out = capsys.readouterr().out
+    assert "[news] ran" in out and "[repos] ran" in out and "[sites] ran" in out and "[overlaps]" in out
+    c = db.connect(db_path)
+    assert db.get_meta(c, "phase:sites") and db.get_meta(c, "phase:overlaps")
+    db.set_meta(c, "phase:sites", "2000-01-01T00:00:00+00:00")           # long ago: due again
+    c.commit(); c.close()
+    assert main(["update", "--db", db_path]) == 0
+    out = capsys.readouterr().out
+    assert "[news] ran" not in out and "news: done" in out and "[sites] ran" in out   # resumed: only what is due
+    monkeypatch.setenv("AMIGADEX_CRAWL_HOURS", "0")                            # cron mode: everything, every time
+    assert main(["update", "--db", db_path]) == 0
+    assert "[news] ran" in capsys.readouterr().out
+    assert main(["news", "--db", db_path]) == 0                                # a single command always runs
+    assert "[news] ran" in capsys.readouterr().out
 
 
 def test_second_crawl_is_skipped_while_one_runs(tmp_path, capsys):
