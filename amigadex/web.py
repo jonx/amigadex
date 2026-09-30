@@ -331,19 +331,31 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
                 for r in rows if r["other"] in found and p is not None]
 
     def check_idea(text, limit=15):
-        """Closest projects to an idea: by meaning when vectors are in use, by words always (they explain the match)."""
+        """Closest projects to an idea: by meaning when vectors are in use, by words always (they explain the match).
+
+        With vectors, the word ranking comes from SQLite's BM25 and the shared
+        words from each hit's own text, so the web process never builds the
+        TF-IDF index (hundreds of MB). Without vectors, TF-IDF does the job.
+        """
         name, keywords = request.values.get("name", ""), request.values.get("keywords", "")
-        index = similarity_index()
-        tf = similarity.document(name, text, keywords, "")
-        words = {i: (s, shared) for i, s, shared in index.query(tf, limit=limit * 2)}
         vec = query_vector(" . ".join(p for p in (name, text, keywords) if p)) if len(matrix("project")) else None
         if vec is None:
-            hits = [(i, s, shared) for i, (s, shared) in list(words.items())[:limit]]
+            index = similarity_index()
+            tf = similarity.document(name, text, keywords, "")
+            hits = [(i, s, shared) for i, s, shared in index.query(tf, limit=limit)]
             g.check_strong = 0.35
         else:
+            fq = db.fts_query_any(f"{name} {text} {keywords}", similarity.STOPWORDS)
+            by_words = [r[0] for r in conn().execute(
+                "SELECT rowid FROM projects_fts WHERE projects_fts MATCH ? ORDER BY bm25(projects_fts, 10.0, 5.0, 5.0, 1.0, 2.0) LIMIT ?",
+                (fq, limit * 2))] if fq else []
             meaning = dict(matrix("project").search(vec, limit * 2))
-            order = [i for i, _ in embeddings.rrf(list(meaning), list(words))][:limit]
-            hits = [(i, meaning.get(i, 0.0), words.get(i, (0, []))[1]) for i in order]
+            order = [i for i, _ in embeddings.rrf(list(meaning), by_words)][:limit]
+            query_terms = similarity.light_terms(name, text, keywords, "")
+            found = projects_by_id(order)
+            hits = [(i, meaning.get(i, 0.0), similarity.common_terms(
+                query_terms, similarity.light_terms(found[i]["name"], found[i]["description"], found[i]["topics"], found[i]["readme"])))
+                for i in order if i in found]
             g.check_strong = CLOSE
         found = projects_by_id([i for i, _, _ in hits])
         return [{"project": found[i], "score": s, "shared": shared} for i, s, shared in hits if i in found]

@@ -135,3 +135,14 @@ def test_anchor_scores_rank_the_friend_lowest(vectors, monkeypatch):
     name = vectors.execute("SELECT full_name FROM projects WHERE id = ?", (lowest[0][0],)).fetchone()[0]
     assert name == "x/amiga-friend"
     embeddings._anchors.clear()
+
+
+def test_with_vectors_the_big_index_is_never_built(vectors, monkeypatch):
+    from amigadex import similarity, web
+    monkeypatch.setattr(similarity, "load_index", lambda conn: (_ for _ in ()).throw(AssertionError("TF-IDF index built")))
+    monkeypatch.setattr(web, "CLOSE", 0.25)
+    similarity.compute_overlaps(vectors, log=lambda *_: None)                 # vector branch: light terms only
+    assert vectors.execute("SELECT COUNT(*) FROM overlaps WHERE shared != ''").fetchone()[0] > 0
+    c = create_app(vectors.execute("PRAGMA database_list").fetchone()["file"]).test_client()
+    r = c.post("/check", data={"description": "mount exfat pendrive on aros"})
+    assert r.status_code == 200 and b"exfat-handler" in r.data and b"Shared:" in r.data

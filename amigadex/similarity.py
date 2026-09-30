@@ -100,6 +100,28 @@ def shared_terms(index, i, j, n=6):
     return [t for _, t in sorted(((vi[t] * vj[t], t) for t in vi.keys() & vj.keys()), reverse=True)[:n]]
 
 
+TOP_TERMS = 40
+
+
+def light_terms(name, description, topics, readme, top=TOP_TERMS):
+    """A project's most telling words with their weights, from name, topics, description and README start.
+
+    A few dozen words per project, so five thousand projects fit in a few
+    megabytes: enough to explain a match without the full TF-IDF index.
+    """
+    return dict(document(name, description, topics, readme).most_common(top))
+
+
+def light_docs(conn, top=TOP_TERMS):
+    return {r["id"]: light_terms(r["name"], r["description"], r["topics"], r["readme"], top)
+            for r in conn.execute("SELECT id, name, description, topics, readme FROM projects")}
+
+
+def common_terms(a, b, n=6):
+    """Words two light term lists share, the heaviest first."""
+    return [t for _, t in sorted(((a[t] * b[t], t) for t in a.keys() & b.keys()), reverse=True)[:n]]
+
+
 def compute_overlaps(conn, threshold=0.35, per_project=10, log=print):
     """Rebuild the overlaps table: each project's closest neighbours, by meaning when vectors exist, else by words.
 
@@ -108,20 +130,25 @@ def compute_overlaps(conn, threshold=0.35, per_project=10, log=print):
     """
     from . import db, embeddings
 
-    index = load_index(conn)
     matrix = embeddings.Matrix(conn, "project")
     pairs = {}
     if len(matrix) >= 2:
+        # By meaning. The full TF-IDF index (hundreds of MB) is not built here: a few words per project suffice
+        # to say what a pair has in common.
         method, floor = "vector", THRESHOLDS["vector"][1] - 0.05
+        terms = light_docs(conn)
+        n_docs = len(terms)
         for i in matrix.ids:
             i = int(i)
             for j, score in matrix.search(matrix.vector(i), per_project, exclude=i):
                 if score >= floor:
                     key = (min(i, j), max(i, j))
                     if key not in pairs or pairs[key][0] < score:
-                        pairs[key] = (score, shared_terms(index, i, j))
+                        pairs[key] = (score, common_terms(terms.get(i, {}), terms.get(j, {})))
     else:
         method = "tfidf"
+        index = load_index(conn)
+        n_docs = len(index.vectors)
         for i, vec in index.vectors.items():
             if not vec:
                 continue
@@ -137,7 +164,7 @@ def compute_overlaps(conn, threshold=0.35, per_project=10, log=print):
     )
     db.set_meta(conn, "overlaps_method", method)
     conn.commit()
-    log(f"[overlaps] {len(pairs)} pairs by {method} among {len(index.vectors)} projects")
+    log(f"[overlaps] {len(pairs)} pairs by {method} among {n_docs} projects")
     return len(pairs)
 
 

@@ -272,6 +272,16 @@ def _migrate(conn):
         conn.commit()
 
 
+def fts_query_any(text, stopwords=(), max_words=12):
+    """An FTS5 query that matches any of the telling words of a text (for a description, where all-words would match nothing)."""
+    words, seen = [], set()
+    for w in "".join(c if c.isalnum() else " " for c in text.lower()).split():
+        if len(w) > 2 and w not in stopwords and w not in seen:
+            seen.add(w)
+            words.append(w)
+    return " OR ".join(f'"{w}"' for w in words[:max_words])
+
+
 def fts_query(text):
     """Turn free text into a safe FTS5 query: every word must match, prefix allowed.
 
