@@ -169,6 +169,12 @@ only, with the same digest available as an Atom feed for their reader.
 Everything lives in one cookie on their browser (`amigadex`, base64 JSON,
 one year); the server stores nothing and knows nobody.
 
+They can also add a source by hand there, a feed, a site or a repository:
+what is already indexed is pinned on the spot; what is not goes through the
+same queue as `/submit`, is indexed for everyone at the next refresh, and
+the page says plainly where it stands (not indexed yet and when the next
+refresh is, accepted, indexed and pinned, or not taken and why).
+
 ## Signing in and maintaining the site
 
 "Sign in with GitHub" works like on the aros-pkg portal: the OAuth app asks

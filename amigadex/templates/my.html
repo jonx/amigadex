@@ -44,6 +44,33 @@ this page then shows what is new since your last visit, from those pins only. Be
 {% endif %}
 
 <section>
+  <h2>Add a source by hand</h2>
+  <p class="hint">A news feed, a website, a forum, a repository on GitHub, GitLab or Codeberg. What you add is indexed for
+     everyone at the next refresh and pinned for you as soon as it is in.</p>
+  <form method="post" action="{{ url_for('my_add') }}" class="big-search">
+    <input name="url" placeholder="https://example.org/feed, https://forum.example.org/, https://github.com/owner/name" required aria-label="Address">
+    <button>Add</button>
+  </form>
+  {% if error %}<p class="fail">{{ error }}</p>{% endif %}
+  {% if added %}<p class="ok">{{ added }} Pinned for you.</p>{% endif %}
+  {% if additions %}
+  <table>
+    <thead><tr><th>Address</th><th>Kind</th><th>Where it stands</th></tr></thead>
+    <tbody>{% for a in additions %}
+      <tr><td>{{ a.url | truncate(60) }}</td><td>{{ a.kind }}</td>
+          <td class="{{ {'indexed': 'ok', 'rejected': 'fail'}.get(a.state, '') }}">
+            {% if a.state == 'pending' %}<strong>Not indexed yet.</strong> {{ a.message }}
+              {% set m = next_refresh() %}{% if m is not none %} The next refresh is in about {{ m }} min.{% endif %}
+            {% elif a.state == 'accepted' %}<strong>Accepted.</strong> {{ a.message }}
+            {% elif a.state == 'indexed' %}<strong>Indexed.</strong> {{ a.message }} <a href="{{ a.link }}">See it</a>.
+            {% elif a.state == 'rejected' %}<strong>Not taken.</strong> {{ a.message }}
+            {% else %}{{ a.message }}{% endif %}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  {% endif %}
+</section>
+
+<section>
   <h2>Your pins</h2>
   <p class="hint">Sources: {% for x in p.src %}<span class="tag">{{ x }} {{ pin_button('src', x, 'source') }}</span> {% else %}none yet{% endfor %}
   <br>Platforms: {% for x in p.pf %}<span class="tag">{{ PLATFORM_LABELS.get(x, x) }} {{ pin_button('pf', x, 'platform') }}</span> {% else %}none, so every platform{% endfor %}</p>

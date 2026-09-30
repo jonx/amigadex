@@ -63,16 +63,20 @@ def known(conn, kind, url, config_feeds=()):
         row = conn.execute("SELECT id, full_name, forge FROM projects WHERE forge = ? AND LOWER(full_name) = LOWER(?)",
                            (FORGES[host], f"{owner}/{name}")).fetchone()
         if row:
-            return {"status": "known", "message": f"Already indexed as {row['full_name']}.", "link": f"/projects/{row['id']}"}
+            return {"status": "known", "message": f"Already indexed as {row['full_name']}.", "link": f"/projects/{row['id']}",
+                    "pin": ("proj", row["id"])}
     elif kind == "feed":
-        feeds = {f["feed"] for f in config_feeds} | {r[0] for r in conn.execute("SELECT feed FROM feeds")}
-        if url in feeds or url.replace("https://", "http://") in feeds or url.replace("http://", "https://") in feeds:
-            return {"status": "known", "message": "This feed is already a news source.", "link": "/sources"}
+        names = {f["feed"]: f.get("name") or f["feed"] for f in config_feeds}
+        names.update({r["feed"]: r["name"] for r in conn.execute("SELECT feed, name FROM feeds")})
+        for candidate in (url, url.replace("https://", "http://"), url.replace("http://", "https://")):
+            if candidate in names:
+                return {"status": "known", "message": f"This feed is already the news source “{names[candidate]}”.",
+                        "link": "/sources", "pin": ("src", names[candidate])}
     else:
         row = conn.execute("SELECT id, status, title FROM sites WHERE host = ?", (host,)).fetchone()
         if row and row["status"] in ("active", "dead"):
             return {"status": "known", "message": f"{row['title'] or host} is already in the community web index.",
-                    "link": f"/sites/{row['id']}"}
+                    "link": f"/sites/{row['id']}", "pin": ("site", row["id"])}
         if row and row["status"] == "candidate":
             return {"status": "known", "message": f"{host} is already queued for the crawl.", "link": "/sites"}
     return None

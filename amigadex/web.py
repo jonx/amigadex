@@ -405,8 +405,19 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
     # "My Amigadex" lives in one cookie on the visitor's browser: pinned sources, platforms, sites and projects,
     # and when they last read their digest. Nothing is stored on the server and no account is involved.
 
-    PIN_KINDS = {"src": "source", "pf": "platform", "site": "site", "proj": "project"}
+    PIN_KINDS = {"src": "source", "pf": "platform", "site": "site", "proj": "project", "wait": "addition"}
     PIN_COOKIE, PIN_MAX = "amigadex", 40
+
+    def next_refresh_minutes():
+        """Minutes until the next index refresh, or None when the crawl is not scheduled here (cron)."""
+        hours = scheduler.hours_from_env()
+        if hours <= 0:
+            return None
+        return max(0, int(scheduler.due_in(app.config["STORE"], hours) // 60))
+
+    @app.context_processor
+    def _refresh():
+        return {"next_refresh": next_refresh_minutes}
 
     def prefs():
         if "prefs" not in g:
@@ -451,10 +462,55 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
             items.append(value)
         return with_prefs(back(url_for("my_page")), p)
 
+    @app.route("/my/add", methods=["POST"])
+    def my_add():
+        """A source given by hand: indexed for everyone through the submission queue, pinned for this visitor."""
+        p = prefs()
+        try:
+            added = submit.add(conn(), request.form.get("url", ""), "added from My Amigadex", "", config_news_feeds())
+        except submit.SubmissionError as exc:
+            return with_prefs(redirect(url_for("my_page", error=str(exc))), p)
+        if isinstance(added, dict) and added.get("pin"):
+            kind, value = added["pin"]
+            if value not in p[kind] and len(p[kind]) < PIN_MAX:
+                p[kind].append(value)
+            return with_prefs(redirect(url_for("my_page", added=added["message"])), p)
+        url = added["url"]
+        if url not in p["wait"] and len(p["wait"]) < 20:
+            p["wait"].append(url)
+        return with_prefs(redirect(url_for("my_page")), p)
+
+    def additions(p):
+        """Each address the visitor added, with where it stands; an indexed one becomes a pin and leaves the list."""
+        out = []
+        for url in list(p["wait"]):
+            sub = conn().execute("SELECT * FROM submissions WHERE url = ?", (url,)).fetchone()
+            kind = submit.classify(url)[0] if sub is None else sub["kind"]
+            have = submit.known(conn(), kind, url, config_news_feeds())
+            if have and have.get("pin"):
+                k, v = have["pin"]
+                if v not in p[k] and len(p[k]) < PIN_MAX:
+                    p[k].append(v)
+                p["wait"].remove(url)
+                out.append({"url": url, "kind": kind, "state": "indexed", "message": have["message"] + " Pinned for you.", "link": have["link"]})
+            elif sub is None:
+                p["wait"].remove(url)
+                out.append({"url": url, "kind": kind, "state": "gone", "message": "No longer in the queue."})
+            elif sub["status"] == "pending":
+                out.append({"url": url, "kind": kind, "state": "pending",
+                            "message": sub["message"] or "Waiting for the next index refresh."})
+            elif sub["status"] == "rejected":
+                out.append({"url": url, "kind": kind, "state": "rejected", "message": sub["message"]})
+            else:
+                # accepted, but not yet something to pin: a site in the crawl queue, a repo being indexed
+                out.append({"url": url, "kind": kind, "state": "accepted", "message": sub["message"]})
+        return out
+
     @app.route("/my")
     def my_page():
         """The visitor's digest: what is new since their last visit, from what they pinned; and the pins themselves."""
         p = prefs()
+        added_now = additions(p)
         now = datetime.now(timezone.utc).replace(microsecond=0)
         since = p["seen"] or (now - timedelta(days=14)).isoformat()     # two weeks on a first visit
         sources, platforms = p["src"], p["pf"]
@@ -488,7 +544,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
         resp = make_response(render_template(
             "my.html", days=days, since=since, sites=sites_rows, projects=projects_rows, all_sources=all_sources,
             feed_url=url_for("news_feed", fmt="atom") + ("?" + urlencode(feed_args) if feed_args else ""),
-            n_news=len(news_rows)))
+            n_news=len(news_rows), additions=added_now, error=request.args.get("error"), added=request.args.get("added")))
         p["seen"] = now.isoformat()
         return with_prefs(resp, p)
 

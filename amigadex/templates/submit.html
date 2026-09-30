@@ -15,7 +15,8 @@ MorphOS somewhere, a site is probed like any other, a feed must parse. The resul
 {% if added and added.status == 'known' %}<p class="ok">Good news, Amigadex has it: {{ added.message }}
   <a href="{{ added.link }}">See it</a>.</p>
 {% elif added %}<p class="ok">Thanks. <strong>{{ added.url }}</strong> is queued as a {{ added.kind }}
-  {%- if added.status != 'pending' %}; it was already submitted: {{ added.status }}, {{ added.message }}{% endif %}.</p>{% endif %}
+  {%- if added.status != 'pending' %}; it was already submitted: {{ added.status }}, {{ added.message }}
+  {%- else %}. It is <strong>not indexed yet</strong>: it is checked at the next index refresh{% set m = next_refresh() %}{% if m is not none %}, in about {{ m }} min{% endif %}, and the outcome shows below{% endif %}.</p>{% endif %}
 
 <section>
   <h2>Recent submissions</h2>
@@ -26,7 +27,7 @@ MorphOS somewhere, a site is probed like any other, a feed must parse. The resul
       <tr><td><a href="{{ s.url }}" rel="noopener nofollow">{{ s.url | truncate(70) }}</a>
               {% if s.note %}<div class="desc">{{ s.note | truncate(120) }}</div>{% endif %}</td>
           <td>{{ s.kind }}</td><td>{{ s.submitted | ago }}</td>
-          <td class="{{ {'accepted': 'ok', 'rejected': 'fail'}.get(s.status, '') }}">{{ s.status }}{% if s.message %} · {{ s.message }}{% endif %}
+          <td class="{{ {'accepted': 'ok', 'rejected': 'fail'}.get(s.status, '') }}">{% if s.status == 'pending' %}not indexed yet, waits for the next refresh{% else %}{{ s.status }}{% endif %}{% if s.message %} · {{ s.message }}{% endif %}
             {% if user and user.admin and s.status == 'pending' %}
             <form method="post" action="{{ url_for('admin_submission', sid=s.id, action='check') }}" class="inline"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button>Check now</button></form>
             <form method="post" action="{{ url_for('admin_submission', sid=s.id, action='reject') }}" class="inline"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button>Decline</button></form>

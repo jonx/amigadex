@@ -67,3 +67,30 @@ def test_news_page_takes_several_sources(filled):
     both = feedparser.parse(c.get("/news.atom?source=Sample&source=Other").data).entries
     one = feedparser.parse(c.get("/news.atom?source=Other").data).entries
     assert len(both) == 4 and len(one) == 1
+
+
+def test_sources_added_by_hand(filled, monkeypatch):
+    from amigadex import submit
+    from conftest import FIXTURES, FakeResponse, FakeSession
+    monkeypatch.setenv("AMIGADEX_CRAWL_HOURS", "3")
+    c = client_for(filled, monkeypatch)
+    # something already indexed: pinned on the spot, and said so
+    r = c.post("/my/add", data={"url": "https://github.com/alice/exfat-handler"}, follow_redirects=True)
+    assert b"Already indexed as alice/exfat-handler" in r.data and b"Pinned for you" in r.data
+    pid = filled.execute("SELECT id FROM projects WHERE full_name='alice/exfat-handler'").fetchone()[0]
+    assert cookie(c)["proj"] == [pid]
+    # something new: queued for everyone, shown as not indexed yet with the next refresh
+    r = c.post("/my/add", data={"url": "https://example.org/rss"}, follow_redirects=True)
+    assert b"Not indexed yet" in r.data and b"next refresh is in about" in r.data
+    assert cookie(c)["wait"] == ["https://example.org/rss"]
+    assert filled.execute("SELECT status, note FROM submissions WHERE url='https://example.org/rss'").fetchone()[:] == ("pending", "added from My Amigadex")
+    # a bad address is refused with the reason
+    r = c.post("/my/add", data={"url": "https://www.youtube.com/watch?v=1"}, follow_redirects=True)
+    assert b"does not index" in r.data
+    # the refresh processes the queue: the feed becomes a source, and the visitor's next visit pins it
+    web = FakeSession({"example.org/rss": FakeResponse(200, (FIXTURES / "news.rss").read_bytes())})
+    submit.process(filled, {}, log=lambda *_: None, session=web)
+    r = c.get("/my")
+    assert b"Indexed." in r.data and b"Pinned for you" in r.data
+    assert cookie(c)["wait"] == [] and "Sample Amiga news" in cookie(c)["src"]
+    assert b"Sample Amiga news" in c.get("/my").data                              # a pinned source, from now on
