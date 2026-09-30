@@ -200,7 +200,10 @@ def main(argv=None):
         stamp = config_stamp(args.sources)
         for name, run in phases:
             same_config = name not in CONFIG_PHASES or db.get_meta(conn, f"config:{name}") == stamp
-            if fresh and same_config and phase_age(conn, name) < fresh * 3600:
+            # A site someone submitted is probed by the very next run, not by the next full pass hours later.
+            waiting = name == "sites" and conn.execute(
+                "SELECT 1 FROM sites WHERE status = 'candidate' AND origin = 'seed:submitted' LIMIT 1").fetchone()
+            if fresh and same_config and not waiting and phase_age(conn, name) < fresh * 3600:
                 print(f"[amigadex] {name}: done {phase_age(conn, name) / 3600:.1f} h ago, skipped (resumed run)")
                 continue
             try:

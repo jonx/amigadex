@@ -52,7 +52,14 @@ def test_resumed_update_skips_fresh_phases(tmp_path, capsys, monkeypatch):
     out = capsys.readouterr().out
     assert "[news] ran" in out and "[repos] ran" in out and "overlaps: done" in out
     assert main(["update", "--db", db_path, "--sources", str(sources)]) == 0   # same file again: fresh, skipped
-    assert "[news] ran" not in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "[news] ran" not in out and "[sites] ran" not in out
+    c = db.connect(db_path)                                                    # a submitted site waits: the sites
+    c.execute("INSERT INTO sites (host, home, status, origin, first_seen) VALUES ('new.example', 'https://new.example/', "
+              "'candidate', 'seed:submitted', '2026-01-01T00:00:00+00:00')")  # phase runs although fresh
+    c.commit(); c.close()
+    assert main(["update", "--db", db_path, "--sources", str(sources)]) == 0
+    assert "[sites] ran" in capsys.readouterr().out
     monkeypatch.setenv("AMIGADEX_CRAWL_HOURS", "0")                            # cron mode: everything, every time
     assert main(["update", "--db", db_path]) == 0
     assert "[news] ran" in capsys.readouterr().out

@@ -104,7 +104,10 @@ def too_big(response, limit):
 
 
 def host_of(url):
-    host = (urlsplit(url).hostname or "").lower()
+    try:
+        host = (urlsplit(url).hostname or "").lower()
+    except ValueError:                            # "http://[junk" and other hrefs urlsplit refuses
+        return ""
     return host[4:] if host.startswith("www.") else host
 
 
@@ -112,11 +115,23 @@ def blocked(host, block):
     return any(host == b or host.endswith("." + b) for b in block)
 
 
+def join(base, href):
+    """urljoin that gives "" instead of raising on a href the parser refuses (a bad IPv6 literal, say):
+    one broken link on one page must not end the whole crawl."""
+    try:
+        return urljoin(base, href)
+    except ValueError:
+        return ""
+
+
 def canonical(url):
     """One URL per page: no fragment, no session or tracking parameters, no default port."""
-    url, _ = urldefrag(url)
-    parts = urlsplit(url)
-    if parts.scheme not in ("http", "https") or not parts.hostname:
+    try:
+        url, _ = urldefrag(url)
+        parts = urlsplit(url)
+        if parts.scheme not in ("http", "https") or not parts.hostname:
+            return None
+    except ValueError:                        # "http://[junk": urlsplit raises on a bad IPv6 literal
         return None
     query = urlencode([(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if not SESSION_PARAMS.match(k)])
     try:
@@ -417,7 +432,7 @@ class Crawler:
             if page["nofollow"]:
                 continue
             for href in page["links"]:
-                link = canonical(urljoin(final, href))
+                link = canonical(join(final, href))
                 if not link or SKIP_EXT.search(urlsplit(link).path):
                     continue
                 h = host_of(link)

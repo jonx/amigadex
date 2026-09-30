@@ -115,7 +115,8 @@ JSON API: `/api/news?q=`, `/api/projects?q=&platform=&category=&sort=`, `/api/si
   costs one phase, not the run. The phases that read `config/sources.toml`
   (news, repos, sites) also record which version of the file they used: a
   deploy that changes it is followed by a crawl of those phases within a
-  minute, so a new source does not wait for the next full pass.
+  minute, so a new source does not wait for the next full pass. A site
+  someone submitted is probed by the very next run, fresh or not.
 - A small VPS is enough: tens of thousands of projects and news items fit
   in a SQLite file of a few hundred MB.
 

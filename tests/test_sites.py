@@ -203,3 +203,10 @@ def test_big_or_binary_bodies_are_never_read_whole():
     assert not sites.too_big(Resp(1, {}), sites.MAX_BYTES)
     assert sites.decode_html("caf\u00e9".encode("latin-1"), "text/html; charset=ISO-8859-1") == "caf\u00e9"
     assert sites.decode_html(b'<meta charset="utf-8">\xc3\xa9') == '<meta charset="utf-8">\u00e9'
+
+
+def test_bad_hrefs_do_not_end_the_crawl():
+    assert sites.canonical("http://[junk/page") is None
+    assert sites.host_of("http://[junk/page") == ""
+    assert sites.join("https://example.org/a/", "http://[junk") == ""
+    assert sites.canonical(sites.join("https://example.org/a/", "b?sid=1&x=2#top")) == "https://example.org/a/b?x=2"
