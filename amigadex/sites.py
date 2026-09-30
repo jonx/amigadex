@@ -421,6 +421,9 @@ class Crawler:
     def crawl(self, seeds, news_sources):
         self.seed(seeds, news_sources)
         overrides = self.seed_overrides(seeds)
+        # A time budget per run: the phase must end so that the run reaches the overlaps and the next
+        # crawl starts on time. Sites left over are simply the first ones due next time.
+        deadline = self.clock() + 60 * float(self.cfg.get("minutes_per_run", 45))
         for rnd in range(int(self.cfg.get("discovery_rounds", 2))):
             self.probe(int(self.cfg.get("probe_per_run", 200)))
             due = self.conn.execute(
@@ -431,6 +434,9 @@ class Crawler:
             if not due:
                 break
             for site in due:
+                if self.clock() > deadline:
+                    self.log("[sites] time budget spent, the rest waits for the next run")
+                    break
                 o = overrides.get(site["host"], {})
                 if o.get("kind") and not site["kind"]:
                     self.conn.execute("UPDATE sites SET kind=? WHERE id=?", (o["kind"], site["id"]))

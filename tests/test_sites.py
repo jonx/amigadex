@@ -163,3 +163,14 @@ def test_checkpoint_is_called_after_each_site(conn):
     cfg = {"seed": [{"url": "https://forum.example/", "max_pages": 10}], "delay": 0, "discovery_rounds": 3}
     sites.crawl(conn, cfg, [], session=FakeWeb(), log=lambda *_: None, sleep=lambda s: None, checkpoint=lambda: calls.append(1))
     assert len(calls) == conn.execute("SELECT COUNT(*) FROM sites WHERE status='active' AND last_crawled IS NOT NULL").fetchone()[0]
+
+
+def test_time_budget_ends_the_sites_phase(conn):
+    import itertools
+    ticks = itertools.count(step=30.0)       # every look at the clock is 30 s later: the budget is spent at once
+    cfg = {"seed": [{"url": "https://forum.example/", "max_pages": 10}], "delay": 0, "discovery_rounds": 3, "minutes_per_run": 0.01}
+    logs = []
+    crawler = sites.Crawler(conn, cfg, FakeWeb(), logs.append, lambda s: None, clock=lambda: next(ticks))
+    crawler.crawl(cfg["seed"], [])
+    assert any("time budget" in m for m in logs)
+    assert conn.execute("SELECT COUNT(*) FROM pages").fetchone()[0] == 0
