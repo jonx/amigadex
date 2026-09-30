@@ -156,3 +156,10 @@ def test_sitemap_urls_are_crawled_first(conn):
     assert "https://forum.example/private/x" not in web.calls                        # robots.txt still wins
     assert not [u for u in web.calls if u.endswith(".lha")]
     assert conn.execute("SELECT COUNT(*) FROM pages WHERE url='https://forum.example/viewtopic.php?t=9'").fetchone()[0] == 1
+
+
+def test_checkpoint_is_called_after_each_site(conn):
+    calls = []
+    cfg = {"seed": [{"url": "https://forum.example/", "max_pages": 10}], "delay": 0, "discovery_rounds": 3}
+    sites.crawl(conn, cfg, [], session=FakeWeb(), log=lambda *_: None, sleep=lambda s: None, checkpoint=lambda: calls.append(1))
+    assert len(calls) == conn.execute("SELECT COUNT(*) FROM sites WHERE status='active' AND last_crawled IS NOT NULL").fetchone()[0]

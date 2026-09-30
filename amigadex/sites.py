@@ -171,8 +171,9 @@ def guess_kind(host, origin, pages):
 # ------------------------------------------------------------------ crawler
 
 class Crawler:
-    def __init__(self, conn, config, session=None, log=print, sleep=time.sleep, clock=time.monotonic):
+    def __init__(self, conn, config, session=None, log=print, sleep=time.sleep, clock=time.monotonic, checkpoint=None):
         self.conn, self.cfg, self.log, self.sleep, self.clock = conn, config, log, sleep, clock
+        self.checkpoint = checkpoint or (lambda: None)     # called after each site: a long crawl saves its progress
         self.s = session or requests.Session()
         self.s.headers["User-Agent"] = USER_AGENT
         self.block = set(DEFAULT_BLOCK) | set(config.get("block", []))
@@ -436,6 +437,7 @@ class Crawler:
                     site = {**dict(site), "kind": o["kind"]}
                 n = self.crawl_site(site, int(o.get("max_pages", self.cfg.get("max_pages", 40))))
                 self.log(f"[sites] crawled {site['host']}: {n} pages")
+                self.checkpoint()
         self._mark_dead()
         self.conn.commit()
 
@@ -446,10 +448,10 @@ class Crawler:
                AND julianday('now') - julianday(last_ok) > 90""")
 
 
-def crawl(conn, config, news_sources, session=None, log=print, sleep=time.sleep):
+def crawl(conn, config, news_sources, session=None, log=print, sleep=time.sleep, checkpoint=None):
     started = now_iso()
     try:
-        Crawler(conn, config, session, log, sleep).crawl(config.get("seed", []), news_sources)
+        Crawler(conn, config, session, log, sleep, checkpoint=checkpoint).crawl(config.get("seed", []), news_sources)
         ok, msg = True, "ok"
     except Exception as exc:
         ok, msg = False, f"{type(exc).__name__}: {exc}"

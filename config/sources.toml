@@ -165,7 +165,7 @@ max_pages = 40          # per site per crawl; override per seed with max_pages
 delay = 2.0             # seconds between two requests to the same site
 recrawl_days = 7
 probe_per_run = 200     # newly discovered sites checked per run
-sites_per_run = 100
+sites_per_run = 40          # about 50 minutes at 40 pages and 2 s each; discovery goes on across runs
 discovery_rounds = 2    # 2 = crawl known sites, then the sites they led to
 min_score = 3.0         # Amiga terms per 1000 words for a discovered site to be kept
 block = []              # extra hosts never to crawl, on top of the big platforms

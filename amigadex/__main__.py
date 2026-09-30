@@ -21,6 +21,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 
 import requests
 
@@ -143,12 +144,22 @@ def main(argv=None):
             print(f"[amigadex] another crawl is still running on {args.db}; skipping this run")
             return 0
         news_sources = cfg.get("news", []) + submit.feed_sources(conn)
+        last_sync = [time.monotonic()]
+
+        def checkpoint(every=600):
+            """Write the working copy back during a long phase, at most every ten minutes."""
+            if time.monotonic() - last_sync[0] >= every:
+                conn.commit()
+                if db.sync_back(args.db):
+                    print(f"[db] working copy written back to {args.db} (checkpoint)", flush=True)
+                last_sync[0] = time.monotonic()
+
         phases = [
             ("submissions", lambda: submit.process(conn, tokens_from_env())),
             ("news", lambda: news.crawl(conn, news_sources)),
             ("repos", lambda: repos.crawl(conn, cfg.get("repos", {}), tokens_from_env())),
             ("embed", lambda: embeddings.update(conn)),
-            ("sites", lambda: sites.crawl(conn, cfg.get("sites", {}), news_sources)),
+            ("sites", lambda: sites.crawl(conn, cfg.get("sites", {}), news_sources, checkpoint=checkpoint)),
             ("overlaps", lambda: similarity.compute_overlaps(conn)),
         ]
         if args.command == "reclassify":
@@ -173,6 +184,7 @@ def main(argv=None):
             # Written back after every phase, so a restart in the middle of a long crawl loses one phase, not the run.
             if db.sync_back(args.db):
                 print(f"[db] working copy written back to {args.db} after {name}", flush=True)
+            last_sync[0] = time.monotonic()
         conn.close()
     return 0
 
