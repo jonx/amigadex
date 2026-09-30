@@ -56,5 +56,14 @@
   <a href="{{ url_for('sources_page') }}">Sources and crawl status</a> ·
   <a href="{{ url_for('bot_page') }}">About the crawler, opting out</a>
 </footer>
+<script>
+  // The language popup closes on a click anywhere else, or on Escape.
+  document.addEventListener("click", function (e) {
+    document.querySelectorAll("details.langs[open]").forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute("open"); });
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") document.querySelectorAll("details.langs[open]").forEach(function (d) { d.removeAttribute("open"); });
+  });
+</script>
 </body>
 </html>
