@@ -32,8 +32,9 @@ def last_finished(db_path):
     """When the last complete crawl finished, as a Unix time, or None.
 
     The truth is in the database: `update` records when its last phase
-    (overlaps) finished, and that survives a restart and a lost marker.
-    The marker file is only a fallback for databases without that record.
+    (overlaps) finished, and that survives a restart and a lost marker. A
+    database without that record has never completed a crawl with this
+    code, so one is due now; the marker file is written for information only.
     """
     from . import db
     try:
@@ -47,10 +48,7 @@ def last_finished(db_path):
             return datetime.fromisoformat(done).timestamp()
     except Exception:
         pass
-    try:
-        return os.path.getmtime(marker_path(db_path))
-    except OSError:
-        return None
+    return None
 
 
 def due_in(db_path, hours, now=None):

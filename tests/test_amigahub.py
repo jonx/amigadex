@@ -239,9 +239,13 @@ def test_scheduler_waits_for_the_interval(tmp_path):
     db_path = str(tmp_path / "s.db")
     assert scheduler.due_in(db_path, 3) <= 0                       # never ran: due now
     open(scheduler.marker_path(db_path), "w").close()
-    assert 3 * 3600 - 5 < scheduler.due_in(db_path, 3) <= 3 * 3600  # marker: fallback when the database says nothing
+    assert scheduler.due_in(db_path, 3) <= 0                       # the marker alone proves nothing
     c = db.connect(db_path)
-    db.set_meta(c, "phase:overlaps", "2000-01-01T00:00:00+00:00")   # the database knows better: long overdue
+    db.set_meta(c, "phase:overlaps", news.now_iso())                # the database says a crawl just finished
+    c.commit(); c.close()
+    assert 3 * 3600 - 5 < scheduler.due_in(db_path, 3) <= 3 * 3600
+    c = db.connect(db_path)
+    db.set_meta(c, "phase:overlaps", "2000-01-01T00:00:00+00:00")   # long overdue
     c.commit(); c.close()
     assert scheduler.due_in(db_path, 3) <= 0
     assert not scheduler.start(db_path, 0)                         # disabled by default
