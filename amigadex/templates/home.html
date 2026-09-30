@@ -4,7 +4,7 @@
 <section class="hero">
   <h1>Everything happening in the Amiga world, in one search.</h1>
   <p>{{ stats.news }} news items from {{ stats.sources }} sources · <a href="{{ url_for('news_page', kind='releases') }}">{{ stats.releases }} releases</a> · {{ stats.projects }} open source projects ·
-     {{ stats.sites }} community sites ({{ stats.pages }} pages) · {{ stats.overlaps }} possible duplicates found</p>
+     {{ stats.sites }} community sites ({{ stats.pages }} pages) · <a href="{{ url_for('overlaps_page') }}">{{ families }} families of look-alike projects</a></p>
   <form action="{{ url_for('search') }}" class="big-search">
     <input name="q" placeholder="e.g. USB stack, MUI, SDL, Quake, PiStorm, exFAT" autofocus aria-label="Search">
     <button>Search</button>

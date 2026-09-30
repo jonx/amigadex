@@ -362,6 +362,15 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
 
     # --------------------------------------------------------------- pages
 
+    def families_count():
+        """How many families the overlaps page shows, computed once per overlaps table."""
+        stamp = tuple(conn().execute("SELECT COUNT(*), MAX(rowid) FROM overlaps").fetchone())
+        if index_cache.get("families_stamp") != stamp:
+            ids = {r[0] for r in conn().execute("SELECT a FROM overlaps UNION SELECT b FROM overlaps")}
+            index_cache["families"] = len(similarity.families(conn(), projects_by_id(ids), limit=10000))
+            index_cache["families_stamp"] = stamp
+        return index_cache["families"]
+
     @app.route("/")
     def home():
         latest, _ = search_news(limit=12)
@@ -374,7 +383,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
                       (SELECT COUNT(*) FROM sites WHERE status = 'active') AS sites,
                       (SELECT COUNT(*) FROM pages) AS pages""").fetchone()
         fresh, _ = list_sites(sort="new", limit=6)
-        return render_template("home.html", latest=latest, active=active, stats=stats, fresh=fresh)
+        return render_template("home.html", latest=latest, active=active, stats=stats, fresh=fresh, families=families_count())
 
     @app.route("/search")
     def search():

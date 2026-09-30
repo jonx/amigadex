@@ -223,6 +223,7 @@ def test_web_pages(filled, tmp_path):
         r = c.get(url)
         assert r.status_code == 200, url
     assert b"exfat-handler" in c.get("/search?q=exfat").data
+    assert b"1 families of look-alike projects" in c.get("/").data
     assert b"MorphOS 3.20" in c.get("/news?q=morphos").data
     r = c.post("/check", data={"description": "exFAT filesystem handler for USB sticks"})
     assert b"look close to your idea" in r.data
