@@ -68,12 +68,57 @@ def run_once(db_path):
     result = subprocess.run([sys.executable, "-m", "amigadex", "update", "--db", db_path],
                             cwd=str(ROOT), check=False)
     print(f"[scheduler] crawl finished with exit code {result.returncode}", flush=True)
+    if result.returncode < 0:
+        _record_kill(db_path, -result.returncode)
     if result.returncode == 0:
         marker = marker_path(db_path)
         os.makedirs(os.path.dirname(os.path.abspath(marker)), exist_ok=True)
         with open(marker, "w") as f:
             f.write(time.strftime("%Y-%m-%dT%H:%M:%SZ\n", time.gmtime()))
     return result.returncode == 0
+
+
+def _record_kill(db_path, signum):
+    """A crawl that died by signal (9 = killed, usually the container's memory limit) shows up on /sources."""
+    from . import db
+    try:
+        conn = db.connect(db.working_copy(db_path))
+        try:
+            db.log_error(conn, "crawl process", RuntimeError(
+                f"the crawl was killed by signal {signum}" + (" (out of memory?)" if signum == 9 else "")))
+        finally:
+            conn.close()
+    except Exception as e:
+        print(f"[scheduler] could not record the kill: {e}", flush=True)
+
+
+def memory():
+    """What the container and this process use, in MB, for the admin page. Best effort on Linux."""
+    out = {}
+    try:
+        import resource
+        out["process_peak_rss"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024
+    except Exception:
+        pass
+    try:
+        info = dict(line.split(":")[0:1] + [line.split()[1]] for line in open("/proc/meminfo") if ":" in line)
+        out["host_total"] = int(info["MemTotal"]) // 1024
+        out["host_available"] = int(info["MemAvailable"]) // 1024
+    except Exception:
+        pass
+    for path, key in (("/sys/fs/cgroup/memory.max", "limit"), ("/sys/fs/cgroup/memory.current", "used"),
+                      ("/sys/fs/cgroup/memory/memory.limit_in_bytes", "limit"), ("/sys/fs/cgroup/memory/memory.usage_in_bytes", "used")):
+        try:
+            v = open(path).read().strip()
+            if v.isdigit() and int(v) < 1 << 50:
+                out.setdefault(f"container_{key}", int(v) // (1024 * 1024))
+        except Exception:
+            pass
+    try:
+        out["container_uptime_min"] = int(float(open("/proc/uptime").read().split()[0]) // 60)
+    except Exception:
+        pass
+    return out
 
 
 def run_command(db_path, command):

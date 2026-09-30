@@ -258,6 +258,12 @@ def test_scheduler_marks_only_clean_runs(tmp_path, monkeypatch):
     monkeypatch.setattr(scheduler.subprocess, "run", lambda *a, **k: type("R", (), {"returncode": next(codes)})())
     assert scheduler.run_once(db_path) is False and not os.path.exists(scheduler.marker_path(db_path))
     assert scheduler.run_once(db_path) is True and os.path.exists(scheduler.marker_path(db_path))
+    codes = iter([-9])
+    assert scheduler.run_once(db_path) is False
+    c = db.connect(db_path)
+    assert "signal 9" in db.recent_errors(c)[0]["error"] and "memory" in db.recent_errors(c)[0]["error"]
+    c.close()
+    assert isinstance(scheduler.memory(), dict)
 
 
 def test_empty_home_shows_no_commands(tmp_path):

@@ -540,7 +540,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
                 app.logger.warning("anchor scores failed: %s", exc)
         return render_template("admin.html", pending=pending, runs=runs, actions=actions, stats=stats, runnable=RUNNABLE,
                                errors=db.recent_errors(conn(), 10), method=db.get_meta(conn(), "overlaps_method", "tfidf"),
-                               vectors_on=embeddings.available(), suspects=suspects)
+                               vectors_on=embeddings.available(), suspects=suspects, memory=scheduler.memory())
 
     @app.route("/admin/run/<command>", methods=["POST"])
     @auth.admin_required
