@@ -103,10 +103,26 @@ pre { background: var(--panel); border: 1px solid var(--line); border-radius: va
 .subject { font-weight: 400; font-size: .85rem; margin-left: 8px; }
 .label-same-thing { background: var(--orange); color: #111; }
 .label-mirror, .label-same-author, .label-copy { background: var(--line); color: var(--muted); }
-.account { margin-left: auto; font-size: .85rem; color: var(--muted); white-space: nowrap; }
+.account { margin-left: auto; font-size: .85rem; color: #fff; white-space: nowrap; display: flex; align-items: center; gap: 6px; }
 .account a { color: inherit; }
+.account a.signin { display: inline-block; padding: 6px 12px; border: 2px solid var(--orange); border-radius: var(--radius);
+                    color: #fff; font-weight: 600; text-decoration: none; }
+.account a.signin:hover { background: var(--orange); color: #111; }
+.lead-tag, .tag { white-space: nowrap; }
+.cluster table { table-layout: fixed; }
+.cluster col.c-project { width: 56%; } .cluster col.c-match { width: 11%; } .cluster col.c-stars { width: 7%; }
+.cluster col.c-push { width: 11%; } .cluster col.c-platforms { width: 15%; }
+.cluster td { overflow-wrap: anywhere; }
 form.inline { display: inline; }
 button.link { background: none; border: 0; padding: 0; color: var(--muted); text-decoration: underline; cursor: pointer; font: inherit; font-size: .85rem; }
 .admin { margin-top: 12px; padding-top: 8px; border-top: 1px dashed var(--line); }
 .actions form { margin-right: 6px; }
 .notice { background: var(--panel); border: 1px solid var(--orange); border-radius: var(--radius); padding: 10px 14px; margin-bottom: 16px; }
+.label-confirmed\:-same-thing, .label-builds-on-it { background: var(--ok); color: #fff; }
+.label-not-the-same\,-says-a-maintainer { background: var(--line); color: var(--muted); text-decoration: line-through; }
+.flag-contributors-wanted { background: var(--orange); color: #111; }
+.flag-happy-to-merge { background: var(--ok); color: #fff; }
+.verdict { list-style: none; margin: -6px 0 12px 12px; font-size: .85rem; color: var(--muted); }
+.verdict button { font-size: .8rem; padding: 2px 8px; margin-left: 4px; }
+.verdict button.chosen { background: var(--orange); color: #111; border-color: var(--orange); }
+.check-inline { display: inline-block; margin: 0 10px; font-weight: 400; }

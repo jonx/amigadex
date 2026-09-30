@@ -39,6 +39,7 @@ The detection is automatic and will make mistakes: treat each group as a questio
     <h3><a href="{{ url_for('project_page', pid=f.seed.id) }}">{{ f.seed.full_name }}</a>
         {% if f.subject %}<span class="subject">{% for w in f.subject %}<code>{{ w }}</code> {% endfor %}</span>{% endif %}</h3>
     <table>
+      <colgroup><col class="c-project"><col class="c-match"><col class="c-stars"><col class="c-push"><col class="c-platforms"></colgroup>
       <thead><tr><th>Project</th><th>Match</th><th>Stars</th><th>Last push</th><th>Platforms</th></tr></thead>
       <tbody>
         <tr class="{{ 'archived' if f.seed.archived }}">
@@ -51,7 +52,7 @@ The detection is automatic and will make mistakes: treat each group as a questio
         <tr class="{{ 'archived' if m.project.archived }}">
           <td><a href="{{ url_for('project_page', pid=m.project.id) }}">{{ m.project.full_name }}</a> <span class="forge">{{ m.project.forge }}</span>
               <div class="desc">{{ m.project.description | truncate(140) }}</div></td>
-          <td>{{ (m.score * 100) | round | int }}%</td>
+          <td>{{ (m.score * 100) | round | int }}%{% if m.verdict == 'same' %} <span class="tag label-confirmed:-same-thing">confirmed</span>{% elif m.verdict == 'builds-on' %} <span class="tag label-builds-on-it">builds on it</span>{% endif %}</td>
           <td>{{ m.project.stars }}</td><td>{{ m.project.pushed | ago }}{% if m.project.archived %} · archived{% endif %}</td>
           <td>{{ platform_tags(m.project.platforms) }}</td></tr>
         {% endfor %}

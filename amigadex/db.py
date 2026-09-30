@@ -218,6 +218,27 @@ CREATE TABLE IF NOT EXISTS errors (
     trace   TEXT NOT NULL DEFAULT ''
 );
 
+-- What a project's maintainer (its GitHub owner, signed in) says about a neighbour: same thing,
+-- not the same (the pair is then hidden), or builds on ours. Symmetric: either project's maintainer may say it.
+CREATE TABLE IF NOT EXISTS verdicts (
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    other_id   INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    verdict    TEXT NOT NULL,          -- same, different, builds-on
+    by         TEXT NOT NULL,
+    at         TEXT NOT NULL,
+    PRIMARY KEY (project_id, other_id)
+);
+CREATE INDEX IF NOT EXISTS verdicts_other ON verdicts(other_id);
+
+-- Flags a maintainer sets on their own project: contributors-wanted, happy-to-merge.
+CREATE TABLE IF NOT EXISTS project_flags (
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    flag       TEXT NOT NULL,
+    by         TEXT NOT NULL,
+    at         TEXT NOT NULL,
+    PRIMARY KEY (project_id, flag)
+);
+
 -- What the maintainers did from the site, for the record.
 CREATE TABLE IF NOT EXISTS admin_log (
     id     INTEGER PRIMARY KEY,
@@ -307,7 +328,7 @@ def set_meta(conn, key, value):
 # Base tables, in an order that respects foreign keys. FTS tables are rebuilt by
 # the triggers as rows are inserted.
 BASE_TABLES = ["news", "projects", "overlaps", "sites", "pages", "site_links", "rejected", "crawl_log",
-               "submissions", "feeds", "embeddings", "meta", "errors", "admin_log"]
+               "submissions", "feeds", "embeddings", "meta", "errors", "admin_log", "verdicts", "project_flags"]
 
 
 def quick_check(path):

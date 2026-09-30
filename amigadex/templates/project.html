@@ -3,7 +3,8 @@
 {% block title %}{{ p.full_name }} · Amigadex{% endblock %}
 {% block body %}
 <article class="detail">
-  <h1>{{ p.name }} <span class="forge">{{ p.forge }}</span></h1>
+  <h1>{{ p.name }} <span class="forge">{{ p.forge }}</span>
+    {% for f in flags %}<span class="tag flag-{{ f }}">{{ FLAGS[f] }}</span>{% endfor %}</h1>
   <p class="lead">{{ p.description or 'No description.' }}</p>
   <p><a class="button" href="{{ p.url }}" rel="noopener">Open {{ p.full_name }} on {{ p.forge }}</a></p>
   <dl>
@@ -16,6 +17,14 @@
     <dt>Last push</dt><dd>{{ p.pushed | ago }}{% if p.archived %} · archived{% endif %}</dd>
     {% if p.topics %}<dt>Topics</dt><dd>{% for t in p.topics.split() %}<code>{{ t }}</code> {% endfor %}</dd>{% endif %}
   </dl>
+  {% if maintainer %}
+  <form method="post" action="{{ url_for('project_flags', pid=p.id) }}" class="admin">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <strong>You maintain this project.</strong> Tell the community:
+    {% for f, label in FLAGS.items() %}<label class="check-inline"><input type="checkbox" name="flag" value="{{ f }}" {{ 'checked' if f in flags }}> {{ label }}</label>{% endfor %}
+    <button>Save</button>
+  </form>
+  {% endif %}
   {% if user and user.admin %}
   <form method="post" action="{{ url_for('admin_remove_project', pid=p.id) }}" class="admin" onsubmit="return confirm('Remove {{ p.full_name }} from the index?')">
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
@@ -35,8 +44,21 @@
   <h2>Projects that may do the same thing <span class="count">{{ overlaps|length }}</span></h2>
   {% if overlaps %}
   <p class="hint">Closest projects to {{ p.name }} in the index. If they solve the same problem,
-     the maintainers may gain more from collaborating than from building in parallel.</p>
-  <ul class="list">{% for o in overlaps %}{{ project_item(o.project, o.score, o.shared, o.label) }}{% endfor %}</ul>
+     the maintainers may gain more from collaborating than from building in parallel.
+     {% if maintainer %}As its maintainer you can say what each one is; "not the same" hides the pair for everyone else.{% endif %}</p>
+  <ul class="list">{% for o in overlaps %}{{ project_item(o.project, o.score, o.shared, o.label) }}
+    {% if maintainer %}
+    <li class="verdict">
+      <form method="post" action="{{ url_for('project_verdict', pid=p.id, oid=o.project.id) }}" class="inline">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        {{ o.project.name }} is
+        {% for v, label in [('same', 'the same thing'), ('builds-on', 'built on ours'), ('different', 'not the same')] %}
+        <button name="verdict" value="{{ v }}" class="{{ 'chosen' if o.verdict == v }}">{{ label }}</button>{% endfor %}
+        {% if o.verdict %}<button name="verdict" value="clear" class="link">clear</button>{% endif %}
+      </form>
+    </li>
+    {% endif %}
+  {% endfor %}</ul>
   {% else %}
   <p class="empty">No close match found in the index.</p>
   {% endif %}

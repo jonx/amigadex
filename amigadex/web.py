@@ -316,8 +316,30 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
         marks = ",".join("?" * len(ids))
         return {r["id"]: r for r in conn().execute(f"SELECT * FROM projects WHERE id IN ({marks})", list(ids))}
 
-    def overlaps_for(pid):
-        """This project's neighbours from the overlaps table, each with a label: same thing, related, mirror, same author."""
+    VERDICTS = {"same": "confirmed: same thing", "different": "not the same, says a maintainer", "builds-on": "builds on it"}
+    FLAGS = {"contributors-wanted": "looking for contributors", "happy-to-merge": "happy to merge"}
+
+    def maintains(project):
+        """The signed-in visitor maintains this project: its GitHub owner (the login GitHub vouched for), or an admin."""
+        u = auth.current_user()
+        if not u or project is None:
+            return False
+        return u["admin"] or (project["forge"] == "github" and similarity.owner(project) == u["login"].lower())
+
+    def my_projects():
+        u = auth.current_user()
+        if not u:
+            return []
+        return conn().execute("SELECT * FROM projects WHERE forge = 'github' AND LOWER(full_name) LIKE ? ORDER BY stars DESC",
+                              (u["login"].lower() + "/%",)).fetchall()
+
+    def flags_of(pid):
+        return [r[0] for r in conn().execute("SELECT flag FROM project_flags WHERE project_id = ? ORDER BY flag", (pid,))]
+
+    def overlaps_for(pid, all_of_them=False):
+        """This project's neighbours from the overlaps table, each with a label (same thing, related, mirror, same
+        author) and the maintainers' verdict when there is one. Pairs dismissed as "not the same" are left out,
+        unless `all_of_them` (the maintainer's own view)."""
         p = conn().execute("SELECT * FROM projects WHERE id = ?", (pid,)).fetchone()
         rows = conn().execute(
             """SELECT CASE WHEN a = ? THEN b ELSE a END AS other, score, shared
@@ -325,10 +347,19 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
             (pid, pid, pid),
         ).fetchall()
         found = projects_by_id([r["other"] for r in rows])
+        verdicts = similarity.verdict_map(conn())
         same, related = similarity.thresholds(conn())
-        return [{"project": found[r["other"]], "score": r["score"], "shared": r["shared"].split(),
-                 "label": similarity.label(p, found[r["other"]], r["score"], same, related)}
-                for r in rows if r["other"] in found and p is not None]
+        out = []
+        for r in rows:
+            if r["other"] not in found or p is None:
+                continue
+            v = verdicts.get((pid, r["other"]))
+            if v == "different" and not all_of_them:
+                continue
+            out.append({"project": found[r["other"]], "score": r["score"], "shared": r["shared"].split(),
+                        "label": VERDICTS.get(v) or similarity.label(p, found[r["other"]], r["score"], same, related),
+                        "verdict": v})
+        return out
 
     def check_idea(text, limit=15):
         """Closest projects to an idea: by meaning when vectors are in use, by words always (they explain the match).
@@ -454,6 +485,12 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
                 error = str(exc)
         return render_template("submit.html", form=form, error=error, added=added, rows=submit.recent(conn()))
 
+    @app.route("/account")
+    def account_page():
+        if not auth.current_user():
+            return redirect(url_for("login", next="/account")) if auth.enabled() else abort(404)
+        return render_template("account.html", mine=my_projects())
+
     @app.route("/favicon.ico")
     def favicon():
         return redirect(url_for("static", filename="favicon.svg"), code=301)
@@ -495,7 +532,50 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
             abort(404)
         # Until the overlaps are recomputed from vectors, the vector neighbourhood is shown on its own.
         similar = similar_by_meaning(pid) if db.get_meta(conn(), "overlaps_method", "tfidf") != "vector" else []
-        return render_template("project.html", p=p, overlaps=overlaps_for(pid), similar=similar)
+        mine = maintains(p)
+        return render_template("project.html", p=p, overlaps=overlaps_for(pid, all_of_them=mine), similar=similar,
+                               maintainer=mine, flags=flags_of(pid), FLAGS=FLAGS, VERDICTS=VERDICTS)
+
+    def maintainer_post(pid):
+        """The project, for a POST by its maintainer with a valid CSRF token; aborts otherwise."""
+        p = conn().execute("SELECT * FROM projects WHERE id = ?", (pid,)).fetchone()
+        if p is None:
+            abort(404)
+        if not maintains(p):
+            abort(403)
+        if request.form.get("csrf") != auth.csrf_token():
+            abort(400, "The form has expired; reload the page and try again.")
+        return p
+
+    @app.route("/projects/<int:pid>/verdict/<int:oid>", methods=["POST"])
+    def project_verdict(pid, oid):
+        p = maintainer_post(pid)
+        verdict = request.form.get("verdict", "")
+        if oid == pid or conn().execute("SELECT 1 FROM projects WHERE id = ?", (oid,)).fetchone() is None:
+            abort(404)
+        if verdict == "clear":
+            conn().execute("DELETE FROM verdicts WHERE (project_id = ? AND other_id = ?) OR (project_id = ? AND other_id = ?)",
+                           (pid, oid, oid, pid))
+        elif verdict in VERDICTS:
+            conn().execute("DELETE FROM verdicts WHERE project_id = ? AND other_id = ?", (oid, pid))
+            conn().execute("INSERT OR REPLACE INTO verdicts (project_id, other_id, verdict, by, at) VALUES (?, ?, ?, ?, ?)",
+                           (pid, oid, verdict, auth.current_user()["login"], datetime.now(timezone.utc).replace(microsecond=0).isoformat()))
+        else:
+            abort(400)
+        conn().commit()
+        index_cache.pop("families_stamp", None)
+        return redirect(url_for("project_page", pid=pid) + "#similar")
+
+    @app.route("/projects/<int:pid>/flags", methods=["POST"])
+    def project_flags(pid):
+        maintainer_post(pid)
+        conn().execute("DELETE FROM project_flags WHERE project_id = ?", (pid,))
+        for flag in request.form.getlist("flag"):
+            if flag in FLAGS:
+                conn().execute("INSERT INTO project_flags (project_id, flag, by, at) VALUES (?, ?, ?, ?)",
+                               (pid, flag, auth.current_user()["login"], datetime.now(timezone.utc).replace(microsecond=0).isoformat()))
+        conn().commit()
+        return redirect(url_for("project_page", pid=pid))
 
     @app.route("/check", methods=["GET", "POST"])
     def check_page():

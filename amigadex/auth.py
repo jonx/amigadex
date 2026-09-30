@@ -140,13 +140,6 @@ def register(app, http=None):
         session["user"] = {"login": profile["login"], "id": profile["id"]}
         return redirect(after if is_admin() else url_for("account_page"))
 
-    @app.route("/account")
-    def account_page():
-        from flask import render_template
-        if not current_user():
-            return redirect(url_for("login", next="/account")) if enabled() else abort(404)
-        return render_template("account.html")
-
     @app.route("/logout", methods=["POST"])
     def logout():
         session.clear()

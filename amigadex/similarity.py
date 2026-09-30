@@ -194,12 +194,26 @@ def distinct(p, q):
 
 
 def neighbourhood(conn, min_score):
-    """{project id: {neighbour id: score}} over the overlaps at or above min_score."""
+    """{project id: {neighbour id: score}} over the overlaps at or above min_score, minus the pairs a
+    maintainer dismissed as "not the same"."""
     nb = defaultdict(dict)
-    for r in conn.execute("SELECT a, b, score FROM overlaps WHERE score >= ?", (min_score,)):
+    for r in conn.execute(
+            """SELECT a, b, score FROM overlaps o WHERE score >= ? AND NOT EXISTS (
+                 SELECT 1 FROM verdicts v WHERE v.verdict = 'different'
+                 AND ((v.project_id = o.a AND v.other_id = o.b) OR (v.project_id = o.b AND v.other_id = o.a)))""",
+            (min_score,)):
         nb[r["a"]][r["b"]] = r["score"]
         nb[r["b"]][r["a"]] = r["score"]
     return nb
+
+
+def verdict_map(conn):
+    """{(id, id): verdict} in both directions."""
+    out = {}
+    for r in conn.execute("SELECT project_id, other_id, verdict FROM verdicts"):
+        out[(r["project_id"], r["other_id"])] = r["verdict"]
+        out.setdefault((r["other_id"], r["project_id"]), r["verdict"])
+    return out
 
 
 def families(conn, projects, per_family=5, mutual_top=5, limit=100):
@@ -218,6 +232,7 @@ def families(conn, projects, per_family=5, mutual_top=5, limit=100):
     seeds = sorted((i for i in nb if i in projects),
                    key=lambda i: (projects[i]["archived"], -(projects[i]["stars"] or 0), projects[i]["name"].lower()))
     used, out = set(), []
+    verdicts = verdict_map(conn)
     for seed in seeds:
         if seed in used:
             continue
@@ -235,7 +250,8 @@ def families(conn, projects, per_family=5, mutual_top=5, limit=100):
                               % (",".join("?" * len(members)), ",".join("?" * len(members))),
                               [seed, *members, seed, *members]):
             words.update(r["shared"].split())
-        out.append({"seed": p, "members": [{"project": projects[j], "score": nb[seed][j]} for j in members],
+        out.append({"seed": p, "members": [{"project": projects[j], "score": nb[seed][j],
+                                            "verdict": verdicts.get((seed, j))} for j in members],
                     "subject": [w for w, _ in words.most_common(5)]})
         if len(out) >= limit:
             break

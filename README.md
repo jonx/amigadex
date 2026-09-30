@@ -173,6 +173,15 @@ one, you get:
 Every action is written to the admin log with who did it. Forms carry a
 CSRF token bound to the session.
 
+Any GitHub account can sign in. A signed-in visitor who owns a GitHub
+repository in the index is its maintainer on Amigadex: their account page
+lists their projects, and on each project page they can say of every
+neighbour that it is the same thing (shown as confirmed), built on theirs,
+or not the same (the pair then disappears from the site for everyone), and
+flag the project as looking for contributors or happy to merge. Ownership
+is the GitHub login, which the OAuth sign-in vouches for; organisations and
+the other forges are not covered yet.
+
 One-time setup: on GitHub, Settings > Developer settings > OAuth Apps >
 New OAuth App, with the site as homepage and
 `https://<site>/auth/github/callback` as the authorization callback URL.
@@ -212,8 +221,6 @@ blocked.
 - Use the community web crawl to find news on sites without a feed.
 - Aminet, OS4Depot and MorphOS-Storage as a "releases" section, since
   much Amiga software is published there rather than on a forge.
-- Let maintainers confirm or dismiss an overlap, and mark "looking for
-  contributors" or "happy to merge".
 - Translate or at least tag news language so German, French, Czech and
   Polish sites become searchable in English.
 - Better similarity with sentence embeddings if TF-IDF proves too literal

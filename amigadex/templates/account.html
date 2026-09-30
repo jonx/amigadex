@@ -3,11 +3,19 @@
 {% block body %}
 <article class="detail">
 <h1>{{ user.login }}</h1>
+{% if mine %}
+<p class="lead">Your projects in the index. On each one you can say which neighbours are the same thing, built on
+yours or not the same at all, and tell the community you are looking for contributors or happy to merge.</p>
+<ul class="plain">{% for p in mine %}<li><a href="{{ url_for('project_page', pid=p.id) }}">{{ p.full_name }}</a>
+  {% if p.description %}<span class="desc"> · {{ p.description | truncate(100) }}</span>{% endif %}</li>{% endfor %}</ul>
+{% else %}
 <p class="lead">Nothing here for now.</p>
-<p>You are signed in with GitHub. Amigadex knows your login and account number, nothing else, and
-being signed in changes nothing on the site yet. Features for signed-in visitors will come here:
-following projects, claiming yours, confirming or dismissing an overlap.</p>
-{% if user.admin %}<p>You are a maintainer: the <a href="{{ url_for('admin_page') }}">admin page</a> is yours.</p>{% endif %}
+<p>You are signed in with GitHub. Amigadex knows your login and account number, nothing else. When a GitHub
+repository of yours is in the index, it will be listed here and you will be able to confirm or dismiss its
+overlaps and flag it as looking for contributors. None is indexed yet:
+<a href="{{ url_for('submit_page') }}">submit it</a> if it is about the Amiga.</p>
+{% endif %}
+{% if user.admin %}<p>You are a site maintainer: the <a href="{{ url_for('admin_page') }}">admin page</a> is yours.</p>{% endif %}
 <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button>Sign out</button></form>
 </article>
 {% endblock %}
