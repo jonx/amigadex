@@ -63,3 +63,12 @@ def test_discussion_feeds_collapse_posts_into_threads(conn):
     rows[0]["published"] = "2026-10-01T00:00:00+00:00"                                     # a new reply
     assert news.store(conn, rows) == 1
     assert conn.execute("SELECT published FROM news WHERE url LIKE '%t=123'").fetchone()[0].startswith("2026-10-01")
+
+
+def test_thread_url_keeps_what_identifies_the_thread():
+    assert news.thread_url("https://eab.abime.net/showthread.php?t=122494&goto=newpost") == "https://eab.abime.net/showthread.php?t=122494"
+    assert news.thread_url("https://eab.abime.net/showthread.php?t=5&p=99#post99") == "https://eab.abime.net/showthread.php?t=5"
+    assert news.thread_url("https://x/viewtopic.php?topic_id=43549&forum=41&start=20") == "https://x/viewtopic.php?topic_id=43549&forum=41"
+    assert news.thread_url("https://www.amigans.net/modules/newbb/viewtopic.php?post_id=1234#forumpost1234") == \
+        "https://www.amigans.net/modules/newbb/viewtopic.php?post_id=1234"     # only a post number: kept, one line per post
+    assert news.thread_url("https://x/forum/thread-slug/#comment-3") == "https://x/forum/thread-slug/"

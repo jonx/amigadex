@@ -18,12 +18,22 @@ _EMPTY_SUMMARY = re.compile(r"^(?:new|update[d]?|re-?release[d]?)\s*:\s*(?:done 
 MIN_SUMMARY = 25
 DISCUSSION_EXCERPT = 160            # enough to see what a thread is about, not enough to replace reading it there
 _RE_PREFIX = re.compile(r"^(?:re|aw|odp|sv|antw)\s*:\s*", re.I)
-_POST_MARKERS = re.compile(r"(?:[?&](?:p|pid|post|postid|post_id|highlight|view|sid|s)=[^&#]*)|#.*$", re.I)
+_POST_MARKERS = re.compile(r"(?:[?&](?:p|pid|post|postid|post_id|highlight|view|sid|s|goto|viewmode|order|start)=[^&#]*)|#.*$", re.I)
+_THREAD_ID = re.compile(r"[?&](?:t|tid|topic|topic_id|thread|thread_id|threadid|showtopic|f)=\d+", re.I)
 
 
 def thread_url(url):
-    """One URL per thread: the post number, the anchor and the session go; the topic id stays."""
-    return _POST_MARKERS.sub("", url).rstrip("?&")
+    """One URL per thread: the post number, the anchor, the page and the session go, the topic id stays.
+
+    A feed whose links carry only a post number (no topic id) keeps them,
+    minus the anchor: collapsing those would merge every thread into one.
+    """
+    stripped = _POST_MARKERS.sub("", url).rstrip("?&")
+    if _THREAD_ID.search(stripped) or "?" not in url:
+        # "?" was in the url and the params that survive identify the thread; or a clean path-style URL
+        fixed = re.sub(r"([?&])&+", r"\1", stripped).replace("?&", "?")
+        return fixed
+    return url.split("#")[0]
 
 
 def now_iso():
