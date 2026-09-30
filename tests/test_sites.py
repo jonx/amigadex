@@ -132,3 +132,27 @@ def test_web_pages_for_sites(conn):
     assert b"Jo&#39;s Amiga corner" in c.get("/sites").data
     cooking = conn.execute("SELECT id FROM sites WHERE host='cooking.example'").fetchone()[0]
     assert c.get(f"/sites/{cooking}").status_code == 404                            # rejected sites stay hidden
+
+
+def test_sitemap_urls_are_crawled_first(conn):
+    WEB["https://forum.example/robots.txt"] = "User-agent: *\nDisallow: /private/\nSitemap: https://forum.example/sitemap-index.xml\n"
+    WEB["https://forum.example/sitemap-index.xml"] = ('<?xml version="1.0"?><sitemapindex><sitemap><loc>https://forum.example/sitemap-1.xml</loc></sitemap>'
+                                                      '<sitemap><loc>https://elsewhere.example/sm.xml</loc></sitemap></sitemapindex>')
+    WEB["https://forum.example/sitemap-1.xml"] = ('<?xml version="1.0"?><urlset>'
+                                                  '<url><loc>https://forum.example/viewtopic.php?t=2</loc><lastmod>2026-01-01</lastmod></url>'
+                                                  '<url><loc>https://forum.example/viewtopic.php?t=9</loc><lastmod>2026-09-01</lastmod></url>'
+                                                  '<url><loc>https://forum.example/files/big.lha</loc></url>'
+                                                  '<url><loc>https://forum.example/private/x</loc></url></urlset>')
+    WEB["https://forum.example/viewtopic.php?t=9"] = page("Topic 9: newest thread", A * 10 + " sitemap found me")
+    try:
+        web = run(conn)
+    finally:
+        for k in ("https://forum.example/sitemap-index.xml", "https://forum.example/sitemap-1.xml", "https://forum.example/viewtopic.php?t=9"):
+            del WEB[k]
+        WEB["https://forum.example/robots.txt"] = "User-agent: *\nDisallow: /private/\n"
+    calls = [u for u in web.calls if "forum.example" in u]
+    assert calls.index("https://forum.example/viewtopic.php?t=9") < calls.index("https://forum.example/viewtopic.php?t=1")  # sitemap first, newest first
+    assert "https://elsewhere.example/sm.xml" not in web.calls                       # another host's sitemap is ignored
+    assert "https://forum.example/private/x" not in web.calls                        # robots.txt still wins
+    assert not [u for u in web.calls if u.endswith(".lha")]
+    assert conn.execute("SELECT COUNT(*) FROM pages WHERE url='https://forum.example/viewtopic.php?t=9'").fetchone()[0] == 1

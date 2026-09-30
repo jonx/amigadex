@@ -81,7 +81,7 @@ their feeds: run `check-sources` when a source stops delivering.
 | News crawler | `amigadex/news.py`, `amigadex/scrape.py` | RSS/Atom via feedparser, HTML stripped, deduplicated by URL, one broken site never stops the run. Sites without a feed (Obligement, MorphOS Team) get a small page scraper each |
 | Project crawler | `amigadex/repos.py` | GitHub search API, split by creation date to get past its 1000-result cap; GitLab and Gitea/Forgejo APIs. READMEs are only downloaded again when a repo was pushed. Forks and non-Amiga hits are dropped: "amiga" is Spanish and Portuguese for "friend", so a bare mention needs an English or computing context, and unambiguous Amiga vocabulary wins in any language. When the rules change (`RELEVANCE_VERSION`), the next crawl re-runs them over the stored projects |
 | Platform and category tags | `amigadex/tagging.py` | Readable regex rules, easy to correct |
-| Community web crawler | `amigadex/sites.py` | Seeds from config, news sources and project homepages; follows links to new hosts, keeps those with enough Amiga vocabulary. Honours robots.txt, Crawl-delay and noindex, waits between requests, skips binaries, strips session parameters. An opt-out removes already indexed pages |
+| Community web crawler | `amigadex/sites.py` | Seeds from config, news sources and project homepages; follows links to new hosts, keeps those with enough Amiga vocabulary. Reads the site's sitemaps first (robots.txt `Sitemap:` or `/sitemap.xml`, indexes and gzip too), newest pages first, so large forums are covered without walking every link. Honours robots.txt, Crawl-delay and noindex, waits between requests, skips binaries, strips session parameters. An opt-out removes already indexed pages |
 | Duplicate detection | `amigadex/similarity.py` | Each project's closest neighbours, by vector when embeddings exist, else by TF-IDF over name, topics, description and README start; each match lists the words the two have most in common. Families are mutual nearest neighbours above the "same thing" threshold, never chained; neighbours are labelled same thing, related, copy, mirror or same author |
 | Submissions | `amigadex/submit.py` | `/submit` stores a URL with a status; `update` fetches a repository from its forge and applies the relevance filter, queues a site as a crawl candidate (probed first), reads a feed and keeps it as a news source in the database. A hidden form field and a per-address hourly limit keep simple bots out |
 | Search by meaning | `amigadex/embeddings.py` | One vector per project and news item from the OpenAI embeddings API (`OPENAI_API_KEY`; without it, words only), 256 dimensions as BLOBs in SQLite, dot products over a numpy matrix. Project search fuses BM25 and vectors by reciprocal rank; a news search with no word match falls back to meaning; "Does it exist?" and each project page use vectors first. Unchanged texts are never embedded twice |
@@ -209,7 +209,6 @@ blocked.
   requests: scrape its news page from a host it accepts, or pick the news out
   of the community web crawl.
 
-- Read `sitemap.xml` where sites publish one, to crawl large forums efficiently.
 - Use the community web crawl to find news on sites without a feed.
 - Aminet, OS4Depot and MorphOS-Storage as a "releases" section, since
   much Amiga software is published there rather than on a forge.

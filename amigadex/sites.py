@@ -16,6 +16,7 @@ forums lead to members' homepages, homepages lead to their friends' pages.
 
 import re
 import time
+from html import unescape as html_unescape
 from collections import Counter, deque
 from html.parser import HTMLParser
 from urllib.parse import parse_qsl, urldefrag, urlencode, urljoin, urlsplit, urlunsplit
@@ -196,6 +197,47 @@ class Crawler:
     def allowed(self, url):
         return self._robots(url).can_fetch(BOT_NAME, url)
 
+    # ---- sitemaps
+
+    SITEMAP_MAX = 5           # sitemap files read per site (an index can list hundreds)
+
+    def sitemap_urls(self, site, limit):
+        """Page URLs a site lists in its sitemaps (robots.txt `Sitemap:` lines, else /sitemap.xml), newest first
+        when the sitemap gives dates. Large forums list every thread there: far better than following links."""
+        home = canonical(site["home"])
+        rp = self._robots(home)
+        starts = list(rp.site_maps() or []) or [urljoin(home, "/sitemap.xml")]
+        found, todo, read = [], deque(starts), 0
+        while todo and read < self.SITEMAP_MAX and len(found) < limit * 3:
+            url = todo.popleft()
+            read += 1
+            try:
+                r = self.s.get(url, timeout=20)
+                if r.status_code != 200:
+                    continue
+                body = r.content[:MAX_BYTES * 4]
+                if url.endswith(".gz") or body[:2] == b"\x1f\x8b":
+                    import gzip
+                    body = gzip.decompress(body)
+                text = body.decode("utf-8", errors="replace")
+            except Exception:
+                continue
+            is_index = "<sitemapindex" in text[:2000]
+            for m in re.finditer(r"<(?:url|sitemap)>(.*?)</(?:url|sitemap)>", text, re.S):
+                loc = re.search(r"<loc>\s*(.*?)\s*</loc>", m.group(1), re.S)
+                if not loc:
+                    continue
+                link = canonical(html_unescape(loc.group(1)))
+                if not link or host_of(link) != site["host"]:
+                    continue
+                if is_index:
+                    todo.append(link)
+                else:
+                    mod = re.search(r"<lastmod>\s*(.*?)\s*</lastmod>", m.group(1))
+                    found.append((mod.group(1) if mod else "", link))
+        found.sort(key=lambda x: x[0], reverse=True)
+        return [link for _, link in found if not SKIP_EXT.search(urlsplit(link).path)][:limit]
+
     def fetch(self, url):
         """GET one HTML page, honouring robots.txt and the per-host delay. None if not usable."""
         if not self.allowed(url):
@@ -295,6 +337,10 @@ class Crawler:
             self.conn.commit()
             return 0
         queue, seen, samples = deque([start]), {start}, []
+        for link in self.sitemap_urls(site, max_pages):
+            if link not in seen:
+                seen.add(link)
+                queue.append(link)
         out_hosts, stored, first_ok = Counter(), 0, None
         while queue and len(samples) < max_pages:
             url = queue.popleft()
