@@ -29,3 +29,37 @@ def test_scrapers_run_in_the_news_crawl(conn):
     src = {"name": "MorphOS Team", "feed": "https://www.morphos-team.net/news", "scraper": "morphos-team"}
     session = FakeSession({"morphos-team.net/news": FakeResponse(200, (FIXTURES / "morphos_news.html").read_bytes())})
     assert news.crawl(conn, [src], session=session, log=lambda *_: None) == 3
+
+
+def test_forum_panels_give_one_line_per_thread():
+    cases = [("morphzone", "morph-zone", "Papio-Design", "topic_id=14297", "in Applications"),
+             ("amigaworld", "amigaworld", "oh no!!!!", "topic_id=43549", ""),
+             ("arosworld", "arosworld", "fatal network on qemu 260912-pc-x86_64", "thread_id=2121", "in General Chat")]
+    for fixture, scraper, title, urlpart, forum in cases:
+        src = {"name": fixture, "feed": "x", "scraper": scraper, "kind": "discussions"}
+        rows = news.parse_feed((FIXTURES / f"{fixture}.html").read_bytes(), src)
+        assert rows and rows[0]["title"] == title and urlpart in rows[0]["url"] and rows[0]["summary"] == forum, fixture
+        assert rows[0]["published"] and rows[0]["published"].startswith("2026-09-30"), fixture
+        assert "#" not in rows[0]["url"] and "pid=" not in rows[0]["url"], fixture        # the thread, not the post
+        assert len({r["url"] for r in rows}) == len(rows) and all(r["kind"] == "discussions" for r in rows)
+
+
+def test_discussion_feeds_collapse_posts_into_threads(conn):
+    feed = b'''<rss><channel>
+      <item><title>Re: Amelinium - New Amiga Web Browser</title><link>https://eab.abime.net/showthread.php?t=123&amp;p=999#post999</link>
+            <description>a long reply that goes on and on and on and on and on and on and on and on and on and on and on and on and on and on and on and on and on and on and on and on and on and on and on and on</description>
+            <pubDate>Tue, 30 Sep 2026 10:00:00 GMT</pubDate></item>
+      <item><title>Amelinium - New Amiga Web Browser</title><link>https://eab.abime.net/showthread.php?t=123</link>
+            <description>the first post</description><pubDate>Mon, 29 Sep 2026 10:00:00 GMT</pubDate></item>
+      <item><title>Re: Something else</title><link>https://eab.abime.net/showthread.php?t=124&amp;p=1000#post1000</link>
+            <pubDate>Tue, 30 Sep 2026 09:00:00 GMT</pubDate></item></channel></rss>'''
+    src = {"name": "EAB", "feed": "x", "kind": "discussions"}
+    rows = news.parse_feed(feed, src)
+    assert [r["url"] for r in rows] == ["https://eab.abime.net/showthread.php?t=123", "https://eab.abime.net/showthread.php?t=124"]
+    assert rows[0]["title"] == "Amelinium - New Amiga Web Browser" and rows[0]["published"].startswith("2026-09-30")
+    assert len(rows[0]["summary"]) <= news.DISCUSSION_EXCERPT + 1                         # an excerpt, not the post
+    assert news.store(conn, rows) == 2
+    assert news.store(conn, rows) == 0                                                     # nothing new
+    rows[0]["published"] = "2026-10-01T00:00:00+00:00"                                     # a new reply
+    assert news.store(conn, rows) == 1
+    assert conn.execute("SELECT published FROM news WHERE url LIKE '%t=123'").fetchone()[0].startswith("2026-10-01")

@@ -13,7 +13,7 @@
 {% macro news_item(n) -%}
 <li class="news">
   <a class="title" href="{{ n.url }}" rel="noopener">{{ n.title }}</a>
-  <div class="meta">{{ n.source }} {{ pin_button('src', n.source, 'source') }} · {{ (n.published or n.fetched) | ago }}{% if n.kind == 'releases' %} <span class="tag">release</span>{% endif %} {{ platform_tags(n.platforms) }}</div>
+  <div class="meta">{{ n.source }} {{ pin_button('src', n.source, 'source') }} · {{ (n.published or n.fetched) | ago }}{% if n.kind == 'releases' %} <span class="tag">release</span>{% elif n.kind == 'discussions' %} <span class="tag">discussion</span>{% endif %} {{ platform_tags(n.platforms) }}</div>
   {% if n.summary %}<p>{{ n.summary | truncate(260) }}</p>{% endif %}
   {% if user and user.admin %}<form method="post" action="{{ url_for('admin_delete_news', nid=n.id) }}" class="inline admin"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="link">delete</button></form>{% endif %}
 </li>

@@ -153,7 +153,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
         except ValueError:
             return 1
 
-    NEWS_KINDS = {"news": "n.kind = ''", "releases": "n.kind = 'releases'", "all": None}
+    NEWS_KINDS = {"news": "n.kind = ''", "releases": "n.kind = 'releases'", "discussions": "n.kind = 'discussions'", "all": None}
 
     def search_news(q="", platform="", source="", page=1, limit=PAGE, kind="news", language="", by_date=False):
         where, params = [], {}
@@ -459,7 +459,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
         since = p["seen"] or (now - timedelta(days=14)).isoformat()     # two weeks on a first visit
         sources, platforms = p["src"], p["pf"]
         news_rows = conn().execute(
-            f"""SELECT * FROM news WHERE kind = '' AND COALESCE(published, fetched) > ?
+            f"""SELECT * FROM news WHERE kind IN ('', 'discussions') AND COALESCE(published, fetched) > ?
                 {"AND source IN (" + ",".join("?" * len(sources)) + ")" if sources else ""}
                 {"AND (" + " OR ".join("(' ' || platforms || ' ') LIKE ?" for _ in platforms) + ")" if platforms else ""}
                 ORDER BY date(COALESCE(published, fetched)) DESC, weight DESC, COALESCE(published, fetched) DESC LIMIT 200""",
@@ -483,7 +483,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
                 f"""SELECT p.*, (p.pushed > ?) AS fresh,
                            (SELECT COUNT(*) FROM overlaps o WHERE o.a = p.id OR o.b = p.id) AS overlap_count
                     FROM projects p WHERE p.id IN ({marks}) ORDER BY p.pushed DESC""", [since, *p["proj"]]).fetchall()
-        all_sources = [r[0] for r in conn().execute("SELECT DISTINCT source FROM news WHERE kind = '' ORDER BY source")]
+        all_sources = [r[0] for r in conn().execute("SELECT DISTINCT source FROM news WHERE kind IN ('', 'discussions') ORDER BY source")]
         feed_args = [("source", x) for x in sources] + [("platform", x) for x in platforms]
         resp = make_response(render_template(
             "my.html", days=days, since=since, sites=sites_rows, projects=projects_rows, all_sources=all_sources,
@@ -510,12 +510,14 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
         stats = conn().execute(
             """SELECT (SELECT COUNT(*) FROM news WHERE kind = '') AS news, (SELECT COUNT(*) FROM projects) AS projects,
                       (SELECT COUNT(*) FROM news WHERE kind = 'releases') AS releases,
+                      (SELECT COUNT(*) FROM news WHERE kind = 'discussions') AS discussions,
                       (SELECT COUNT(*) FROM overlaps) AS overlaps,
                       (SELECT COUNT(DISTINCT source) FROM news WHERE kind = '') AS sources,
                       (SELECT COUNT(*) FROM sites WHERE status = 'active') AS sites,
                       (SELECT COUNT(*) FROM pages) AS pages""").fetchone()
         fresh, _ = list_sites(sort="new", limit=6)
-        return render_template("home.html", latest=latest, active=active, stats=stats, fresh=fresh, families=families_count())
+        talk, _ = search_news(limit=10, kind="discussions")
+        return render_template("home.html", latest=latest, active=active, stats=stats, fresh=fresh, families=families_count(), talk=talk)
 
     @app.route("/search")
     def search():
@@ -612,7 +614,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
         rows, total = search_news(a.get("q", "").strip(), a.get("platform", ""), a.get("source", ""), page, kind=kind,
                                   language=a.get("language", ""))
         sources = [r[0] for r in conn().execute("SELECT DISTINCT source FROM news WHERE kind = ? ORDER BY source",
-                                                 ("releases" if kind == "releases" else "",))]
+                                                 ({"releases": "releases", "discussions": "discussions"}.get(kind, ""),))]
         languages = [r[0] for r in conn().execute("SELECT DISTINCT language FROM news WHERE language != '' ORDER BY language")]
         return render_template("news.html", rows=rows, total=total, page=page, pages=-(-total // PAGE),
                                sources=sources, languages=languages, args=a, by_meaning=g.get("by_meaning"), kind=kind)
@@ -838,7 +840,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
         kind = a.get("kind") if a.get("kind") in NEWS_KINDS else "news"
         rows, _ = search_news(q, platform, source, 1, FEED_ITEMS, kind=kind, language=a.get("language", ""))
         what = describe([f"“{q}”" if q else "", PLATFORM_LABELS.get(platform, platform), ", ".join(source), a.get("language", ""),
-                         {"releases": "releases", "all": "news and releases"}.get(kind, "")])
+                         {"releases": "releases", "discussions": "discussions", "all": "news, releases and discussions"}.get(kind, "")])
         entries = [{"id": n["url"], "title": n["title"], "link": n["url"], "updated": n["published"] or n["fetched"],
                     "summary": n["summary"], "author": n["source"],
                     "categories": [PLATFORM_LABELS.get(t, t) for t in n["platforms"].split()]} for n in rows]

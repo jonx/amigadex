@@ -151,12 +151,58 @@ enabled = true
 kind = "releases"
 weight = 0.5
 
+# ------------------------------------------------------------- discussions
+# Forum feeds of the latest posts. Amigadex keeps one line per thread with the
+# time of the latest reply and a short excerpt; readers go to the forum for the
+# conversation. These sources exist to send people there, not to keep them here.
 [[news]]
-name = "Amiga.org forum (news board)"
-site = "https://forum.amiga.org/"
-feed = "https://forum.amiga.org/index.php?action=.xml;type=rss2;board=news"
+name = "English Amiga Board"
+site = "https://eab.abime.net/"
+feed = "https://eab.abime.net/external.php?type=RSS2&lastpost=1"
 language = "en"
-enabled = false   # forum replies ("Re: ...") rather than news; decide if you want them
+kind = "discussions"
+weight = 1.5
+
+[[news]]
+name = "Amigans.net forum"
+site = "https://www.amigans.net/"
+feed = "https://www.amigans.net/modules/newbb/rss.php"
+language = "en"
+kind = "discussions"
+platforms = ["amigaos4"]
+
+[[news]]
+name = "morph.zone forum"
+site = "https://morph.zone/"
+feed = "https://morph.zone/"
+scraper = "morph-zone"   # no feed: the "Latest Discussions" panel of the home page
+language = "en"
+kind = "discussions"
+platforms = ["morphos"]
+
+[[news]]
+name = "AmigaWorld.net forum"
+site = "https://amigaworld.net/"
+feed = "https://amigaworld.net/"
+scraper = "amigaworld"   # no feed: the "Recent Discussions" panel of the home page
+language = "en"
+kind = "discussions"
+
+[[news]]
+name = "AROSWorld forum"
+site = "https://arosworld.org/"
+feed = "https://arosworld.org/"
+scraper = "arosworld"    # no feed: the "Latest Active Forum Threads" table of the home page
+language = "en"
+kind = "discussions"
+platforms = ["aros"]
+
+[[news]]
+name = "Amiga.org forum"
+site = "https://forum.amiga.org/"
+feed = "https://forum.amiga.org/index.php?action=.xml;type=rss2;sa=recent"
+language = "en"
+kind = "discussions"
 
 [[news]]
 name = "Aminet uploads"

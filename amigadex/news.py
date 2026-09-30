@@ -16,6 +16,14 @@ _WS_RE = re.compile(r"\s+")
 _BOARD_PREFIX = re.compile(r"^[^•]{1,40} • ")                    # phpBB feeds: "Board name • Title"
 _EMPTY_SUMMARY = re.compile(r"^(?:new|update[d]?|re-?release[d]?)\s*:\s*(?:done )?by \S+\s*$", re.I)   # "new: done by Vesuri"
 MIN_SUMMARY = 25
+DISCUSSION_EXCERPT = 160            # enough to see what a thread is about, not enough to replace reading it there
+_RE_PREFIX = re.compile(r"^(?:re|aw|odp|sv|antw)\s*:\s*", re.I)
+_POST_MARKERS = re.compile(r"(?:[?&](?:p|pid|post|postid|post_id|highlight|view|sid|s)=[^&#]*)|#.*$", re.I)
+
+
+def thread_url(url):
+    """One URL per thread: the post number, the anchor and the session go; the topic id stays."""
+    return _POST_MARKERS.sub("", url).rstrip("?&")
 
 
 def now_iso():
@@ -47,7 +55,16 @@ def parse_feed(content, source):
     """
     if source.get("scraper"):
         from . import scrape
-        return scrape.scrape(source["scraper"], content, source)
+        rows = scrape.scrape(source["scraper"], content, source)
+        if source.get("kind") == "discussions":
+            seen, out = set(), []
+            for r in rows:
+                r["url"], r["title"] = thread_url(r["url"]), _RE_PREFIX.sub("", r["title"])
+                if r["url"] not in seen:
+                    seen.add(r["url"])
+                    out.append(r)
+            return out
+        return rows
     feed = feedparser.parse(content)
     rows = []
     for entry in feed.entries:
@@ -58,6 +75,13 @@ def parse_feed(content, source):
         summary = clean_text(entry.get("summary") or entry.get("description"))
         if len(summary) < MIN_SUMMARY or _EMPTY_SUMMARY.match(summary) or summary.lower() == title.lower():
             summary = ""                                  # says nothing the title does not
+        if source.get("kind") == "discussions":
+            # A forum feed gives one entry per post; Amigadex keeps one line per thread, with the latest post's
+            # time, and only a short excerpt: the conversation is on the forum, and that is where readers go.
+            url, title = thread_url(url.strip()), _RE_PREFIX.sub("", title)
+            summary = clean_text(summary, DISCUSSION_EXCERPT)
+            if any(r["url"] == url for r in rows):
+                continue
         tags = set(tagging.platforms(title, summary))
         tags.update(source.get("platforms", []))
         rows.append({
@@ -79,13 +103,17 @@ def store(conn, rows):
     fetched = now_iso()
     new = 0
     for r in rows:
-        new += conn.execute("SELECT 1 FROM news WHERE url = ?", (r["url"],)).fetchone() is None
+        existing = conn.execute("SELECT published FROM news WHERE url = ?", (r["url"],)).fetchone()
+        # A thread with a new reply counts as new again: it is what a reader of forums wants to see.
+        new += existing is None or (r.get("kind") == "discussions" and (r.get("published") or "") > (existing[0] or ""))
         conn.execute(
             """INSERT INTO news (url, title, summary, source, language, published, fetched, platforms, kind, weight)
                VALUES (:url, :title, :summary, :source, :language, :published, :fetched, :platforms, :kind, :weight)
                ON CONFLICT(url) DO UPDATE SET
                  title=excluded.title, summary=excluded.summary, platforms=excluded.platforms, kind=excluded.kind,
-                 weight=excluded.weight, published=COALESCE(news.published, excluded.published)""",
+                 weight=excluded.weight,
+                 published=CASE WHEN excluded.kind = 'discussions' THEN MAX(COALESCE(news.published, ''), COALESCE(excluded.published, ''))
+                                ELSE COALESCE(news.published, excluded.published) END""",
             {"kind": "", "weight": 1.0, **r, "fetched": fetched},
         )
     conn.commit()

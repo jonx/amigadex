@@ -17,6 +17,11 @@ A website with one search across the Amiga world. It provides three services:
      most starred live member, so people can join forces instead of
      duplicating effort. Mirrors, copies and one author's repositories are
      labelled and never make a family.
+   News comes in three kinds: news, releases (the upload feeds of Aminet,
+   WHDLoad and MorphOS-Storage) and discussions, the forum threads with the
+   latest replies. A discussion is one line per thread with the time of the
+   last post and a few words at most: Amigadex tells readers where a
+   conversation is and sends them to the forum, it never replaces it.
 3. **Community web index.** A crawler that finds Amiga websites on its own,
    by following links from forums, news sites and project homepages, then
    makes the text of their pages searchable. Forums, wikis, archives, shops
@@ -78,7 +83,7 @@ their feeds: run `check-sources` when a source stops delivering.
 | Part | File | Notes |
 | --- | --- | --- |
 | Storage and search | `amigadex/db.py` | SQLite with FTS5 full-text indexes, BM25 ranking weighted towards names and descriptions |
-| News crawler | `amigadex/news.py`, `amigadex/scrape.py` | RSS/Atom via feedparser, HTML stripped, deduplicated by URL, one broken site never stops the run. Sites without a feed (Obligement, MorphOS Team) get a small page scraper each |
+| News crawler | `amigadex/news.py`, `amigadex/scrape.py` | RSS/Atom via feedparser, HTML stripped, deduplicated by URL, one broken site never stops the run. Sites without a feed (Obligement, MorphOS Team, and the "latest threads" panels of morph.zone, AmigaWorld.net and AROSWorld) get a small page scraper each |
 | Project crawler | `amigadex/repos.py` | GitHub search API, split by creation date to get past its 1000-result cap; GitLab and Gitea/Forgejo APIs. READMEs are only downloaded again when a repo was pushed. Forks and non-Amiga hits are dropped: "amiga" is Spanish and Portuguese for "friend", so a bare mention needs an English or computing context, and unambiguous Amiga vocabulary wins in any language. When the rules change (`RELEVANCE_VERSION`), the next crawl re-runs them over the stored projects |
 | Platform and category tags | `amigadex/tagging.py` | Readable regex rules, easy to correct |
 | Community web crawler | `amigadex/sites.py` | Seeds from config, news sources and project homepages; follows links to new hosts, keeps those with enough Amiga vocabulary. Reads the site's sitemaps first (robots.txt `Sitemap:` or `/sitemap.xml`, indexes and gzip too), newest pages first, so large forums are covered without walking every link. Honours robots.txt, Crawl-delay and noindex, waits between requests, skips binaries, strips session parameters. An opt-out removes already indexed pages |
