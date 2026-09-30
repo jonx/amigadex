@@ -153,10 +153,13 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
 
     NEWS_KINDS = {"news": "n.kind = ''", "releases": "n.kind = 'releases'", "all": None}
 
-    def search_news(q="", platform="", source="", page=1, limit=PAGE, kind="news"):
+    def search_news(q="", platform="", source="", page=1, limit=PAGE, kind="news", language=""):
         where, params = [], {}
         if NEWS_KINDS.get(kind, NEWS_KINDS["news"]):
             where.append(NEWS_KINDS.get(kind, NEWS_KINDS["news"]))
+        if language:
+            where.append("n.language = :lang")
+            params["lang"] = language
         if q:
             where.append("n.id IN (SELECT rowid FROM news_fts WHERE news_fts MATCH :q)")
             params["q"] = db.fts_query(q)
@@ -447,11 +450,13 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
         a = request.args
         page = page_arg()
         kind = a.get("kind") if a.get("kind") in NEWS_KINDS else "news"
-        rows, total = search_news(a.get("q", "").strip(), a.get("platform", ""), a.get("source", ""), page, kind=kind)
+        rows, total = search_news(a.get("q", "").strip(), a.get("platform", ""), a.get("source", ""), page, kind=kind,
+                                  language=a.get("language", ""))
         sources = [r[0] for r in conn().execute("SELECT DISTINCT source FROM news WHERE kind = ? ORDER BY source",
                                                  ("releases" if kind == "releases" else "",))]
+        languages = [r[0] for r in conn().execute("SELECT DISTINCT language FROM news WHERE language != '' ORDER BY language")]
         return render_template("news.html", rows=rows, total=total, page=page, pages=-(-total // PAGE),
-                               sources=sources, args=a, by_meaning=g.get("by_meaning"), kind=kind)
+                               sources=sources, languages=languages, args=a, by_meaning=g.get("by_meaning"), kind=kind)
 
     @app.route("/projects")
     def projects_page():
@@ -525,9 +530,17 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
                       (SELECT COUNT(*) FROM sites WHERE status='active') AS sites, (SELECT COUNT(*) FROM pages) AS pages,
                       (SELECT COUNT(*) FROM embeddings) AS vectors, (SELECT COUNT(*) FROM overlaps) AS overlaps,
                       (SELECT COUNT(*) FROM rejected) AS rejected, (SELECT COUNT(*) FROM sites WHERE status='candidate') AS candidates""").fetchone()
+        suspects = []
+        if embeddings.available() and len(matrix("project")):
+            try:
+                lowest = embeddings.anchor_scores(matrix("project"))[:25]
+                found = projects_by_id([i for i, _ in lowest])
+                suspects = [{"project": found[i], "score": sc} for i, sc in lowest if i in found]
+            except Exception as exc:
+                app.logger.warning("anchor scores failed: %s", exc)
         return render_template("admin.html", pending=pending, runs=runs, actions=actions, stats=stats, runnable=RUNNABLE,
                                errors=db.recent_errors(conn(), 10), method=db.get_meta(conn(), "overlaps_method", "tfidf"),
-                               vectors_on=embeddings.available())
+                               vectors_on=embeddings.available(), suspects=suspects)
 
     @app.route("/admin/run/<command>", methods=["POST"])
     @auth.admin_required
@@ -565,7 +578,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
         conn().execute("DELETE FROM embeddings WHERE kind = 'project' AND id = ?", (pid,))
         conn().commit()
         admin_note("project removed", f"{p['forge']} {p['full_name']}")
-        return redirect(url_for("projects_page"))
+        return back(url_for("projects_page"))
 
     @app.route("/admin/sites/<int:sid>/<action>", methods=["POST"])
     @auth.admin_required
@@ -619,8 +632,8 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
         a = request.args
         q, platform, source = a.get("q", "").strip(), a.get("platform", ""), a.get("source", "")
         kind = a.get("kind") if a.get("kind") in NEWS_KINDS else "news"
-        rows, _ = search_news(q, platform, source, 1, FEED_ITEMS, kind=kind)
-        what = describe([f"“{q}”" if q else "", PLATFORM_LABELS.get(platform, platform), source,
+        rows, _ = search_news(q, platform, source, 1, FEED_ITEMS, kind=kind, language=a.get("language", ""))
+        what = describe([f"“{q}”" if q else "", PLATFORM_LABELS.get(platform, platform), source, a.get("language", ""),
                          {"releases": "releases", "all": "news and releases"}.get(kind, "")])
         entries = [{"id": n["url"], "title": n["title"], "link": n["url"], "updated": n["published"] or n["fetched"],
                     "summary": n["summary"], "author": n["source"],

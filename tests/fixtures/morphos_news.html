@@ -1,0 +1,41 @@
+<html><body><div id="news"><story>
+  <headline>MorphOS 3.20 - Public Release</headline>
+  
+    <img src="/images/splash_3_20.png" class="splashWide"> 	
+  
+    <p>The MorphOS development team is proud to announce the public release of MorphOS 3.20! This release brings major advancements across the operating system, including new hardware support, extensive graphics and 3D improvements, new utilities, filesystem enhancements, and broad modernization work throughout the platform. 
+
+    <p>MorphOS 3.20 introduces support for the new Mirari architecture together with several dedicated system components, drivers, thermal management support, and updated networking functionality. Radeon graphics support has been significantly expanded with support for additional GPU families, improved HDMI, DVI and DisplayPort handling, enhanced multi-monitor support, improved 3D compatibility, and major updates to TinyGL and Radeon drivers for better rendering performance and stability. 
+
+    <p>This release also introduces SFS2 support across the operating system, enabling support for files larger than 4GB and partitions up to 2TB. Many filesystem components and utilities have been updated for nanosecond timestamp precision and dates beyond year 2038. Ambient received numerous usability, performance and stability improvements, including enhanced icon handling, improved search functionality, better drag-and-drop support, external panel support, and updated multimedia format handling. 
+
+    <p>Several new applications and utilities are included in MorphOS 3.20, such as DriveImager, MirrorBackup, SMARTDoctor, OFArc, OFHTTP, OFHash, OFDNS, Replace, and Automator for scripting and controlling MUI applications. Iris has been updated to version 1.53 and now includes the new Contacts companion application for CalDAV-based address books. FlowStudio received extensive improvements for project management, printing, Markdown support, and development workflows. 
+
+    <p>Networking and connectivity have also been improved with updates to OpenSSH 10.3p1, TLS 1.3 support in RDesktop, expanded SMB2 filesystem improvements, and improved USB, audio and multimedia subsystem stability. Numerous system libraries and frameworks including MUI, ixemul, Cairo, Harfbuzz, Freetype, OpenSSL4, and ObjFWRT have been updated or significantly modernized. 
+
+    <p>MorphOS 3.20 additionally contains a very large number of bug fixes, performance improvements, memory handling corrections, rendering fixes, and usability refinements across the operating system. For a complete overview of the changes included in MorphOS 3.20, please read the <a href="/features">release notes</a>. 
+
+    <p>We strongly urge new users to carefully read our <a href="installation">installation</a> and <a href="faq">troubleshooting</a> guides before they attempt to install  MorphOS for the first time. Existing users can upgrade via the familiar procedure but are encouraged to read the guides as well. MorphOS 3.20 is available for download in our <a href="downloads">files section</a>.</p>
+  <date>May 30, 2026</date>
+</story>
+<story>
+  <headline>MorphOS Software Development Kit 3.20 (May 2026) - Public Release</headline>
+    <p>The MorphOS development team is proud to announce the May 2026 release of the MorphOS Software Development Kit!</p>
+    
+    <p>This SDK release delivers a major modernization update for the MorphOS development environment, featuring GCC 15.2.0, Python 3.14.4 with pip and virtual environment support, updated HTML documentation, and extensive updates across the toolchain and bundled utilities. Numerous core development components have been refreshed, including binutils 2.45.1, git 2.54.0, OpenSSL 4.0.0, OpenSSH 10.2p1, ffmpeg 4.4.7, perl 5.42.2, cmake 3.18.6, autoconf 2.73, automake 1.18, and many others.</p>
+
+    <p>One of the most important changes in this release is the migration of both ixemul and libnix to 64-bit time_t, off_t and fpos_t types, enabling proper support for dates past 2038 and large files throughout the SDK and newly compiled applications. Due to these ABI changes, developers are strongly encouraged to fully rebuild all existing libraries and object files. This release also includes many stability and compatibility improvements, including significant pdksh rework.</p>
+    
+    <p>Our new SDK can be found in our <a href="/downloads">files section</a>. As usual, a separate source package is available for download as well.</p>
+  <date>May 30, 2026</date>
+</story>
+<story>
+  <headline>openssl3.library - June 2025 release for MorphOS 3.19</headline>			
+	<p>A new version of MorphOS OpenSSL3 library has been released. This version includes fixes for two minor security vulnerabilities: CVE-2024-9143 and CVE-2024-13176. More importantly, it adds functionality enabling support for QUIC protocol, allowing applications to implement the latest version of the hypertext transfer protocol (i.e. HTTP/3). </p>
+
+	<p>While neither the vulnerabilities fixed, nor the new features added are absolutely necessary, you can install this version of openssl3.library to benefit from the improvements already with MorphOS 3.19: <a href="/files/openssl3.library">Download</a>
+	</p>
+  
+	<p>To install it, copy the <a href="/files/openssl3.library">file</a> to MOSSYS:Libs and reboot.</p>
+	<date>June 16, 2025</date>
+</story></div></body></html>

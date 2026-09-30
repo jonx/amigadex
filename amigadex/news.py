@@ -41,7 +41,13 @@ def feed_title(content):
 
 
 def parse_feed(content, source):
-    """Parse feed bytes into news rows. `source` is one [[news]] entry from the config."""
+    """Parse feed bytes into news rows. `source` is one [[news]] entry from the config.
+
+    A source with `scraper` names a page scraper (scrape.py) instead of a feed.
+    """
+    if source.get("scraper"):
+        from . import scrape
+        return scrape.scrape(source["scraper"], content, source)
     feed = feedparser.parse(content)
     rows = []
     for entry in feed.entries:

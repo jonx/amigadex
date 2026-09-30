@@ -380,3 +380,7 @@ def test_news_kinds_titles_and_summaries(conn):
     import feedparser
     assert len(feedparser.parse(c.get("/news.atom?kind=releases").data).entries) == 3
     assert len(feedparser.parse(c.get("/news.atom").data).entries) == 1
+    conn.execute("UPDATE news SET language = 'fr' WHERE title LIKE 'Amiga Future%'")
+    conn.commit()
+    assert b"Amiga Future 182" in c.get("/news?language=fr").data and b"Amiga Future 182" not in c.get("/news?language=en").data
+    assert len(feedparser.parse(c.get("/news.atom?language=fr").data).entries) == 1

@@ -119,3 +119,19 @@ def test_overlaps_from_vectors(vectors):
     assert all(r["shared"] for r in pairs.values())                       # words still explain a vector match
     c = create_app(vectors.execute("PRAGMA database_list").fetchone()["file"]).test_client()
     assert b"by meaning" in c.get("/overlaps").data
+
+
+def test_anchor_scores_rank_the_friend_lowest(vectors, monkeypatch):
+    from amigadex import repos
+    repos.store(vectors, repos.finish({"forge": "github", "full_name": "x/amiga-friend", "url": "u", "name": "amiga-friend",
+                                       "description": "birthday gift website for a friend", "topics": "", "language": "HTML",
+                                       "stars": 0, "forks": 0, "is_fork": 0, "archived": 0, "license": "", "created": None,
+                                       "pushed": None, "readme": ""}))
+    vectors.commit()
+    embeddings.update(vectors, log=lambda *_: None)
+    embeddings._anchors.clear()
+    m = embeddings.Matrix(vectors, "project")
+    lowest = embeddings.anchor_scores(m)
+    name = vectors.execute("SELECT full_name FROM projects WHERE id = ?", (lowest[0][0],)).fetchone()[0]
+    assert name == "x/amiga-friend"
+    embeddings._anchors.clear()

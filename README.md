@@ -78,7 +78,7 @@ their feeds: run `check-sources` when a source stops delivering.
 | Part | File | Notes |
 | --- | --- | --- |
 | Storage and search | `amigadex/db.py` | SQLite with FTS5 full-text indexes, BM25 ranking weighted towards names and descriptions |
-| News crawler | `amigadex/news.py` | RSS/Atom via feedparser, HTML stripped, deduplicated by URL, one broken site never stops the run |
+| News crawler | `amigadex/news.py`, `amigadex/scrape.py` | RSS/Atom via feedparser, HTML stripped, deduplicated by URL, one broken site never stops the run. Sites without a feed (Obligement, MorphOS Team) get a small page scraper each |
 | Project crawler | `amigadex/repos.py` | GitHub search API, split by creation date to get past its 1000-result cap; GitLab and Gitea/Forgejo APIs. READMEs are only downloaded again when a repo was pushed. Forks and non-Amiga hits are dropped: "amiga" is Spanish and Portuguese for "friend", so a bare mention needs an English or computing context, and unambiguous Amiga vocabulary wins in any language. When the rules change (`RELEVANCE_VERSION`), the next crawl re-runs them over the stored projects |
 | Platform and category tags | `amigadex/tagging.py` | Readable regex rules, easy to correct |
 | Community web crawler | `amigadex/sites.py` | Seeds from config, news sources and project homepages; follows links to new hosts, keeps those with enough Amiga vocabulary. Honours robots.txt, Crawl-delay and noindex, waits between requests, skips binaries, strips session parameters. An opt-out removes already indexed pages |
@@ -205,13 +205,9 @@ blocked.
 
 ## Next steps
 
-- Read datagubbe.se (in-depth articles on the Amiga and on the design of old
-  systems): check whether it publishes a feed to add as a news source, and
-  whether some articles belong in the community-web seeds. Deferred on
-  2026-09-28 because the network policy of the working environment blocked the
-  site.
-- Obligement, MorphOS Team and AROS publish no feed: scrape their news pages, or
-  pick the news out of the community web crawl.
+- AROS news (aros.sourceforge.io) publishes no feed and refuses the crawler's
+  requests: scrape its news page from a host it accepts, or pick the news out
+  of the community web crawl.
 
 - Read `sitemap.xml` where sites publish one, to crawl large forums efficiently.
 - Use the community web crawl to find news on sites without a feed.

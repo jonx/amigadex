@@ -49,9 +49,9 @@ language = "cs"
 [[news]]
 name = "Obligement"
 site = "https://www.obligement.free.fr/"
-feed = "http://obligement.free.fr/rss.xml"
+feed = "http://obligement.free.fr/"
+scraper = "obligement"   # no feed: the dated entries of the home page are read (scrape.py)
 language = "fr"
-enabled = false   # no feed found on the site (2026-09-29); needs a scraper
 
 [[news]]
 name = "AROS news (aros.sourceforge.io)"
@@ -64,10 +64,10 @@ enabled = false   # news.xml is 404 from Azure too, and no feed found on the sit
 [[news]]
 name = "MorphOS Team"
 site = "https://www.morphos-team.net/"
-feed = "https://www.morphos-team.net/news.xml"
+feed = "https://www.morphos-team.net/news"
+scraper = "morphos-team"   # no feed: the <story> entries of the news page are read (scrape.py)
 language = "en"
 platforms = ["morphos"]
-enabled = false   # 404, and no feed found on the site (2026-09-29); needs a scraper of /news
 
 [[news]]
 name = "Indie Retro News (Amiga)"
@@ -218,6 +218,10 @@ url = "https://www.amigalove.com/"
 [[sites.seed]]
 url = "https://wiki.amigaos.net/"
 kind = "wiki"
+
+[[sites.seed]]
+url = "https://datagubbe.se/"     # in-depth articles on the Amiga and old systems; no feed
+kind = "personal"
 
 # Amiga.directory is the hand-curated directory of the scene. Amigadex does
 # not copy it; with its maintainers' agreement it would be an excellent seed

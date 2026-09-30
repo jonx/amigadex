@@ -13,6 +13,9 @@
   <select name="source"><option value="">All sites</option>
     {% for s in sources %}<option {{ 'selected' if args.get('source') == s }}>{{ s }}</option>{% endfor %}
   </select>
+  <select name="language"><option value="">Any language</option>
+    {% for l in languages %}<option value="{{ l }}" {{ 'selected' if args.get('language') == l }}>{{ {'en': 'English', 'de': 'Deutsch', 'fr': 'Français', 'cs': 'Čeština', 'pl': 'Polski', 'it': 'Italiano', 'es': 'Español'}.get(l, l) }}</option>{% endfor %}
+  </select>
   <select name="kind">
     <option value="news" {{ 'selected' if kind == 'news' }}>News</option>
     <option value="releases" {{ 'selected' if kind == 'releases' }}>Releases (Aminet, WHDLoad, MorphOS-Storage)</option>

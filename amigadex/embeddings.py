@@ -173,3 +173,30 @@ def rrf(*rankings, k=60):
         for rank, id_ in enumerate(ranking, 1):
             scores[id_] = scores.get(id_, 0.0) + 1.0 / (k + rank)
     return sorted(scores.items(), key=lambda kv: -kv[1])
+
+
+# ------------------------------------------------------------- anchors
+#
+# A cheap second opinion on relevance, independent of language: how close a
+# project's vector is to "the Amiga computer" versus "a friend's website".
+
+POSITIVE = ["Software, hardware, emulators, games, demos and tools for the Commodore Amiga computer, "
+            "AmigaOS, AROS and MorphOS; 68k assembly; Workbench, Kickstart, Aminet"]
+NEGATIVE = ["A personal website, gift, birthday page or school project made for a friend "
+            "(amiga means friend in Spanish and Portuguese); a shop or portfolio",
+            "Earrings, rings and hoops (aros in Spanish); jewellery"]
+_anchors = {}
+
+
+def anchor_scores(matrix, client=None):
+    """[(id, score)] for every project, lowest first: cosine to the Amiga anchor minus the best friend/earrings anchor."""
+    if not len(matrix):
+        return []
+    if "vectors" not in _anchors:
+        client = client or Client()
+        vecs = client.embed(POSITIVE + NEGATIVE)
+        _anchors["vectors"] = (np.stack(vecs[:len(POSITIVE)]), np.stack(vecs[len(POSITIVE):]))
+    pos, neg = _anchors["vectors"]
+    score = (matrix.m @ pos.T).max(axis=1) - (matrix.m @ neg.T).max(axis=1)
+    order = np.argsort(score)
+    return [(int(matrix.ids[i]), float(score[i])) for i in order]

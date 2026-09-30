@@ -36,6 +36,25 @@
   {% else %}<p class="empty">Nothing waiting.</p>{% endif %}
 </section>
 
+{% if suspects %}
+<section>
+  <h2>Least Amiga-like projects</h2>
+  <p class="hint">By the vectors: closest to "a friend's website" or "earrings" and farthest from "the Amiga computer".
+  The word rules let these through; remove the ones that do not belong, they stay out until their next push.</p>
+  <table>
+    <thead><tr><th>Project</th><th>Score</th><th></th></tr></thead>
+    <tbody>
+    {% for s in suspects %}
+      <tr><td><a href="{{ url_for('project_page', pid=s.project.id) }}">{{ s.project.full_name }}</a> <span class="forge">{{ s.project.language or 'n/a' }}</span>
+              <div class="desc">{{ s.project.description | truncate(120) }}</div></td>
+          <td>{{ '%.2f' | format(s.score) }}</td>
+          <td><form method="post" action="{{ url_for('admin_remove_project', pid=s.project.id) }}" class="inline"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button>Remove</button></form></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
 <section>
   <h2>Last runs</h2>
   <table>

@@ -82,7 +82,7 @@ def test_admin_actions(site, monkeypatch):
     assert c.get("/admin").status_code == 403                        # signed in, not a maintainer
     sign_in(c)
     r = c.get("/admin")
-    assert r.status_code == 200 and b"Run update now" in r.data
+    assert r.status_code == 200 and b"Run update now" in r.data and b"Least Amiga-like" not in r.data   # no vectors here
     assert c.post(f"/admin/projects/{pid}/remove", data={}).status_code == 400          # no CSRF token
     assert b"Not an Amiga project" in c.get(f"/projects/{pid}").data
     assert c.post(f"/admin/projects/{pid}/remove", data={"csrf": "tok"}).status_code == 302
