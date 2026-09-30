@@ -136,3 +136,16 @@ button.link { background: none; border: 0; padding: 0; color: var(--muted); text
 .pin button.link.on { color: var(--orange); font-weight: 600; }
 .digest li { padding: 3px 0; border-bottom: 0; }
 nav a.my { font-weight: 600; }
+.door.one { max-width: 900px; margin: 8px auto 24px; }
+.two-ways input { min-width: 0; }
+button.alt { background: #fff; color: var(--blue-dark); border: 2px solid var(--orange); }
+button.alt:hover { background: var(--orange); color: #111; }
+@media (prefers-color-scheme: dark) { button.alt { background: var(--panel); color: var(--text); } }
+.langs { position: relative; margin-left: auto; color: #fff; font-size: .85rem; }
+.langs summary { cursor: pointer; list-style: none; padding: 6px 10px; border: 1px solid rgba(255,255,255,.4); border-radius: var(--radius); white-space: nowrap; }
+.langs summary::-webkit-details-marker { display: none; }
+.langs-form { position: absolute; right: 0; top: 36px; z-index: 10; background: var(--panel); color: var(--text); border: 1px solid var(--line);
+              border-radius: var(--radius); padding: 12px 14px; min-width: 220px; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+.langs-form label { display: block; padding: 3px 0; }
+.langs-form button { margin-top: 8px; }
+.langs + .account { margin-left: 0; }

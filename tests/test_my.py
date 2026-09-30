@@ -94,3 +94,29 @@ def test_sources_added_by_hand(filled, monkeypatch):
     assert b"Indexed." in r.data and b"Pinned for you" in r.data
     assert cookie(c)["wait"] == [] and "Sample Amiga news" in cookie(c)["src"]
     assert b"Sample Amiga news" in c.get("/my").data                              # a pinned source, from now on
+
+
+def test_language_popup_hides_languages_everywhere(filled, monkeypatch):
+    c = client_for(filled, monkeypatch)
+    filled.execute("INSERT INTO news (url, title, source, language, fetched, published) VALUES ('https://x/cs', 'Česká zpráva', 'CZ', 'cs', '2026-09-29', '2026-09-29')")
+    filled.commit()
+    body = c.get("/").data
+    assert b"\xf0\x9f\x8c\x90 EN CS" in body and b"\xc4\x8ce\xc5\xa1tina" in body        # the popup lists what exists
+    assert b"\xc4\x8cesk\xc3\xa1 zpr\xc3\xa1va" in c.get("/news").data
+    r = c.post("/languages", data={"lang": ["en"], "back": "/news"})
+    assert r.status_code == 302 and r.location.endswith("/news") and cookie(c)["nolang"] == ["cs"]
+    assert b"\xc4\x8cesk\xc3\xa1 zpr\xc3\xa1va" not in c.get("/news").data                 # hidden on the news page
+    assert b"\xc4\x8cesk\xc3\xa1 zpr\xc3\xa1va" not in c.get("/").data                     # and on the home page
+    assert b"\xf0\x9f\x8c\x90 EN" in c.get("/").data and b"EN CS" not in c.get("/").data
+    assert b"\xc4\x8cesk\xc3\xa1 zpr\xc3\xa1va" in c.get("/news?language=cs").data         # asking for it explicitly still works
+    assert b"\xc4\x8cesk\xc3\xa1 zpr\xc3\xa1va" in c.get("/news.atom").data                # feeds never read the cookie
+    c.post("/pin", data={"kind": "src", "value": "CZ"})
+    assert b"\xc4\x8cesk\xc3\xa1 zpr\xc3\xa1va" not in c.get("/my").data                   # the digest respects it too
+
+
+def test_home_has_one_field_and_two_buttons(filled, monkeypatch):
+    c = client_for(filled, monkeypatch)
+    body = c.get("/").data
+    assert body.count(b'name="q"') >= 1 and b"Who already did it?" in body and b'formaction="/check"' in body and b"required" in body
+    r = c.get("/check?q=exfat+usb+handler")
+    assert b"look close to your idea" in r.data or b"Nothing very close" in r.data

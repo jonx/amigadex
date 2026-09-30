@@ -121,6 +121,8 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
             then = datetime.fromisoformat(iso.replace("Z", "+00:00"))
         except ValueError:
             return iso
+        if then.tzinfo is None:                 # a bare date or time: read it as UTC
+            then = then.replace(tzinfo=timezone.utc)
         days = (datetime.now(timezone.utc) - then).days
         if days < 1:
             return "today"
@@ -162,6 +164,10 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
         if language:
             where.append("n.language = :lang")
             params["lang"] = language
+        elif hidden_languages():
+            hidden = hidden_languages()
+            where.append("n.language NOT IN (" + ",".join(f":nl{i}" for i in range(len(hidden))) + ")")
+            params.update({f"nl{i}": x for i, x in enumerate(hidden)})
         if q:
             where.append("n.id IN (SELECT rowid FROM news_fts WHERE news_fts MATCH :q)")
             params["q"] = db.fts_query(q)
@@ -208,6 +214,9 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
         if sources:
             where.append("n.source IN (" + ",".join("?" * len(sources)) + ")")
             params.extend(sources)
+        if hidden_languages():
+            where.append("n.language NOT IN (" + ",".join("?" * len(hidden_languages())) + ")")
+            params.extend(hidden_languages())
         found = {r["id"]: r for r in conn().execute(f"SELECT n.* FROM news n WHERE {' AND '.join(where)}", params)}
         rows = [found[i] for i, _ in hits if i in found][:limit]
         g.by_meaning = bool(rows)
@@ -406,7 +415,10 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
     # and when they last read their digest. Nothing is stored on the server and no account is involved.
 
     PIN_KINDS = {"src": "source", "pf": "platform", "site": "site", "proj": "project", "wait": "addition"}
+    PREF_LISTS = list(PIN_KINDS) + ["nolang"]           # nolang: languages the visitor hid from the site
     PIN_COOKIE, PIN_MAX = "amigadex", 40
+    LANGUAGE_NAMES = {"en": "English", "de": "Deutsch", "fr": "Français", "cs": "Čeština", "pl": "Polski", "it": "Italiano",
+                      "es": "Español", "pt": "Português", "nl": "Nederlands", "sv": "Svenska", "hu": "Magyar", "ru": "Русский"}
 
     def next_refresh_minutes():
         """Minutes until the next index refresh, or None when the crawl is not scheduled here (cron)."""
@@ -427,7 +439,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
                 data = data if isinstance(data, dict) else {}
             except (ValueError, UnicodeDecodeError):
                 data = {}
-            g.prefs = {k: [x for x in data.get(k, []) if isinstance(x, (str, int))][:PIN_MAX] for k in PIN_KINDS}
+            g.prefs = {k: [x for x in data.get(k, []) if isinstance(x, (str, int))][:PIN_MAX] for k in PREF_LISTS}
             g.prefs["seen"] = data.get("seen") if isinstance(data.get("seen"), str) else None
         return g.prefs
 
@@ -441,9 +453,27 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
     def pinned(kind, value):
         return value in prefs().get(kind, [])
 
+    def languages_present():
+        """The languages of the news in the index, as (code, name), most items first; cached per request."""
+        if "languages" not in g:
+            g.languages = [(r[0], LANGUAGE_NAMES.get(r[0], r[0])) for r in conn().execute(
+                "SELECT language FROM news WHERE language != '' GROUP BY language ORDER BY COUNT(*) DESC")]
+        return g.languages
+
+    def hidden_languages():
+        return [x for x in prefs()["nolang"] if isinstance(x, str)]
+
     @app.context_processor
     def _pins():
-        return {"pinned": pinned, "prefs": prefs}
+        return {"pinned": pinned, "prefs": prefs, "languages_present": languages_present, "hidden_languages": hidden_languages}
+
+    @app.route("/languages", methods=["POST"])
+    def set_languages():
+        """The language popup: what is checked stays, the rest is hidden from every list on the site."""
+        shown = set(request.form.getlist("lang"))
+        p = prefs()
+        p["nolang"] = [code for code, _ in languages_present() if code not in shown]
+        return with_prefs(back("/"), p)
 
     @app.route("/pin", methods=["POST"])
     def pin():
@@ -518,8 +548,9 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
             f"""SELECT * FROM news WHERE kind IN ('', 'discussions') AND COALESCE(published, fetched) > ?
                 {"AND source IN (" + ",".join("?" * len(sources)) + ")" if sources else ""}
                 {"AND (" + " OR ".join("(' ' || platforms || ' ') LIKE ?" for _ in platforms) + ")" if platforms else ""}
+                {"AND language NOT IN (" + ",".join("?" * len(hidden_languages())) + ")" if hidden_languages() else ""}
                 ORDER BY date(COALESCE(published, fetched)) DESC, weight DESC, COALESCE(published, fetched) DESC LIMIT 200""",
-            [since, *sources, *[f"% {x} %" for x in platforms]]).fetchall()
+            [since, *sources, *[f"% {x} %" for x in platforms], *hidden_languages()]).fetchall()
         days = []
         for n in news_rows:
             day = (n["published"] or n["fetched"])[:10]
@@ -738,7 +769,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
 
     @app.route("/check", methods=["GET", "POST"])
     def check_page():
-        text = request.values.get("description", "").strip()
+        text = (request.values.get("description") or request.values.get("q") or "").strip()
         results = check_idea(text) if (text or request.values.get("name")) else None
         return render_template("check.html", text=text, results=results, form=request.values,
                                strong=g.get("check_strong", 0.35), vectors=len(matrix("project")) > 0)

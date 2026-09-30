@@ -23,6 +23,18 @@
   <form class="search" action="{{ url_for('search') }}">
     <input name="q" value="{{ q or request.args.get('q', '') }}" placeholder="Search news, projects and sites" aria-label="Search">
   </form>
+  {% set langs = languages_present() %}{% set hidden = hidden_languages() %}
+  {% if langs %}
+  <details class="langs">
+    <summary title="Languages shown on the site">🌐 {% for code, name in langs if code not in hidden %}{{ code | upper }}{{ ' ' if not loop.last }}{% endfor %}</summary>
+    <form method="post" action="{{ url_for('set_languages') }}" class="langs-form">
+      <input type="hidden" name="back" value="{{ request.full_path if request.query_string else request.path }}">
+      <p class="hint">Untick a language to hide its news, releases and discussions everywhere on the site. Kept in a cookie on this browser.</p>
+      {% for code, name in langs %}<label><input type="checkbox" name="lang" value="{{ code }}" {{ 'checked' if code not in hidden }}> {{ name }}</label>{% endfor %}
+      <button>Save</button>
+    </form>
+  </details>
+  {% endif %}
   <div class="account">
     {% if user %}
       <a href="{{ url_for('account_page') }}" title="Signed in with GitHub{% if not user.admin %}; nothing more to see yet{% endif %}">{{ user.login }}</a>

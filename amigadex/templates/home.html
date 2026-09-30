@@ -6,25 +6,15 @@
   <p>{{ stats.news }} news items from {{ stats.sources }} sources · <a href="{{ url_for('news_page', kind='releases') }}">{{ stats.releases }} releases</a> · <a href="{{ url_for('news_page', kind='discussions') }}">{{ stats.discussions }} forum threads</a> · {{ stats.projects }} open source projects ·
      {{ stats.sites }} community sites ({{ stats.pages }} pages) · <a href="{{ url_for('overlaps_page') }}">{{ families }} families of look-alike projects</a></p>
 </section>
-<div class="cols doors">
-  <section class="door">
-    <h2>Search</h2>
-    <p class="hint">News, releases, projects and the pages of community sites, in one query.</p>
-    <form action="{{ url_for('search') }}" class="big-search">
-      <input name="q" placeholder="e.g. USB stack, MUI, SDL, Quake, PiStorm, exFAT" autofocus aria-label="Search">
-      <button>Search</button>
-    </form>
-  </section>
-  <section class="door door-check">
-    <h2>Building something? Check your idea</h2>
-    <p class="hint">Describe it in a sentence: Amigadex finds the projects that already do it, by meaning, so you can join
-       or build on them instead of starting from zero.</p>
-    <form action="{{ url_for('check_page') }}" class="big-search">
-      <input name="description" placeholder="e.g. an exFAT filesystem handler for AmigaOS and AROS" aria-label="Describe your idea">
-      <button>Who did it?</button>
-    </form>
-  </section>
-</div>
+<section class="door one">
+  <form action="{{ url_for('search') }}" class="big-search two-ways">
+    <input name="q" placeholder="A few words: USB stack, MUI, exFAT… or a whole idea: a filesystem handler for AmigaOS and AROS" autofocus required aria-label="Search or describe an idea" minlength="2">
+    <button type="submit">Search</button>
+    <button type="submit" formaction="{{ url_for('check_page') }}" class="alt" title="Describe what you are building: the closest existing projects, by meaning">Who already did it?</button>
+  </form>
+  <p class="hint"><strong>Search</strong> looks for these words in news, releases, projects and community pages.
+     <strong>Who already did it?</strong> reads your text as an idea and finds the projects that do the same thing, whatever words they use.</p>
+</section>
 
 <div class="cols">
   <section>
