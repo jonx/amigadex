@@ -9,7 +9,7 @@
   <dl>
     <dt>Status</dt><dd>{% if site.status == 'dead' %}<strong>Not answering</strong>, last seen {{ site.last_ok | ago or 'never' }}{% else %}Online, checked {{ site.last_ok | ago }}{% endif %}</dd>
     <dt>Platforms</dt><dd>{{ platform_tags(site.platforms) or '—' }}</dd>
-    <dt>Pages indexed</dt><dd>{{ site.pages }}</dd>
+    <dt>Pages indexed</dt><dd>{% if site.pages %}{{ site.pages }}{% elif not site.last_crawled %}None yet: the crawler has not visited this site, it comes with a later refresh{% else %}None{% endif %}</dd>
     <dt>Found</dt><dd>{{ site.first_seen | ago }},
       {% if via %}through a link on <a href="{{ url_for('site_page', sid=via.id) }}">{{ via.title or via.host }}</a>
       {% elif site.origin == 'seed:project' %}as the homepage of a project

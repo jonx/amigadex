@@ -67,7 +67,7 @@
   <div class="url"><a href="{{ s.home }}" rel="noopener">{{ s.host }}</a></div>
   {% if s.description %}<p>{{ s.description | truncate(200) }}</p>{% endif %}
   <div class="meta">
-    {{ s.pages }} page{{ 's' if s.pages != 1 }} indexed{% if s.inbound %} · linked from {{ s.inbound }} site{{ 's' if s.inbound > 1 }}{% endif %}
+    {% if s.pages %}{{ s.pages }} page{{ 's' if s.pages != 1 }} indexed{% elif not s.last_crawled %}indexing to come{% else %}no page indexed{% endif %}{% if s.inbound %} · linked from {{ s.inbound }} site{{ 's' if s.inbound > 1 }}{% endif %}
     · {% if s.status == 'dead' %}<strong>not answering</strong> since {{ s.last_ok | ago or 'ever' }}{% else %}seen {{ s.last_ok | ago }}{% endif %}
     {{ platform_tags(s.platforms) }}
   </div>
