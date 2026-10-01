@@ -19,6 +19,7 @@ MIN_SUMMARY = 25
 DISCUSSION_EXCERPT = 160            # enough to see what a thread is about, not enough to replace reading it there
 _RE_PREFIX = re.compile(r"^(?:re|aw|odp|sv|antw)\s*:\s*", re.I)
 _POST_MARKERS = re.compile(r"(?:[?&](?:p|pid|post|postid|post_id|highlight|view|sid|s|goto|viewmode|order|start)=[^&#]*)|#.*$", re.I)
+_BY_AUTHOR = re.compile(r"\s*\[by [^\]]{1,40}\]\s*$", re.I)    # XOOPS newbb feeds: "Re: Title [by someone]"
 _THREAD_ID = re.compile(r"[?&](?:t|tid|topic|topic_id|thread|thread_id|threadid|showtopic|f)=\d+", re.I)
 
 
@@ -34,6 +35,17 @@ def thread_url(url):
         fixed = re.sub(r"([?&])&+", r"\1", stripped).replace("?&", "?")
         return fixed
     return url.split("#")[0]
+
+
+def thread_title(title):
+    """The thread's own title: no "Re:", no "[by author]" suffix of the post that bumped it."""
+    return _RE_PREFIX.sub("", _BY_AUTHOR.sub("", title)).strip()
+
+
+def thread_key(url, title):
+    """What identifies a thread in a feed: its URL when the URL names the thread, its title when the URL
+    only names a post (XOOPS newbb links carry only post_id: two replies, two URLs, one thread)."""
+    return url if _THREAD_ID.search(url) or "?" not in url else "title:" + thread_title(title).lower()
 
 
 def now_iso():
@@ -69,9 +81,9 @@ def parse_feed(content, source):
         if source.get("kind") == "discussions":
             seen, out = set(), []
             for r in rows:
-                r["url"], r["title"] = thread_url(r["url"]), _RE_PREFIX.sub("", r["title"])
-                if r["url"] not in seen:
-                    seen.add(r["url"])
+                r["url"], r["title"] = thread_url(r["url"]), thread_title(r["title"])
+                if thread_key(r["url"], r["title"]) not in seen:
+                    seen.add(thread_key(r["url"], r["title"]))
                     out.append(r)
             return out
         return rows
@@ -88,10 +100,10 @@ def parse_feed(content, source):
         if source.get("kind") == "discussions":
             # A forum feed gives one entry per post; Amigadex keeps one line per thread, with the latest post's
             # time, and only a short excerpt: the conversation is on the forum, and that is where readers go.
-            url, title = thread_url(url.strip()), _RE_PREFIX.sub("", title)
+            url, title = thread_url(url.strip()), thread_title(title)
             summary = clean_text(summary, DISCUSSION_EXCERPT)
-            if any(r["url"] == url for r in rows):
-                continue
+            if any(thread_key(r["url"], r["title"]) == thread_key(url, title) for r in rows):
+                continue                                  # feeds list the newest post first: that one is kept
         tags = set(tagging.platforms(title, summary))
         tags.update(source.get("platforms", []))
         rows.append({
@@ -113,6 +125,25 @@ def store(conn, rows):
     fetched = now_iso()
     new = 0
     for r in rows:
+        if r.get("kind") == "discussions" and thread_key(r["url"], r["title"]).startswith("title:"):
+            # A thread known only by its title: the line of an older post of the same thread gives way to this one,
+            # which links to the newest reply. Older lines of this thread may still carry "[by author]" in the title.
+            key = thread_key(r["url"], r["title"])
+            older = [o for o in conn.execute(
+                "SELECT id, url, title, published FROM news WHERE source = ? AND kind = 'discussions' AND url != ?",
+                (r["source"], r["url"])) if thread_key(o["url"], o["title"]) == key]
+            if older:
+                last = max((o["published"] or "") for o in older)
+                if (r.get("published") or "") < last:
+                    continue                                  # an older post than the one already shown
+                conn.executemany("DELETE FROM news WHERE id = ?", [(o["id"],) for o in older])
+                new += (r.get("published") or "") > last      # a new reply: new again, as for any thread
+                conn.execute(
+                    """INSERT INTO news (url, title, summary, source, language, published, fetched, platforms, kind, weight)
+                       VALUES (:url, :title, :summary, :source, :language, :published, :fetched, :platforms, :kind, :weight)
+                       ON CONFLICT(url) DO NOTHING""",
+                    {"weight": 1.0, **r, "fetched": fetched})
+                continue
         existing = conn.execute("SELECT published FROM news WHERE url = ?", (r["url"],)).fetchone()
         # A thread with a new reply counts as new again: it is what a reader of forums wants to see.
         new += existing is None or (r.get("kind") == "discussions" and (r.get("published") or "") > (existing[0] or ""))

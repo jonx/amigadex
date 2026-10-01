@@ -72,3 +72,31 @@ def test_thread_url_keeps_what_identifies_the_thread():
     assert news.thread_url("https://www.amigans.net/modules/newbb/viewtopic.php?post_id=1234#forumpost1234") == \
         "https://www.amigans.net/modules/newbb/viewtopic.php?post_id=1234"     # only a post number: kept, one line per post
     assert news.thread_url("https://x/forum/thread-slug/#comment-3") == "https://x/forum/thread-slug/"
+
+
+def test_newbb_replies_to_one_thread_make_one_line(conn):
+    feed = b'''<?xml version="1.0"?><rss version="2.0"><channel><title>Amigans</title>
+      <item><title>Re: New multi-core kernel [by graff]</title>
+            <link>https://www.amigans.net/modules/newbb/viewtopic.php?post_id=20</link>
+            <pubDate>Wed, 30 Sep 2026 12:00:00 GMT</pubDate></item>
+      <item><title>Re: New multi-core kernel [by A__P]</title>
+            <link>https://www.amigans.net/modules/newbb/viewtopic.php?post_id=19</link>
+            <pubDate>Wed, 30 Sep 2026 11:00:00 GMT</pubDate></item>
+      <item><title>Re: G-Wars [by 328gts]</title>
+            <link>https://www.amigans.net/modules/newbb/viewtopic.php?post_id=18</link>
+            <pubDate>Wed, 30 Sep 2026 10:00:00 GMT</pubDate></item></channel></rss>'''
+    src = {"name": "Amigans.net forum", "feed": "x", "kind": "discussions"}
+    rows = news.parse_feed(feed, src)
+    assert [(r["title"], r["url"][-2:]) for r in rows] == [("New multi-core kernel", "20"), ("G-Wars", "18")]
+    # what an older crawl stored: one line per post, with the author in the title
+    for pid, who, when in ((19, "A__P", "2026-09-30T11:00:00+00:00"), (17, "kas1e", "2026-09-30T09:00:00+00:00")):
+        conn.execute("INSERT INTO news (url, title, source, published, fetched, kind) VALUES (?, ?, ?, ?, ?, 'discussions')",
+                     (f"https://www.amigans.net/modules/newbb/viewtopic.php?post_id={pid}", f"Re: New multi-core kernel [by {who}]",
+                      "Amigans.net forum", when, when))
+    assert news.store(conn, rows) == 2                         # a new reply, and a new thread
+    lines = conn.execute("SELECT title, url FROM news WHERE source = 'Amigans.net forum' ORDER BY url").fetchall()
+    assert [(t, u[-2:]) for t, u in lines] == [("G-Wars", "18"), ("New multi-core kernel", "20")]
+    assert news.store(conn, rows) == 0                         # the same feed again: nothing new
+    older = [dict(rows[0], url="https://www.amigans.net/modules/newbb/viewtopic.php?post_id=16", published="2026-09-29T00:00:00+00:00")]
+    assert news.store(conn, older) == 0                        # an older post never replaces the newest one
+    assert conn.execute("SELECT COUNT(*) FROM news WHERE url LIKE '%post_id=16'").fetchone()[0] == 0
