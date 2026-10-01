@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 import feedparser
 import requests
 
-from . import tagging
+from . import db, tagging
 from .db import log_error
 
 USER_AGENT = "AmigadexBot/0.1 (+https://amigadex.com/bot)"
@@ -161,9 +161,37 @@ def store(conn, rows):
     return new
 
 
+TIDY_VERSION = "1"
+
+
+def tidy_discussions(conn):
+    """Once per TIDY_VERSION: forum lines stored before titles were cleaned ("Re: Title [by someone]", one line per
+    reply) get the thread's own title, and the lines of one thread known only by its title become one, the newest."""
+    if db.get_meta(conn, "discussions_tidy") == TIDY_VERSION:
+        return 0
+    rows = conn.execute("SELECT id, url, title, source, published FROM news WHERE kind = 'discussions'").fetchall()
+    keep, gone = {}, []
+    for r in sorted(rows, key=lambda r: r["published"] or "", reverse=True):
+        title = thread_title(r["title"])
+        key = (r["source"], thread_key(r["url"], title))
+        if key in keep:
+            gone.append(r["id"])
+            continue
+        keep[key] = r["id"]
+        if title != r["title"]:
+            conn.execute("UPDATE news SET title = ? WHERE id = ?", (title, r["id"]))
+    conn.executemany("DELETE FROM news WHERE id = ?", [(i,) for i in gone])
+    db.set_meta(conn, "discussions_tidy", TIDY_VERSION)
+    conn.commit()
+    return len(gone)
+
+
 def crawl(conn, sources, session=None, log=print):
     session = session or requests.Session()
     session.headers.setdefault("User-Agent", USER_AGENT)
+    merged = tidy_discussions(conn)
+    if merged:
+        log(f"[news] {merged} older forum lines merged into their threads")
     total = 0
     for src in sources:
         if not src.get("enabled", True):

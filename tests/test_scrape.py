@@ -108,3 +108,23 @@ def test_morphos_team_dates_in_every_format():
       <date style="margin-bottom: 10px;">April 1, 2008</date></story>"""
     rows = scrape.morphos_team(page, {"name": "MorphOS Team"})
     assert [r["published"][:10] for r in rows] == ["2010-10-10", "2008-04-01"]     # never undated, so never "today"
+
+
+def test_older_forum_lines_are_tidied_once(conn):
+    rows = [("viewtopic.php?post_id=19", "Re: New multi-core kernel [by A__P]", "2026-09-30T11:00:00+00:00"),
+            ("viewtopic.php?post_id=20", "Re: New multi-core kernel [by graff]", "2026-09-30T12:00:00+00:00"),
+            ("viewtopic.php?post_id=18", "Re: G-Wars [by 328gts]", "2026-09-30T10:00:00+00:00"),
+            ("showthread.php?t=5", "Re: Kept as is", "2026-09-30T10:00:00+00:00")]
+    for url, title, when in rows:
+        conn.execute("INSERT INTO news (url, title, source, published, fetched, kind) VALUES (?, ?, 'Forum', ?, ?, 'discussions')",
+                     (f"https://forum.example/{url}", title, when, when))
+    conn.commit()
+    news.crawl(conn, [], log=lambda *_: None)                     # no source at all: only the tidying runs
+    got = conn.execute("SELECT url, title FROM news ORDER BY url").fetchall()
+    assert [(u.rsplit("/", 1)[1], t) for u, t in got] == [
+        ("showthread.php?t=5", "Kept as is"), ("viewtopic.php?post_id=18", "G-Wars"),
+        ("viewtopic.php?post_id=20", "New multi-core kernel")]
+    conn.execute("UPDATE news SET title = 'Re: X [by y]' WHERE url LIKE '%post_id=18'")
+    conn.commit()
+    news.crawl(conn, [], log=lambda *_: None)                     # once only: later crawls leave titles alone
+    assert conn.execute("SELECT title FROM news WHERE url LIKE '%post_id=18'").fetchone()[0] == "Re: X [by y]"
