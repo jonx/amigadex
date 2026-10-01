@@ -128,3 +128,21 @@ def test_older_forum_lines_are_tidied_once(conn):
     conn.commit()
     news.crawl(conn, [], log=lambda *_: None)                     # once only: later crawls leave titles alone
     assert conn.execute("SELECT title FROM news WHERE url LIKE '%post_id=18'").fetchone()[0] == "Re: X [by y]"
+
+
+def test_forum_excerpts_keep_the_words_of_the_post_only():
+    ex = news.forum_excerpt
+    assert ex("---Quote (Originally by phx)--- It all becomes pointless ---End Quote--- I disagree, it is fun.") == "I disagree, it is fun."
+    assert ex("---Quote (Originally by phx)--- a quote cut by the feed...") == ""            # only someone else's words
+    assert ex("AmigaOS4::G-Wars @NovaCoder sweet &lt;img class=\"imgsmile\" src=\"https://x/smil", "Re: G-Wars [by y]") \
+        == "in AmigaOS4 · @NovaCoder sweet"
+    assert ex("AmigaOS4::Kernel @trixieQuote: trixie wrote:@A__P Thanks", "Kernel") == "in AmigaOS4 · @trixie @A__P Thanks"
+    assert ex("Quote from: jaymanu on September 30, 2026, 05:08:37 PM Thanks, my buster chip is -09") == "Thanks, my buster chip is -09"
+    assert ex("in Hardware") == "in Hardware"                                                 # a scraper's board alone
+    assert len(ex("word " * 200)) <= news.DISCUSSION_EXCERPT + 1
+
+
+def test_smf_post_links_point_to_their_topic():
+    assert news.thread_url("https://forum.amiga.org/index.php?topic=77751.msg866362#msg866362") == \
+        "https://forum.amiga.org/index.php?topic=77751"
+    assert news.thread_url("https://forum.amiga.org/index.php?topic=77751.15") == "https://forum.amiga.org/index.php?topic=77751"

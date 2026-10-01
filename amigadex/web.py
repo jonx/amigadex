@@ -164,6 +164,34 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         days = (datetime.now(timezone.utc).date() - d).days
         return "Today" if days == 0 else "Yesterday" if days == 1 else f"{d:%a %d %b}" if days < 300 else f"{d:%d %b %Y}"
 
+    @app.template_filter("ago_precise")
+    def ago_precise(iso):
+        """For things dated to the minute (a forum reply): "12 min ago", "3 h ago"; otherwise as `ago`."""
+        try:
+            then = datetime.fromisoformat((iso or "").replace("Z", "+00:00"))
+        except ValueError:
+            return ago(iso)
+        then = then if then.tzinfo else then.replace(tzinfo=timezone.utc)
+        if (then.hour, then.minute, then.second) == (0, 0, 0):          # a bare date: no time to be precise about
+            return ago(iso)
+        minutes = int((datetime.now(timezone.utc) - then).total_seconds() // 60)
+        if minutes < 1:
+            return "just now"
+        if minutes < 60:
+            return f"{minutes} min ago"
+        if minutes < 24 * 60:
+            return f"{minutes // 60} h ago"
+        return ago(iso)
+
+    @app.template_filter("forum_parts")
+    def forum_parts(summary):
+        """A thread line's summary, "in Board · words of the post", as (board, words)."""
+        summary = summary or ""
+        if summary.startswith("in "):
+            board, _, words = summary[3:].partition(" · ")
+            return board.strip(), words.strip()
+        return "", summary
+
     @app.template_filter("dict_without")
     def dict_without(args, key):
         return {k: v for k, v in args.items() if k != key}
@@ -896,7 +924,16 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
                       (SELECT COUNT(*) FROM sites WHERE status = 'active') AS sites,
                       (SELECT COUNT(*) FROM pages) AS pages""").fetchone()
         fresh, _ = list_sites(sort="new", limit=6)
-        talk, _ = search_news(limit=10, kind="discussions")
+        # The forums with the latest replies, two threads per forum at most: one busy forum must not fill the panel.
+        recent, _ = search_news(limit=60, kind="discussions", by_date=True)
+        per, talk = {}, []
+        for n in recent:
+            if per.get(n["source"], 0) < 2:
+                per[n["source"]] = per.get(n["source"], 0) + 1
+                talk.append(n)
+            if len(talk) == 10:
+                break
+        talk.sort(key=lambda n: n["published"] or n["fetched"], reverse=True)
         return render_template("home.html", latest=latest, active=active, stats=stats, fresh=fresh, families=families_count(), talk=talk)
 
     @app.route("/search")

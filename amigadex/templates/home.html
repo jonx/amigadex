@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import news_item, project_item, site_item with context %}
+{% from "_macros.html" import news_item, project_item, site_item, platform_tags with context %}
 {% block body %}
 <section class="hero">
   <h1>Everything happening in the Amiga world, in one search.</h1>
@@ -27,10 +27,16 @@
   </section>
 </div>
 {% if talk %}
-<section>
-  <h2>Active on the forums <a class="more" href="{{ url_for('news_page', kind='discussions') }}">all discussions →</a></h2>
-  <ul class="plain digest">{% for n in talk %}
-    <li><a href="{{ n.url }}" rel="noopener">{{ n.title }}</a> <span class="desc">{{ n.source }} · {{ (n.published or n.fetched) | ago }}</span></li>
+<section class="forums">
+  <h2>Active on the forums <a class="more" href="{{ url_for('news_page', kind='discussions') }}">all threads →</a></h2>
+  <p class="hint">The threads with the latest replies, two per forum at most. The conversation is on the forum: the title takes you there.</p>
+  <ul class="threads">{% for n in talk %}{% set board, words = n.summary | forum_parts %}
+    <li>
+      <a class="title" href="{{ n.url }}" rel="noopener">{{ n.title }}</a>
+      <div class="meta"><a href="{{ url_for('news_page', kind='discussions', source=n.source) }}">{{ n.source | replace(' forum', '') }}</a>{% if board %} · {{ board }}{% endif %}
+        · {{ (n.published or n.fetched) | ago_precise }} {{ platform_tags(n.platforms) }}</div>
+      {% if words %}<p class="excerpt">{{ words }}</p>{% endif %}
+    </li>
   {% endfor %}</ul>
 </section>
 {% endif %}

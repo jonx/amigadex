@@ -230,3 +230,25 @@ def test_home_has_one_field_and_two_buttons(filled, monkeypatch):
     assert body.count(b'name="q"') >= 1 and b"Who already did it?" in body and b'formaction="/check"' in body and b"required" in body
     r = c.get("/check?q=exfat+usb+handler")
     assert b"look close to your idea" in r.data or b"Nothing very close" in r.data
+
+
+def test_home_forum_panel_shows_two_threads_per_forum_with_their_words(filled, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    c = client_for(filled, monkeypatch)
+    now = datetime.now(timezone.utc)
+    for i in range(4):
+        when = (now - timedelta(minutes=10 + i)).isoformat()
+        filled.execute("INSERT INTO news (url, title, summary, source, fetched, published, kind, platforms) VALUES (?, ?, ?, ?, ?, ?, 'discussions', 'aros')",
+                       (f"https://busy/t{i}", f"Busy thread {i}", "in Development · what the reply says", "Busy forum", when, when))
+    filled.execute("INSERT INTO news (url, title, summary, source, fetched, published, kind) VALUES ('https://quiet/t', 'Quiet thread', '', "
+                   "'Quiet forum', ?, ?, 'discussions')", ((now - timedelta(hours=5)).isoformat(),) * 2)
+    filled.commit()
+    page = c.get("/").data.decode()
+    assert "Busy thread 0" in page and "Busy thread 1" in page and "Busy thread 2" not in page    # two per forum
+    assert "Quiet thread" in page and "what the reply says" in page and "Development" in page
+    assert "10 min ago" in page and "5 h ago" in page
+    with c.session_transaction() as s:                                                           # an admin sees delete
+        s["user"] = {"login": "jonx", "id": 1}
+    monkeypatch.setenv("AMIGADEX_ADMINS", "jonx")
+    disc = c.get("/news?kind=discussions").data.decode()
+    assert "delete" in disc and 'class="inline admin"' not in disc

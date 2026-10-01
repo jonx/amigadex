@@ -23,11 +23,15 @@
 {%- endmacro %}
 
 {% macro news_item(n) -%}
-<li class="news">
+<li class="news{{ ' thread' if n.kind == 'discussions' }}">
   <a class="title" href="{{ n.url }}" rel="noopener">{{ n.title }}</a>
-  <div class="meta">{{ n.source }} {{ pin_button('src', n.source, 'source') }} · {{ (n.published or n.fetched) | ago }}{% if n.kind == 'releases' %} <span class="tag">release</span>{% elif n.kind == 'discussions' %} <span class="tag">discussion</span>{% endif %} {{ platform_tags(n.platforms) }}</div>
-  {% if n.summary %}<p>{{ n.summary | truncate(260) }}</p>{% endif %}
-  {% if user and user.admin %}<form method="post" action="{{ url_for('admin_delete_news', nid=n.id) }}" class="inline admin"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="link">delete</button></form>{% endif %}
+  {% if n.kind == 'discussions' %}{% set board, words = n.summary | forum_parts %}{% endif %}
+  <div class="meta">{{ n.source }}{% if board %} · {{ board }}{% endif %} {{ pin_button('src', n.source, 'source') }}
+    · {{ ((n.published or n.fetched) | ago_precise) if n.kind == 'discussions' else ((n.published or n.fetched) | ago) }}
+    {%- if n.kind == 'releases' %} <span class="tag">release</span>{% elif n.kind == 'discussions' %} <span class="tag">forum</span>{% endif %} {{ platform_tags(n.platforms) }}
+    {%- if user and user.admin %} · <form method="post" action="{{ url_for('admin_delete_news', nid=n.id) }}" class="inline"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="link" title="Delete this item from the index">delete</button></form>{% endif %}</div>
+  {% if n.kind == 'discussions' %}{% if words %}<p class="excerpt">{{ words }}</p>{% endif %}
+  {% elif n.summary %}<p>{{ n.summary | truncate(260) }}</p>{% endif %}
 </li>
 {%- endmacro %}
 

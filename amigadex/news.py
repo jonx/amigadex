@@ -19,6 +19,7 @@ MIN_SUMMARY = 25
 DISCUSSION_EXCERPT = 160            # enough to see what a thread is about, not enough to replace reading it there
 _RE_PREFIX = re.compile(r"^(?:re|aw|odp|sv|antw)\s*:\s*", re.I)
 _POST_MARKERS = re.compile(r"(?:[?&](?:p|pid|post|postid|post_id|highlight|view|sid|s|goto|viewmode|order|start)=[^&#]*)|#.*$", re.I)
+_SMF_TOPIC = re.compile(r"([?&;]topic=\d+)\.(?:msg)?\d+")
 _BY_AUTHOR = re.compile(r"\s*\[by [^\]]{1,40}\]\s*$", re.I)    # XOOPS newbb feeds: "Re: Title [by someone]"
 _THREAD_ID = re.compile(r"[?&](?:t|tid|topic|topic_id|thread|thread_id|threadid|showtopic|f)=\d+", re.I)
 
@@ -29,12 +30,38 @@ def thread_url(url):
     A feed whose links carry only a post number (no topic id) keeps them,
     minus the anchor: collapsing those would merge every thread into one.
     """
+    url = _SMF_TOPIC.sub(r"\1", url)                     # SMF: "topic=77751.msg866362" is a post of topic 77751
     stripped = _POST_MARKERS.sub("", url).rstrip("?&")
     if _THREAD_ID.search(stripped) or "?" not in url:
         # "?" was in the url and the params that survive identify the thread; or a clean path-style URL
         fixed = re.sub(r"([?&])&+", r"\1", stripped).replace("?&", "?")
         return fixed
     return url.split("#")[0]
+
+
+_EAB_QUOTE = re.compile(r"---Quote(?:\s*\([^)]*\))?---.*?(?:---End Quote---|$)", re.S | re.I)
+_SMF_QUOTE = re.compile(r"^Quote from:.{0,80}? on \w+ \d{1,2}, \d{4}, \d{1,2}:\d{2}(?::\d{2})?\s*[AP]M\s*", re.I)
+_XOOPS_QUOTE = re.compile(r"Quote:\s*\S{1,30}\s+wrote:\s*", re.I)  # newbb: "Quote: trixie wrote:"
+_CUT_TAG = re.compile(r"<[a-zA-Z][^>]*$")                       # a tag cut in half by the feed's own truncation
+_BOARD_TITLE = re.compile(r"^([^:]{1,40})::\s*(.*)$", re.S)        # XOOPS newbb: "Board::Title text of the post"
+
+
+def forum_excerpt(summary, title="", limit=DISCUSSION_EXCERPT):
+    """A few words of a forum post, as the thread line shows them: "in Board · what the post says".
+    Quotes of earlier posts go (they are someone else's words), and so do escaped tags and the repeated title."""
+    text = clean_text(_TAG_RE.sub(" ", html.unescape(summary or "")), 2000)
+    board = ""
+    m = _BOARD_TITLE.match(text)
+    if m:
+        board, text = m.group(1).strip(), m.group(2).strip()
+        if title and text.lower().startswith(thread_title(title).lower()):
+            text = text[len(thread_title(title)):].strip()
+    elif text.startswith("in ") and " · " not in text and len(text) < 60:
+        return text                                           # a scraper's "in Board" alone
+    text = _SMF_QUOTE.sub("", _EAB_QUOTE.sub(" ", text))
+    text = _XOOPS_QUOTE.sub(" ", _CUT_TAG.sub("", text)).strip()
+    text = clean_text(text, limit) if text else ""
+    return " · ".join(x for x in (f"in {board}" if board else "", text) if x)
 
 
 def thread_title(title):
@@ -101,7 +128,7 @@ def parse_feed(content, source):
             # A forum feed gives one entry per post; Amigadex keeps one line per thread, with the latest post's
             # time, and only a short excerpt: the conversation is on the forum, and that is where readers go.
             url, title = thread_url(url.strip()), thread_title(title)
-            summary = clean_text(summary, DISCUSSION_EXCERPT)
+            summary = forum_excerpt(entry.get("summary") or entry.get("description") or summary, title)
             if any(thread_key(r["url"], r["title"]) == thread_key(url, title) for r in rows):
                 continue                                  # feeds list the newest post first: that one is kept
         tags = set(tagging.platforms(title, summary))
@@ -161,7 +188,7 @@ def store(conn, rows):
     return new
 
 
-TIDY_VERSION = "1"
+TIDY_VERSION = "2"
 
 
 def tidy_discussions(conn):
@@ -169,18 +196,23 @@ def tidy_discussions(conn):
     reply) get the thread's own title, and the lines of one thread known only by its title become one, the newest."""
     if db.get_meta(conn, "discussions_tidy") == TIDY_VERSION:
         return 0
-    rows = conn.execute("SELECT id, url, title, source, published FROM news WHERE kind = 'discussions'").fetchall()
-    keep, gone = {}, []
+    rows = conn.execute("SELECT id, url, title, summary, source, published FROM news WHERE kind = 'discussions'").fetchall()
+    keep, gone, changes = {}, [], []
     for r in sorted(rows, key=lambda r: r["published"] or "", reverse=True):
-        title = thread_title(r["title"])
-        key = (r["source"], thread_key(r["url"], title))
+        title, url = thread_title(r["title"]), thread_url(r["url"])
+        key = (r["source"], thread_key(url, title))
         if key in keep:
             gone.append(r["id"])
             continue
         keep[key] = r["id"]
-        if title != r["title"]:
-            conn.execute("UPDATE news SET title = ? WHERE id = ?", (title, r["id"]))
+        summary = forum_excerpt(r["summary"], title)
+        if (title, url, summary) != (r["title"], r["url"], r["summary"]):
+            changes.append((title, url, summary, r["id"]))
     conn.executemany("DELETE FROM news WHERE id = ?", [(i,) for i in gone])
+    for title, url, summary, nid in changes:
+        taken = conn.execute("SELECT id FROM news WHERE url = ? AND id != ?", (url, nid)).fetchone()
+        conn.execute("UPDATE news SET title = ?, summary = ?, url = ? WHERE id = ?",
+                     (title, summary, url if taken is None else conn.execute("SELECT url FROM news WHERE id = ?", (nid,)).fetchone()[0], nid))
     db.set_meta(conn, "discussions_tidy", TIDY_VERSION)
     conn.commit()
     return len(gone)
