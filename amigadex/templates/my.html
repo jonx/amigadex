@@ -1,82 +1,185 @@
 {% extends "base.html" %}
 {% from "_macros.html" import platform_tags, pin_button, project_item with context %}
 {% block title %}My Amigadex{% endblock %}
+{% block feeds %}<link rel="alternate" type="application/atom+xml" title="My Amigadex digest" href="{{ feed_url }}">{% endblock %}
+
+{% macro chip(kind, value, label) -%}
+<form method="post" action="{{ url_for('pin') }}" class="inline">
+  <input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="value" value="{{ value }}">
+  <input type="hidden" name="back" value="{{ url_for('my_page') }}#sources">
+  <button class="chip {{ 'on' if pinned(kind, value) }}" aria-pressed="{{ 'true' if pinned(kind, value) else 'false' }}"
+          title="{{ 'Pinned: click to unpin' if pinned(kind, value) else 'Click to pin' }}">{{ '★' if pinned(kind, value) else '☆' }} {{ label }}</button>
+</form>
+{%- endmacro %}
+
+{% macro word_chip(action, anchor, word, what) -%}
+<span class="chip on">{{ word }}<form method="post" action="{{ action }}" class="inline">
+  <input type="hidden" name="remove" value="{{ word }}"><input type="hidden" name="back" value="{{ url_for('my_page') }}{{ anchor }}">
+  <button class="x" title="{{ what }} “{{ word }}”" aria-label="{{ what }} {{ word }}">×</button></form></span>
+{%- endmacro %}
+
+{% macro kind_label(n) -%}{{ {'discussions': 'forum', 'releases': 'release'}.get(n.kind, 'news') }}{%- endmacro %}
+
+{% macro day_list(days) -%}
+{% for d in days %}
+<h3 class="day">{{ d.day | day }}</h3>
+<ul class="plain digest">{% for n in d.news %}
+  <li><a href="{{ n.url }}" rel="noopener">{{ n.title }}</a>
+      <span class="desc">{{ n.source }}{% if n.platforms %} · {{ platform_tags(n.platforms) }}{% endif %}</span></li>
+{% endfor %}</ul>
+{% endfor %}
+{%- endmacro %}
+
 {% block body %}
-<h1>My Amigadex</h1>
-{% set p = prefs() %}
-{% if not (p.src or p.pf or p.site or p.proj) %}
-<p class="lead">Your own corner of the site, without an account. Pin what you care about while you browse: a news source,
-a platform, a community site, a project. Everything you pin is kept in one cookie on this browser, nothing on the server;
-this page then shows what is new since your last visit, from those pins only. Below, every source, to start pinning.</p>
-{% else %}
-<p class="lead">New since {{ since | ago }}, from what you pinned. Kept in a cookie on this browser, nothing on the server.
-<a href="{{ feed_url }}">The same digest as an Atom feed</a>.</p>
-{% endif %}
+<div class="my-head">
+  <h1>My Amigadex</h1>
+  <div class="my-status">
+    <span>New since <strong>{{ since | when }}</strong>{% if not window %}, your last visit{% endif %}</span>
+    <form method="post" action="{{ url_for('my_read') }}" class="inline"><button class="small alt" title="Start again from now: what you saw is no longer new">Mark all as read</button></form>
+    <span class="windows">Show:
+      <a class="{{ 'on' if not window }}" href="{{ url_for('my_page') }}">since my last visit</a> ·
+      <a class="{{ 'on' if window == '24h' }}" href="{{ url_for('my_page', since='24h') }}">24 h</a> ·
+      <a class="{{ 'on' if window == '7d' }}" href="{{ url_for('my_page', since='7d') }}">7 days</a> ·
+      <a class="{{ 'on' if window == '30d' }}" href="{{ url_for('my_page', since='30d') }}">30 days</a></span>
+    <a href="{{ feed_url }}" title="News, forum threads and releases from your pins, without your muted words">Atom feed</a>
+    <a href="#follow">Settings: topics, muted words, sources ↓</a>
+  </div>
+  <p class="hint">{% if user %}Your settings are saved with your GitHub account <strong>{{ user.login }}</strong>: the same on
+    every browser where you sign in.{% else %}Your settings are kept in a cookie on this browser, nothing on the server.
+    {% if auth_enabled %}<a href="{{ url_for('login', next='/my') }}">Sign in with GitHub</a> to find them on every browser.{% endif %}{% endif %}</p>
+</div>
+{% if error %}<p class="fail">{{ error }}</p>{% endif %}
 
-{% if p.src or p.pf %}
-<section>
-  <h2>News <span class="count">{{ n_news }}</span></h2>
-  {% for d in days %}
-  <h3>{{ d.day }}</h3>
-  <ul class="plain digest">{% for n in d.news %}
-    <li><a href="{{ n.url }}" rel="noopener">{{ n.title }}</a> <span class="desc">{{ n.source }}{% if n.platforms %} · {{ n.platforms }}{% endif %}</span></li>
-  {% endfor %}</ul>
-  {% else %}<p class="empty">Nothing new from your sources since your last visit.</p>{% endfor %}
-</section>
-{% endif %}
-
-{% if sites %}
-<section>
-  <h2>Pinned sites</h2>
-  <ul class="plain">{% for s in sites %}
-    <li><a href="{{ url_for('site_page', sid=s.id) }}">{{ s.title or s.host }}</a>
-      {% if s.fresh %}<span class="tag lead-tag">{{ s.fresh }} new page{{ 's' if s.fresh > 1 }} indexed</span>{% else %}<span class="desc">nothing new indexed</span>{% endif %}
-      {{ pin_button('site', s.id, 'site') }}</li>
-  {% endfor %}</ul>
-</section>
-{% endif %}
-
-{% if projects %}
-<section>
-  <h2>Pinned projects</h2>
-  <ul class="list">{% for pr in projects %}{{ project_item(pr, None, None, 'pushed since your visit' if pr.fresh else None) }}{% endfor %}</ul>
-</section>
-{% endif %}
-
-<section>
-  <h2>Add a source by hand</h2>
-  <p class="hint">A news feed, a website, a forum, a repository on GitHub, GitLab or Codeberg. What you add is indexed for
-     everyone at the next refresh and pinned for you as soon as it is in.</p>
-  <form method="post" action="{{ url_for('my_add') }}" class="big-search left">
-    <input name="url" placeholder="https://example.org/feed, https://forum.example.org/, https://github.com/owner/name" required aria-label="Address">
-    <button>Add</button>
-  </form>
-  {% if error %}<p class="fail">{{ error }}</p>{% endif %}
-  {% if added %}<p class="ok">{{ added }} Pinned for you.</p>{% endif %}
-  {% if additions %}
-  <table>
-    <thead><tr><th>Address</th><th>Kind</th><th>Where it stands</th></tr></thead>
-    <tbody>{% for a in additions %}
-      <tr><td class="break">{{ a.url }}</td><td>{{ a.kind }}</td>
-          <td class="{{ {'indexed': 'ok', 'rejected': 'fail'}.get(a.state, '') }}">
-            {% if a.state == 'pending' %}<strong>Not indexed yet.</strong> {{ a.message }}
-              {% set m = next_refresh() %}{% if m is not none %} The next refresh is in about {{ m }} min.{% endif %}
-            {% elif a.state == 'accepted' %}<strong>Accepted.</strong> {{ a.message }}
-            {% elif a.state == 'indexed' %}<strong>Indexed.</strong> {{ a.message }} <a href="{{ a.link }}">See it</a>.
-            {% elif a.state == 'rejected' %}<strong>Not taken.</strong> {{ a.message }}
-            {% else %}{{ a.message }}{% endif %}</td></tr>
-    {% endfor %}</tbody>
-  </table>
+<div class="my-grid">
+<div class="my-main">
+  {% if pinned_nothing and not p.watch %}
+  <p class="callout">This page shows every source for now. Follow a topic or pin the sources and platforms you care
+    about, in the column {{ 'on the right' }}: it then keeps to them, and tells you what is new on each visit.</p>
   {% endif %}
-</section>
 
-<section>
-  <h2>Your pins</h2>
-  <p class="hint">Sources: {% for x in p.src %}<span class="tag">{{ x }} {{ pin_button('src', x, 'source') }}</span> {% else %}none yet{% endfor %}
-  <br>Platforms: {% for x in p.pf %}<span class="tag">{{ PLATFORM_LABELS.get(x, x) }} {{ pin_button('pf', x, 'platform') }}</span> {% else %}none, so every platform{% endfor %}</p>
-  <h3>All news sources</h3>
-  <ul class="plain">{% for x in all_sources %}<li>{{ x }} {{ pin_button('src', x, 'source') }}</li>{% endfor %}</ul>
-  <h3>Platforms</h3>
-  <ul class="plain">{% for k, v in PLATFORM_LABELS.items() %}<li>{{ v }} {{ pin_button('pf', k, 'platform') }}</li>{% endfor %}</ul>
-</section>
+  {% if topics %}
+  <section id="topics">
+    <h2>Followed topics</h2>
+    {% for t in topics %}
+    <div class="topic">
+      <h3>“{{ t.q }}” <span class="count">{% if t.n_news + t.n_projects %}{{ t.n_news + t.n_projects }} new{% else %}nothing new{% endif %}</span>
+        <a class="more" href="{{ url_for('search', q=t.q) }}">all results →</a></h3>
+      {% if t.news or t.projects %}
+      <ul class="plain digest">
+        {% for n in t.news %}<li><a href="{{ n.url }}" rel="noopener">{{ n.title }}</a>
+          <span class="desc"><span class="kind">{{ kind_label(n) }}</span> {{ n.source }} · {{ (n.published or n.fetched) | ago }}</span></li>{% endfor %}
+        {% for pr in t.projects %}<li><a href="{{ url_for('project_page', pid=pr.id) }}">{{ pr.full_name }}</a>
+          <span class="desc"><span class="kind">project</span> {{ 'new, ' if pr.is_new }}pushed {{ pr.pushed | ago }}{% if pr.description %} · {{ pr.description | truncate(90) }}{% endif %}</span></li>{% endfor %}
+      </ul>
+      {% if t.n_news > t.news|length %}<p class="hint"><a href="{{ url_for('news_page', q=t.q, kind='all') }}">{{ t.n_news - t.news|length }} more in the news</a></p>{% endif %}
+      {% if t.n_projects > t.projects|length %}<p class="hint"><a href="{{ url_for('projects_page', q=t.q, sort='recent') }}">{{ t.n_projects - t.projects|length }} more projects</a></p>{% endif %}
+      {% endif %}
+    </div>
+    {% endfor %}
+  </section>
+  {% endif %}
+
+  <section id="news">
+    <h2>News <span class="count">{{ n_news }}</span>
+      {% if n_news > shown %}<a class="more" href="{{ url_for('news_page') }}">{{ n_news - shown }} more →</a>{% endif %}</h2>
+    {{ day_list(news_days) }}
+    {% if not news_days %}<p class="empty">Nothing new{% if not pinned_nothing %} from your sources and platforms{% endif %} since {{ since | when }}.</p>{% endif %}
+  </section>
+
+  <section id="threads">
+    <h2>Forum threads <span class="count">{{ n_threads }}</span>
+      <a class="more" href="{{ url_for('news_page', kind='discussions') }}">all threads →</a></h2>
+    {{ day_list(thread_days) }}
+    {% if not thread_days %}<p class="empty">No thread with a new reply{% if not pinned_nothing %} from your forums and platforms{% endif %} since {{ since | when }}.</p>{% endif %}
+  </section>
+
+  {% if n_releases %}
+  <section id="releases">
+    <h2>Releases <span class="count">{{ n_releases }}</span>
+      <a class="more" href="{{ url_for('news_page', kind='releases') }}">{% if n_releases > releases|length %}{{ n_releases - releases|length }} more →{% else %}all releases →{% endif %}</a></h2>
+    <ul class="plain digest">{% for n in releases %}
+      <li><a href="{{ n.url }}" rel="noopener">{{ n.title }}</a> <span class="desc">{{ n.source }} · {{ (n.published or n.fetched) | ago }}</span></li>
+    {% endfor %}</ul>
+  </section>
+  {% endif %}
+
+  {% if sites %}
+  <section>
+    <h2>Pinned sites</h2>
+    <ul class="plain">{% for s in sites %}
+      <li><a href="{{ url_for('site_page', sid=s.id) }}">{{ s.title or s.host }}</a>
+        {% if s.fresh %}<span class="tag lead-tag">{{ s.fresh }} new page{{ 's' if s.fresh > 1 }} indexed</span>{% else %}<span class="desc">nothing new indexed</span>{% endif %}
+        {{ pin_button('site', s.id, 'site') }}</li>
+    {% endfor %}</ul>
+  </section>
+  {% endif %}
+
+  {% if projects %}
+  <section>
+    <h2>Pinned projects</h2>
+    <ul class="list">{% for pr in projects %}{{ project_item(pr, None, None, 'pushed since' if pr.fresh else None) }}{% endfor %}</ul>
+  </section>
+  {% endif %}
+</div>
+
+<aside class="my-side">
+  <section class="panel" id="follow">
+    <h2>Follow a topic</h2>
+    <p class="hint">Words to look for in news, forum threads, releases and projects. What is new about each one shows on this page.</p>
+    <form method="post" action="{{ url_for('my_watch') }}" class="mini-form">
+      <input type="hidden" name="back" value="{{ url_for('my_page') }}#topics">
+      <input name="q" placeholder="PiStorm, MUI, exFAT…" required minlength="2" maxlength="60" aria-label="Topic to follow">
+      <button>Follow</button>
+    </form>
+    {% if p.watch %}<div class="chips">{% for w in p.watch %}{{ word_chip(url_for('my_watch'), '#follow', w, 'Stop following') }}{% endfor %}</div>{% endif %}
+  </section>
+
+  <section class="panel" id="muted">
+    <h2>Mute words</h2>
+    <p class="hint">News, forum threads and releases with these words are hidden everywhere on the site.
+      “emul” also hides “emulator”.{% if muted_today %} <strong>{{ muted_today }}</strong> hidden since {{ since | when }}.{% endif %}</p>
+    <form method="post" action="{{ url_for('my_mute') }}" class="mini-form">
+      <input type="hidden" name="back" value="{{ url_for('my_page') }}#muted">
+      <input name="q" placeholder="A word or a few" required minlength="2" maxlength="40" aria-label="Word to mute">
+      <button>Mute</button>
+    </form>
+    {% if p.mute %}<div class="chips">{% for w in p.mute %}{{ word_chip(url_for('my_mute'), '#muted', w, 'Unmute') }}{% endfor %}</div>{% endif %}
+  </section>
+
+  <section class="panel" id="sources">
+    <h2>Sources and platforms</h2>
+    <p class="hint">Pin sources, platforms or both: the page shows what comes from a pinned source <em>or</em> is about a pinned
+      platform. Releases show when their source is pinned. Languages: the 🌐 button at the top.</p>
+    {% for label, names in groups %}{% if names %}
+    <h3>{{ label }}</h3>
+    <div class="chips">{% for x in names %}{{ chip('src', x, x) }}{% endfor %}</div>
+    {% endif %}{% endfor %}
+    <h3>Platforms</h3>
+    <div class="chips">{% for k, v in PLATFORM_LABELS.items() %}{{ chip('pf', k, v) }}{% endfor %}</div>
+  </section>
+
+  <section class="panel" id="add">
+    <h2>Add a source</h2>
+    <p class="hint">A news feed, a website, a forum, a repository on GitHub, GitLab or Codeberg. It is indexed for everyone at
+      the next refresh, and pinned for you as soon as it is in.</p>
+    <form method="post" action="{{ url_for('my_add') }}" class="mini-form">
+      <input name="url" type="url" placeholder="https://…" required aria-label="Address">
+      <button>Add</button>
+    </form>
+    {% if added %}<p class="ok">{{ added }} Pinned for you.</p>{% endif %}
+    {% if additions %}
+    <ul class="plain additions">{% for a in additions %}
+      <li><span class="break">{{ a.url }}</span>
+        <div class="{{ {'indexed': 'ok', 'rejected': 'fail'}.get(a.state, 'desc') }}">
+          {% if a.state == 'pending' %}<strong>Not indexed yet.</strong> {{ a.message }}
+            {% set m = next_refresh() %}{% if m is not none %} The next refresh is in about {{ m }} min.{% endif %}
+          {% elif a.state == 'accepted' %}<strong>Accepted.</strong> {{ a.message }}
+          {% elif a.state == 'indexed' %}<strong>Indexed.</strong> {{ a.message }} <a href="{{ a.link }}">See it</a>.
+          {% elif a.state == 'rejected' %}<strong>Not taken.</strong> {{ a.message }}
+          {% else %}{{ a.message }}{% endif %}</div></li>
+    {% endfor %}</ul>
+    {% endif %}
+  </section>
+</aside>
+</div>
 {% endblock %}

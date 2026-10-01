@@ -100,3 +100,11 @@ def test_newbb_replies_to_one_thread_make_one_line(conn):
     older = [dict(rows[0], url="https://www.amigans.net/modules/newbb/viewtopic.php?post_id=16", published="2026-09-29T00:00:00+00:00")]
     assert news.store(conn, older) == 0                        # an older post never replaces the newest one
     assert conn.execute("SELECT COUNT(*) FROM news WHERE url LIKE '%post_id=16'").fetchone()[0] == 0
+
+
+def test_morphos_team_dates_in_every_format():
+    page = """<story><headline>MorphOS 2.6 - Public Release</headline><p>text</p><date>10.10.10 10:10</date></story>
+    <story><headline>MorphOS 2.0 - Public Release Scheduled <br></headline>
+      <date style="margin-bottom: 10px;">April 1, 2008</date></story>"""
+    rows = scrape.morphos_team(page, {"name": "MorphOS Team"})
+    assert [r["published"][:10] for r in rows] == ["2010-10-10", "2008-04-01"]     # never undated, so never "today"

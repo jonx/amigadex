@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% from "_macros.html" import news_item, project_item, page_item with context %}
+{% from "_macros.html" import news_item, project_item, page_item, follow_button with context %}
 {% block title %}{{ q }} · Amigadex{% endblock %}
 {% block body %}
-<h1>Results for “{{ q }}”</h1>
+<h1>Results for “{{ q }}” {{ follow_button(q) }}</h1>
 <p class="callout">Looking for something to build, or checking nobody built it yet?
   <a href="{{ url_for('check_page', description=q) }}">Describe the idea</a> and Amigadex finds the closest projects by meaning, not only by these words.</p>
 <div class="cols">

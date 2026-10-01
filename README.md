@@ -162,22 +162,40 @@ The B1 plan has one core and 1.75 GB shared with the other apps on it. Keep
 crawl output in the container log (`az webapp log tail`, lines starting
 with `[scheduler]`) after the first real crawls.
 
-## My Amigadex: pins and a digest, without an account
+## My Amigadex: a digest of what you follow, account optional
 
-Readers who follow a few sources every morning do not want another
-account, nor a login through another site. `/my` is theirs: while
-browsing, they pin a news source, a platform, a community site or a
-project (the pin button next to each), and the page then shows what is
-new since their last visit from those pins only, grouped by day, titles
-only, with the same digest available as an Atom feed for their reader.
-Everything lives in one cookie on their browser (`amigadex`, base64 JSON,
-one year); the server stores nothing and knows nobody.
+Readers who follow the Amiga world every morning want one page that says
+what is new for them. `/my` is that page:
 
-They can also add a source by hand there, a feed, a site or a repository:
-what is already indexed is pinned on the spot; what is not goes through the
-same queue as `/submit`, is indexed for everyone at the next refresh, and
-the page says plainly where it stands (not indexed yet and when the next
-refresh is, accepted, indexed and pinned, or not taken and why).
+- **What is new since the last visit**: news, forum threads (one line per
+  thread) and releases, grouped by day, titles only. The line moves when a
+  new visit starts (more than two hours after the last one) or on "Mark all
+  as read", so a reload never empties the page; 24 h, 7 days and 30 days
+  windows are one click away.
+- **Pins**: news sources, forums, release feeds, platforms, community sites
+  and projects. The digest shows what comes from a pinned source *or* is
+  about a pinned platform; releases only from pinned release feeds. With
+  nothing pinned, it shows every source, which makes a useful first page.
+- **Followed topics**: up to 15 searches ("PiStorm", "MUI"...). Each shows
+  the news, threads, releases and projects that match it and are new since
+  the last visit. A search results page has a "Follow" button too.
+- **Muted words**: up to 30 words or phrases; news, threads and releases
+  that contain one are hidden everywhere the visitor reads news (home, news
+  page, digest), and the news page says how many it hid, with a link to
+  show them. "emul" also mutes "emulator".
+- **Add a source by hand**: what is already indexed is pinned on the spot;
+  what is not goes through the same queue as `/submit`, is indexed for
+  everyone at the next refresh, and the page says where it stands.
+- **An Atom feed** of the same digest, muted words included in its URL.
+
+Without an account, all of it lives in one cookie on the browser
+(`amigadex`, compressed JSON in base64url, one year, at most 3.8 KB; past
+that the page asks to sign in). Signed in with GitHub, the settings are also
+saved with the account (table `user_prefs`): every browser where the
+visitor signs in shows the same page, the cookie of a browser joins the
+account's settings at sign-in, and `/account` can delete them. A write from
+the site is copied back to the store about 30 seconds later, so it survives
+a restart even when no crawl writes back in between.
 
 ## Signing in and maintaining the site
 

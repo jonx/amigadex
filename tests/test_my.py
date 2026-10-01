@@ -9,14 +9,23 @@ def client_for(conn, monkeypatch):
 
 
 import base64
+import zlib
+
+OLD = "2000-01-01T00:00:00+00:00"
 
 
 def cookie(c):
     raw = c.get_cookie("amigadex")
-    return json.loads(base64.urlsafe_b64decode(raw.value + "=" * (-len(raw.value) % 4))) if raw else {}
+    if not raw:
+        return {}
+    v = raw.value
+    if v.startswith("z"):
+        return json.loads(zlib.decompress(base64.urlsafe_b64decode(v[1:] + "=" * (-len(v[1:]) % 4))))
+    return json.loads(base64.urlsafe_b64decode(v + "=" * (-len(v) % 4)))
 
 
 def set_prefs(c, **p):
+    """The cookie as an older version of the site wrote it (plain base64 JSON): still read."""
     data = {"src": [], "pf": [], "site": [], "proj": [], "seen": None, **p}
     c.set_cookie("amigadex", base64.urlsafe_b64encode(json.dumps(data).encode()).decode().rstrip("="))
 
@@ -24,39 +33,140 @@ def set_prefs(c, **p):
 def test_pins_live_in_a_cookie_only(filled, monkeypatch):
     c = client_for(filled, monkeypatch)
     r = c.get("/my")
-    assert r.status_code == 200 and b"without an account" in r.data and b"Sample" in r.data   # every source, to pin
+    assert r.status_code == 200 and b"kept in a cookie on this browser" in r.data and b"Sample" in r.data   # every source, to pin
     r = c.post("/pin", data={"kind": "src", "value": "Sample", "back": "/news"})
     assert r.status_code == 302 and r.location.endswith("/news")
     assert cookie(c)["src"] == ["Sample"]
+    assert c.get_cookie("amigadex").value.startswith("z")                    # compressed
     assert b"\xe2\x98\x85 pinned" in c.get("/news").data                       # the source shows as pinned on its items
     c.post("/pin", data={"kind": "pf", "value": "aros"})
     c.post("/pin", data={"kind": "src", "value": "Sample"})                     # toggle off
     assert cookie(c)["src"] == [] and cookie(c)["pf"] == ["aros"]
     assert c.post("/pin", data={"kind": "nope", "value": "x"}).status_code == 400
     assert c.post("/pin", data={"kind": "site", "value": "abc"}).status_code == 400
-    assert filled.execute("SELECT COUNT(*) FROM meta WHERE key LIKE '%pin%'").fetchone()[0] == 0   # nothing server-side
+    assert c.post("/pin", data={"kind": "src", "value": "x" * 300}).status_code == 400
+    assert filled.execute("SELECT COUNT(*) FROM user_prefs").fetchone()[0] == 0    # nothing server-side without an account
+    assert c.post("/pin", data={"kind": "src", "value": "Sample", "back": "//evil.example/"}).location == "/my"   # no open redirect
 
 
-def test_digest_shows_what_is_new_from_the_pins(filled, monkeypatch):
+def test_digest_shows_sources_or_platforms(filled, monkeypatch):
     c = client_for(filled, monkeypatch)
-    c.post("/pin", data={"kind": "src", "value": "Sample"})
+    filled.execute("INSERT INTO news (url, title, source, fetched, published) VALUES ('https://x/o', 'Other item', 'Other', "
+                   "'2026-09-22T00:00:00+00:00', '2026-09-22T00:00:00+00:00')")
+    filled.commit()
     pid = filled.execute("SELECT id FROM projects WHERE full_name='alice/exfat-handler'").fetchone()[0]
-    c.post("/pin", data={"kind": "proj", "value": str(pid)})
-    set_prefs(c, src=["Sample"], proj=[pid], seen="2020-01-01T00:00:00+00:00")   # last visit long ago
+    set_prefs(c, src=["Sample"], proj=[pid], seen=OLD)
     r = c.get("/my")
-    assert b"MorphOS 3.20" in r.data and b"digest" in r.data and b"alice/exfat-handler" in r.data
-    assert b"/news.atom?source=Sample" in r.data                               # the same digest for a feed reader
-    seen = cookie(c)["seen"]
-    assert seen
-    set_prefs(c, src=["Sample"], proj=[pid], seen="2030-01-01T00:00:00+00:00")
-    assert b"Nothing new from your sources" in c.get("/my").data              # already seen everything
-    # platforms narrow the digest
-    set_prefs(c, src=["Sample"], pf=["morphos"])
+    assert b"MorphOS 3.20" in r.data and b"Other item" not in r.data and b"alice/exfat-handler" in r.data
+    assert b"/news.atom?kind=all&amp;source=Sample" in r.data                        # the same digest for a feed reader
+    # a source OR a platform: Other's item comes in by its source, MorphOS news by its platform, PiStorm by neither
+    set_prefs(c, src=["Other"], pf=["morphos"], seen=OLD)
     r = c.get("/my")
-    assert b"MorphOS 3.20" in r.data and b"PiStorm" not in r.data
+    assert b"Other item" in r.data and b"MorphOS 3.20" in r.data and b"PiStorm firmware" not in r.data
+    assert b"either=1" in r.data
+    # nothing pinned: every source, with a word on how to narrow it
+    set_prefs(c, seen=OLD)
+    r = c.get("/my")
+    assert b"Other item" in r.data and b"PiStorm firmware" in r.data and b"shows every source for now" in r.data
     # a broken cookie is just an empty one
     c.set_cookie("amigadex", "{not json")
     assert c.get("/my").status_code == 200
+
+
+def test_new_since_the_last_visit_survives_a_reload(filled, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    c = client_for(filled, monkeypatch)
+    now = datetime.now(timezone.utc)
+    ten_min_ago = (now - timedelta(minutes=10)).isoformat()
+    set_prefs(c, src=["Sample"], seen=OLD, last=ten_min_ago)        # reading since OLD, still in the same visit
+    assert b"MorphOS 3.20" in c.get("/my").data
+    assert b"MorphOS 3.20" in c.get("/my").data                      # a reload keeps what is new
+    assert cookie(c)["seen"] == OLD and cookie(c)["last"] > ten_min_ago
+    # a new visit, hours later: what came before the previous visit is read
+    set_prefs(c, src=["Sample"], seen=OLD, last=(now - timedelta(hours=3)).isoformat())
+    r = c.get("/my")
+    assert b"MorphOS 3.20" not in r.data and b"Nothing new from your sources" in r.data
+    assert b"MorphOS 3.20" in c.get("/my?since=30d").data           # a wider window, on demand
+    # mark all as read
+    set_prefs(c, src=["Sample"], seen=OLD)
+    c.post("/my/read")
+    assert b"MorphOS 3.20" not in c.get("/my").data
+
+
+def test_followed_topics_and_muted_words(filled, monkeypatch):
+    c = client_for(filled, monkeypatch)
+    set_prefs(c, seen=OLD)
+    r = c.post("/my/watch", data={"q": "exfat", "back": "/my#topics"})
+    assert r.status_code == 302 and cookie(c)["watch"] == ["exfat"]
+    c.post("/my/watch", data={"q": "EXFAT"})                                   # once only
+    assert cookie(c)["watch"] == ["exfat"]
+    assert "error=" in c.post("/my/watch", data={"q": "x"}).location           # too short
+    r = c.get("/my").data.decode()
+    assert "Followed topics" in r and "“exfat”" in r
+    assert "exFAT handler now reads USB sticks" in r.split('id="news"')[0]      # a news item, under the topic
+    assert "alice/exfat-handler" in r.split('id="news"')[0]                    # and a project pushed since
+    assert "Following “exfat”" in c.get("/search?q=exfat").data.decode()       # followed from the search page too
+    c.post("/my/watch", data={"remove": "exfat"})
+    assert cookie(c)["watch"] == []
+    c.post("/my/watch", data={"q": "pistorm", "back": "/search?q=pistorm"})
+    assert cookie(c)["watch"] == ["pistorm"]
+    # muted words: hidden everywhere the visitor reads news, said so, and one click away
+    c.post("/my/mute", data={"q": "MorphOS"})
+    assert cookie(c)["mute"] == ["MorphOS"]
+    page = c.get("/news").data.decode()
+    assert "MorphOS 3.20" not in page and "1 item hidden by your muted words" in page
+    assert "MorphOS 3.20" in c.get("/news?unmuted=1").data.decode()
+    assert "MorphOS 3.20" not in c.get("/").data.decode()
+    assert "MorphOS 3.20" not in c.get("/my").data.decode()
+    assert "MorphOS 3.20" in c.get("/news.atom").data.decode()                  # a feed is the same for everyone
+    assert "MorphOS 3.20" not in c.get("/news.atom?mute=morphos").data.decode() # unless it says otherwise
+    c.post("/my/mute", data={"remove": "morphos"})
+    assert cookie(c)["mute"] == [] and "MorphOS 3.20" in c.get("/news").data.decode()
+
+
+def test_settings_follow_the_account(filled, monkeypatch):
+    c = client_for(filled, monkeypatch)
+    c.post("/pin", data={"kind": "src", "value": "Sample"})
+    c.post("/my/watch", data={"q": "exfat"})
+    with c.session_transaction() as s:                                          # signs in on this browser
+        s["user"] = {"login": "Visitor", "id": 7}
+    assert b"saved with your GitHub account" in c.get("/my").data
+    row = filled.execute("SELECT data FROM user_prefs WHERE login = 'visitor'").fetchone()
+    assert row and json.loads(row[0])["src"] == ["Sample"] and json.loads(row[0])["watch"] == ["exfat"]
+    # another browser: its own cookie joins what the account has
+    other = client_for(filled, monkeypatch)
+    other.post("/my/mute", data={"q": "pistorm"})
+    with other.session_transaction() as s:
+        s["user"] = {"login": "visitor", "id": 7}
+    page = other.get("/my").data.decode()
+    assert "“exfat”" in page and "★ Sample" in page
+    assert json.loads(filled.execute("SELECT data FROM user_prefs").fetchone()[0])["mute"] == ["pistorm"]
+    other.post("/my/watch", data={"q": "mui"})
+    assert "“mui”" in c.get("/my").data.decode()                                # the first browser sees it at once
+    # the account page says what is kept, and can delete it
+    with c.session_transaction() as s:
+        token = s.setdefault("csrf", "tok")
+    acc = c.get("/account").data.decode()
+    assert "2 followed topics" in acc and "1 muted word" in acc
+    assert c.post("/account/forget", data={}).status_code == 400                # needs the form's token
+    r = c.post("/account/forget", data={"csrf": token})
+    assert r.status_code == 302 and filled.execute("SELECT COUNT(*) FROM user_prefs WHERE data LIKE '%mui%'").fetchone()[0] == 0
+
+
+def test_a_cookie_never_outgrows_what_browsers_keep(filled, monkeypatch):
+    import random
+    import string
+    c = client_for(filled, monkeypatch)
+    rnd = random.Random(1)
+    refused = False
+    for _ in range(40):
+        value = "".join(rnd.choice(string.ascii_letters) for _ in range(190))
+        r = c.post("/pin", data={"kind": "src", "value": value})
+        if "error=" in (r.location or ""):
+            refused = True
+            break
+    assert refused and len(c.get_cookie("amigadex").value) <= 3800
+    assert "Sign in with GitHub to keep more" in c.get(r.location).data.decode()
 
 
 def test_news_page_takes_several_sources(filled):

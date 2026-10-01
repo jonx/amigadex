@@ -146,6 +146,6 @@ def test_plain_visitor_is_told_sign_in_changes_nothing_yet(filled, monkeypatch):
     assert r.status_code == 302 and r.location.endswith("/account")          # not back to the page: to their own page
     r = c.get("/account")
     assert b"Nothing here for now" in r.data and b"visitor" in r.data and b"/admin" not in r.data
-    assert b"nothing more to see yet" in c.get("/").data and b'href="/account"' in c.get("/").data
+    assert b"saved with your account" in c.get("/").data and b'href="/account"' in c.get("/").data
     c.post("/logout", data={})
     assert c.get("/account").status_code == 302                              # signed out: sent to sign in

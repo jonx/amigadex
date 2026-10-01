@@ -3,10 +3,11 @@
 import base64
 import json
 import os
+import zlib
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 
-from flask import Flask, abort, g, jsonify, make_response, redirect, render_template, request, url_for
+from flask import Flask, abort, g, jsonify, make_response, redirect, render_template, request, session, url_for
 from markupsafe import Markup, escape
 from werkzeug.middleware.proxy_fix import ProxyFix
 
@@ -134,6 +135,36 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
             return f"{days // 30} months ago"
         return f"{days // 365} years ago"
 
+    @app.template_filter("when")
+    def when(iso):
+        """A moment people can place: "today at 14:02", "yesterday at 09:10", "Mon 28 Sep" (UTC)."""
+        try:
+            then = datetime.fromisoformat((iso or "").replace("Z", "+00:00"))
+        except ValueError:
+            return iso or ""
+        then = then if then.tzinfo else then.replace(tzinfo=timezone.utc)
+        then = then.astimezone(timezone.utc)
+        days = (datetime.now(timezone.utc).date() - then.date()).days
+        if days == 0:
+            return f"today at {then:%H:%M} UTC"
+        if days == 1:
+            return f"yesterday at {then:%H:%M} UTC"
+        return f"{then:%a %d %b}" if days < 300 else f"{then:%d %b %Y}"
+
+    @app.template_filter("day")
+    def day_label(iso_day):
+        """A day heading: "Today", "Yesterday", "Tue 29 Sep"."""
+        try:
+            d = datetime.fromisoformat((iso_day or "")[:10]).date()
+        except ValueError:
+            return iso_day or ""
+        days = (datetime.now(timezone.utc).date() - d).days
+        return "Today" if days == 0 else "Yesterday" if days == 1 else f"{d:%a %d %b}" if days < 300 else f"{d:%d %b %Y}"
+
+    @app.template_filter("dict_without")
+    def dict_without(args, key):
+        return {k: v for k, v in args.items() if k != key}
+
     @app.template_filter("pager_args")
     def pager_args(args, page):
         return urlencode({**{k: v for k, v in args.items() if k != "page"}, "page": page})
@@ -157,30 +188,38 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
 
     NEWS_KINDS = {"news": "n.kind = ''", "releases": "n.kind = 'releases'", "discussions": "n.kind = 'discussions'", "all": None}
 
-    def search_news(q="", platform="", source="", page=1, limit=PAGE, kind="news", language="", by_date=False, personal=True):
-        """`personal`: apply the visitor's hidden languages (their cookie). Feeds pass False: a reader sends no cookie,
-        and a feed must mean the same thing for everyone."""
+    def search_news(q="", platform="", source="", page=1, limit=PAGE, kind="news", language="", by_date=False,
+                    personal=True, muted=True, mute=(), either=False):
+        """`personal`: apply the visitor's own filters (hidden languages, and muted words unless `muted` is False).
+        Feeds pass False: a reader sends no cookie, and a feed must mean the same thing for everyone; a feed
+        carries its muted words in its URL instead (`mute`). `platform` and `source` take one value or a list;
+        with `either`, an item matches the sources or the platforms (the digest), otherwise both."""
         where, params = [], {}
         if NEWS_KINDS.get(kind, NEWS_KINDS["news"]):
             where.append(NEWS_KINDS.get(kind, NEWS_KINDS["news"]))
         if language:
             where.append("n.language = :lang")
             params["lang"] = language
-        elif personal and hidden_languages():
-            hidden = hidden_languages()
-            where.append("n.language NOT IN (" + ",".join(f":nl{i}" for i in range(len(hidden))) + ")")
-            params.update({f"nl{i}": x for i, x in enumerate(hidden)})
+        if personal:
+            where += personal_where(params, languages=not language, muted=muted)
+        elif mute and mute_query(mute):
+            where.append("n.id NOT IN (SELECT rowid FROM news_fts WHERE news_fts MATCH :mute)")
+            params["mute"] = mute_query(mute)
         if q:
             where.append("n.id IN (SELECT rowid FROM news_fts WHERE news_fts MATCH :q)")
             params["q"] = db.fts_query(q)
-        if platform:
-            where.append("(' ' || n.platforms || ' ') LIKE :pl")
-            params["pl"] = f"% {platform} %"
+        platforms = [platform] if isinstance(platform, str) else list(platform or [])
+        platforms = [x for x in platforms if x]
         sources = [source] if isinstance(source, str) else list(source or [])
         sources = [x for x in sources if x]
-        if sources:
-            where.append("n.source IN (" + ",".join(f":src{i}" for i in range(len(sources))) + ")")
-            params.update({f"src{i}": x for i, x in enumerate(sources)})
+        by_platform = "(" + " OR ".join(f"(' ' || n.platforms || ' ') LIKE :pl{i}" for i in range(len(platforms))) + ")"
+        by_source = "n.source IN (" + ",".join(f":src{i}" for i in range(len(sources))) + ")"
+        params.update({f"pl{i}": f"% {x} %" for i, x in enumerate(platforms)})
+        params.update({f"src{i}": x for i, x in enumerate(sources)})
+        if either and platforms and sources:
+            where.append(f"({by_source} OR {by_platform})")
+        else:
+            where += ([by_platform] if platforms else []) + ([by_source] if sources else [])
         sql_where = ("WHERE " + " AND ".join(where)) if where else ""
         if q and not params["q"]:
             return [], 0
@@ -413,12 +452,16 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
 
     # ---------------------------------------------------------------- pins
     #
-    # "My Amigadex" lives in one cookie on the visitor's browser: pinned sources, platforms, sites and projects,
-    # and when they last read their digest. Nothing is stored on the server and no account is involved.
+    # "My Amigadex": pinned sources, platforms, sites and projects, followed topics, muted words, hidden languages,
+    # and when the visitor last read their digest. Without an account it all lives in one cookie on the browser;
+    # signed in, it is saved with the account too, so every browser where they sign in shows the same.
 
     PIN_KINDS = {"src": "source", "pf": "platform", "site": "site", "proj": "project", "wait": "addition"}
-    PREF_LISTS = list(PIN_KINDS) + ["nolang"]           # nolang: languages the visitor hid from the site
-    PIN_COOKIE, PIN_MAX = "amigadex", 40
+    TEXT_LISTS = {"watch": (15, 60), "mute": (30, 40)}   # followed topics, muted words: (how many, how long)
+    PREF_LISTS = list(PIN_KINDS) + ["nolang"] + list(TEXT_LISTS)   # nolang: languages the visitor hid from the site
+    PREF_TIMES = ("seen", "last")      # seen: the digest shows what came after it; last: the visitor's last request to /my
+    PIN_COOKIE, PIN_MAX, COOKIE_MAX = "amigadex", 40, 3800
+    SESSION_GAP = timedelta(hours=2)   # a visit to /my after this long is a new visit: what was new is now read
     LANGUAGE_NAMES = {"en": "English", "de": "Deutsch", "fr": "Français", "cs": "Čeština", "pl": "Polski", "it": "Italiano",
                       "es": "Español", "pt": "Português", "nl": "Nederlands", "sv": "Svenska", "hu": "Magyar", "ru": "Русский"}
 
@@ -433,24 +476,114 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
     def _refresh():
         return {"next_refresh": next_refresh_minutes}
 
+    def clean_prefs(data):
+        """Whatever came from a cookie or the database, reduced to the known keys and sane sizes."""
+        data = data if isinstance(data, dict) else {}
+        p = {}
+        for k in PREF_LISTS:
+            items = data.get(k) if isinstance(data.get(k), list) else []
+            p[k] = [x for x in items if isinstance(x, (str, int)) and not isinstance(x, bool)][:PIN_MAX]
+        for k, (most, size) in TEXT_LISTS.items():
+            out = []
+            for x in p[k]:
+                x = " ".join(str(x).split())[:size]
+                if x and x.lower() not in (o.lower() for o in out):
+                    out.append(x)
+            p[k] = out[:most]
+        for k in PREF_TIMES:
+            p[k] = data.get(k) if isinstance(data.get(k), str) else None
+        if p["last"] is None and p["seen"]:       # a cookie from before "last": its "seen" was the last visit
+            p["last"] = p["seen"]
+        return p
+
+    def encode_prefs(p):
+        # compressed, then base64url: free of the quotes and commas cookie syntax would mangle, and small
+        return "z" + base64.urlsafe_b64encode(zlib.compress(json.dumps(p, separators=(",", ":")).encode(), 9)).decode().rstrip("=")
+
+    def decode_prefs(raw):
+        if not raw:
+            return {}
+        try:
+            body = base64.urlsafe_b64decode(raw[1:] + "=" * (-len(raw[1:]) % 4)) if raw.startswith("z") else None
+            data = zlib.decompress(body) if body is not None else base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4))
+            return json.loads(data.decode())
+        except (ValueError, UnicodeDecodeError, zlib.error):
+            return {}
+
+    def saved_prefs(login):
+        row = conn().execute("SELECT data FROM user_prefs WHERE login = ?", (login.lower(),)).fetchone()
+        if not row:
+            return None
+        try:
+            return clean_prefs(json.loads(row[0]))
+        except ValueError:
+            return None
+
+    def save_prefs(login, p, persist=True):
+        conn().execute("""INSERT INTO user_prefs (login, data, updated) VALUES (?, ?, ?)
+                          ON CONFLICT(login) DO UPDATE SET data = excluded.data, updated = excluded.updated""",
+                       (login.lower(), json.dumps(p, separators=(",", ":")), datetime.now(timezone.utc).isoformat()))
+        conn().commit()
+        if persist:
+            persist_soon()
+
+    def merge_prefs(account, browser):
+        """Signing in on a browser: what the account had, plus what this browser's cookie had."""
+        out = {k: account[k] + [x for x in browser[k] if x not in account[k]] for k in PREF_LISTS}
+        out.update({k: account[k] or browser[k] for k in PREF_TIMES})
+        return clean_prefs(out)
+
+    persist_state = {"timer": None}
+
+    def persist_soon(delay=30):
+        """Write the working copy back to the store shortly, so a write made from the site survives a restart
+        even when no crawl writes back in the meantime. Several writes within the delay make one write-back."""
+        if not db.is_store(app.config["STORE"]) or persist_state["timer"] is not None:
+            return
+        import threading
+
+        def run():
+            persist_state["timer"] = None
+            db.sync_back(app.config["STORE"], log=lambda m: print(m, flush=True))
+
+        t = threading.Timer(delay, run)
+        t.daemon = True
+        persist_state["timer"] = t
+        t.start()
+
     def prefs():
         if "prefs" not in g:
-            try:
-                raw = request.cookies.get(PIN_COOKIE, "")
-                data = json.loads(base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)).decode()) if raw else {}
-                data = data if isinstance(data, dict) else {}
-            except (ValueError, UnicodeDecodeError):
-                data = {}
-            g.prefs = {k: [x for x in data.get(k, []) if isinstance(x, (str, int))][:PIN_MAX] for k in PREF_LISTS}
-            g.prefs["seen"] = data.get("seen") if isinstance(data.get("seen"), str) else None
+            local = clean_prefs(decode_prefs(request.cookies.get(PIN_COOKIE, "")))
+            user = auth.current_user()
+            if user:
+                saved = saved_prefs(user["login"])
+                if saved is None or not session.get("prefs_merged"):
+                    # first request after signing in: this browser's settings join the account's
+                    g.prefs = merge_prefs(saved, local) if saved else local
+                    save_prefs(user["login"], g.prefs)
+                    session["prefs_merged"] = True
+                else:
+                    g.prefs = saved
+            else:
+                g.prefs = local
+            g.prefs_loaded = json.dumps({k: g.prefs[k] for k in PREF_LISTS}, sort_keys=True)
         return g.prefs
 
     def with_prefs(response, p):
-        # base64url keeps the cookie free of quotes and commas, which cookie syntax would otherwise mangle
-        raw = base64.urlsafe_b64encode(json.dumps(p, separators=(",", ":")).encode()).decode().rstrip("=")
-        response.set_cookie(PIN_COOKIE, raw, max_age=365 * 86400, samesite="Lax",
-                            httponly=True, secure=app.config["SESSION_COOKIE_SECURE"])
+        """Keep the settings: in the account when signed in, and in the cookie (when they fit in one)."""
+        user = auth.current_user()
+        if user:
+            # the time of a visit alone is not worth a write-back of the whole database to the store
+            changed = json.dumps({k: p[k] for k in PREF_LISTS}, sort_keys=True) != g.get("prefs_loaded")
+            save_prefs(user["login"], p, persist=changed)
+        raw = encode_prefs(p)
+        if len(raw) <= COOKIE_MAX:
+            response.set_cookie(PIN_COOKIE, raw, max_age=365 * 86400, samesite="Lax",
+                                httponly=True, secure=app.config["SESSION_COOKIE_SECURE"])
         return response
+
+    def fits_in_cookie(p):
+        return auth.current_user() is not None or len(encode_prefs(p)) <= COOKIE_MAX
 
     def pinned(kind, value):
         return value in prefs().get(kind, [])
@@ -465,9 +598,32 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
     def hidden_languages():
         return [x for x in prefs()["nolang"] if isinstance(x, str)]
 
+    def mute_query(words):
+        """One FTS5 query matching any muted word or phrase in a title or a summary ("emul" mutes "emulator")."""
+        parts = []
+        for w in words:
+            tokens = "".join(c if c.isalnum() else " " for c in w).split()
+            if tokens:
+                parts.append('"' + " ".join(tokens) + '"*')
+        return "{title summary} : (" + " OR ".join(parts) + ")" if parts else ""
+
+    def personal_where(params, languages=True, muted=True):
+        """The visitor's own filters on the news table (alias n): hidden languages, muted words."""
+        out = []
+        hidden = hidden_languages() if languages else []
+        if hidden:
+            out.append("n.language NOT IN (" + ",".join(f":nl{i}" for i in range(len(hidden))) + ")")
+            params.update({f"nl{i}": x for i, x in enumerate(hidden)})
+        mq = mute_query(prefs()["mute"]) if muted else ""
+        if mq:
+            out.append("n.id NOT IN (SELECT rowid FROM news_fts WHERE news_fts MATCH :mute)")
+            params["mute"] = mq
+        return out
+
     @app.context_processor
     def _pins():
-        return {"pinned": pinned, "prefs": prefs, "languages_present": languages_present, "hidden_languages": hidden_languages}
+        return {"pinned": pinned, "prefs": prefs, "languages_present": languages_present, "hidden_languages": hidden_languages,
+                "watched": lambda q: (q or "").strip().lower() in (w.lower() for w in prefs()["watch"])}
 
     @app.route("/languages", methods=["POST"])
     def set_languages():
@@ -477,10 +633,14 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
         p["nolang"] = [code for code, _ in languages_present() if code not in shown]
         return with_prefs(back("/"), p)
 
+    def too_big():
+        return redirect(url_for("my_page", error="That is more than a cookie can hold. Sign in with GitHub to keep "
+                                                 "more: your settings are then saved with your account."))
+
     @app.route("/pin", methods=["POST"])
     def pin():
         kind, value = request.form.get("kind", ""), request.form.get("value", "").strip()
-        if kind not in PIN_KINDS or not value:
+        if kind not in PIN_KINDS or not value or len(value) > 200:
             abort(400)
         if kind in ("site", "proj"):
             if not value.isdigit():
@@ -492,7 +652,43 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
             items.remove(value)
         elif len(items) < PIN_MAX:
             items.append(value)
+            if not fits_in_cookie(p):
+                return too_big()
         return with_prefs(back(url_for("my_page")), p)
+
+    def edit_text_list(key, anchor):
+        """Add (field `q`) or remove (field `remove`) a followed topic or a muted word."""
+        p = prefs()
+        most, size = TEXT_LISTS[key]
+        remove = request.form.get("remove", "").strip().lower()
+        if remove:
+            p[key] = [x for x in p[key] if x.lower() != remove]
+        else:
+            q = " ".join(request.form.get("q", "").split())[:size]
+            if len(q) < 2:
+                return redirect(url_for("my_page", error="Type at least two letters.") + anchor)
+            if q.lower() not in (x.lower() for x in p[key]):
+                if len(p[key]) >= most:
+                    return redirect(url_for("my_page", error=f"{most} at most: remove one first.") + anchor)
+                p[key].append(q)
+                if not fits_in_cookie(p):
+                    return too_big()
+        return with_prefs(back(url_for("my_page") + anchor), p)
+
+    @app.route("/my/watch", methods=["POST"])
+    def my_watch():
+        return edit_text_list("watch", "#topics")
+
+    @app.route("/my/mute", methods=["POST"])
+    def my_mute():
+        return edit_text_list("mute", "#muted")
+
+    @app.route("/my/read", methods=["POST"])
+    def my_read():
+        """Mark all as read: the digest starts again from now."""
+        p = prefs()
+        p["seen"] = p["last"] = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+        return with_prefs(redirect(url_for("my_page")), p)
 
     @app.route("/my/add", methods=["POST"])
     def my_add():
@@ -501,16 +697,17 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
         try:
             added = submit.add(conn(), request.form.get("url", ""), "added from My Amigadex", "", config_news_feeds())
         except submit.SubmissionError as exc:
-            return with_prefs(redirect(url_for("my_page", error=str(exc))), p)
+            return with_prefs(redirect(url_for("my_page", error=str(exc)) + "#add"), p)
+        persist_soon()
         if isinstance(added, dict) and added.get("pin"):
             kind, value = added["pin"]
             if value not in p[kind] and len(p[kind]) < PIN_MAX:
                 p[kind].append(value)
-            return with_prefs(redirect(url_for("my_page", added=added["message"])), p)
+            return with_prefs(redirect(url_for("my_page", added=added["message"]) + "#add"), p)
         url = added["url"]
         if url not in p["wait"] and len(p["wait"]) < 20:
             p["wait"].append(url)
-        return with_prefs(redirect(url_for("my_page")), p)
+        return with_prefs(redirect(url_for("my_page") + "#add"), p)
 
     def additions(p):
         """Each address the visitor added, with where it stands; an indexed one becomes a pin and leaves the list."""
@@ -540,27 +737,107 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
                 out.append({"url": url, "kind": kind, "state": "accepted", "message": sub["message"]})
         return out
 
-    @app.route("/my")
-    def my_page():
-        """The visitor's digest: what is new since their last visit, from what they pinned; and the pins themselves."""
-        p = prefs()
-        added_now = additions(p)
-        now = datetime.now(timezone.utc).replace(microsecond=0)
-        since = p["seen"] or (now - timedelta(days=14)).isoformat()     # two weeks on a first visit
-        sources, platforms = p["src"], p["pf"]
-        news_rows = conn().execute(
-            f"""SELECT * FROM news WHERE kind IN ('', 'discussions') AND COALESCE(published, fetched) > ?
-                {"AND source IN (" + ",".join("?" * len(sources)) + ")" if sources else ""}
-                {"AND (" + " OR ".join("(' ' || platforms || ' ') LIKE ?" for _ in platforms) + ")" if platforms else ""}
-                {"AND language NOT IN (" + ",".join("?" * len(hidden_languages())) + ")" if hidden_languages() else ""}
-                ORDER BY date(COALESCE(published, fetched)) DESC, weight DESC, COALESCE(published, fetched) DESC LIMIT 200""",
-            [since, *sources, *[f"% {x} %" for x in platforms], *hidden_languages()]).fetchall()
+    WINDOWS = {"24h": timedelta(hours=24), "7d": timedelta(days=7), "30d": timedelta(days=30)}
+    DIGEST_SHOWN, RELEASES_SHOWN = 30, 12           # releases are file names, many a day: a short list is enough
+
+    def reading_window(p, now):
+        """Where the digest starts. "What is new since my last visit" must not empty itself on a reload: the line
+        moves only when a new visit starts (more than SESSION_GAP after the last request) or on "mark all as read"."""
+        def parse(x):
+            try:
+                return datetime.fromisoformat(x) if x else None
+            except ValueError:
+                return None
+        last = parse(p["last"])
+        if last and now - last > SESSION_GAP:
+            p["seen"] = p["last"]
+        p["last"] = now.isoformat()
+        seen = parse(p["seen"])
+        return seen or now - timedelta(days=7)          # a first visit: the last week
+
+    def digest_news(p, since, kind):
+        """News items of one kind since `since`, from the pinned sources or about the pinned platforms (either one).
+        Nothing pinned: every source, which makes a useful first page. Releases: only from pinned sources."""
+        params = {"since": since, "kind": kind}
+        where = ["n.kind = :kind", "COALESCE(n.published, n.fetched) > :since"]
+        either = []
+        if p["src"]:
+            either.append("n.source IN (" + ",".join(f":s{i}" for i in range(len(p["src"]))) + ")")
+            params.update({f"s{i}": x for i, x in enumerate(p["src"])})
+        if p["pf"] and kind != "releases":
+            either.append("(" + " OR ".join(f"(' ' || n.platforms || ' ') LIKE :pf{i}" for i in range(len(p["pf"]))) + ")")
+            params.update({f"pf{i}": f"% {x} %" for i, x in enumerate(p["pf"])})
+        if either:
+            where.append("(" + " OR ".join(either) + ")")
+        elif kind == "releases":
+            return [], 0
+        where += personal_where(params)
+        sql_where = " AND ".join(where)
+        total = conn().execute(f"SELECT COUNT(*) FROM news n WHERE {sql_where}", params).fetchone()[0]
+        rows = conn().execute(
+            f"""SELECT n.* FROM news n WHERE {sql_where}
+                ORDER BY date(COALESCE(n.published, n.fetched)) DESC, n.weight DESC, COALESCE(n.published, n.fetched) DESC
+                LIMIT {DIGEST_SHOWN}""", params).fetchall()
+        return rows, total
+
+    def by_day(rows):
         days = []
-        for n in news_rows:
+        for n in rows:
             day = (n["published"] or n["fetched"])[:10]
             if not days or days[-1]["day"] != day:
                 days.append({"day": day, "news": []})
             days[-1]["news"].append(n)
+        return days
+
+    def topic_digest(q, since):
+        """What is new about one followed topic: news, forum threads and releases that match it, and projects
+        that match it by name, description or topics and were created or pushed since."""
+        fq = db.fts_query(q)
+        if not fq:
+            return {"q": q, "news": [], "n_news": 0, "projects": [], "n_projects": 0}
+        params = {"q": fq, "since": since}
+        where = ["n.id IN (SELECT rowid FROM news_fts WHERE news_fts MATCH :q)",
+                 "COALESCE(n.published, n.fetched) > :since"] + personal_where(params)
+        sql_where = " AND ".join(where)
+        n_news = conn().execute(f"SELECT COUNT(*) FROM news n WHERE {sql_where}", params).fetchone()[0]
+        news_rows = conn().execute(f"""SELECT n.* FROM news n WHERE {sql_where}
+                                       ORDER BY COALESCE(n.published, n.fetched) DESC LIMIT 6""", params).fetchall()
+        pq = {"pq": "{name description topics} : (" + fq + ")", "since": since}
+        pwhere = """p.id IN (SELECT rowid FROM projects_fts WHERE projects_fts MATCH :pq) AND p.archived = 0
+                    AND (p.created > :since OR p.pushed > :since)"""
+        n_projects = conn().execute(f"SELECT COUNT(*) FROM projects p WHERE {pwhere}", pq).fetchone()[0]
+        project_rows = conn().execute(f"""SELECT p.*, (p.created > :since) AS is_new FROM projects p WHERE {pwhere}
+                                          ORDER BY p.pushed DESC LIMIT 4""", pq).fetchall()
+        return {"q": q, "news": news_rows, "n_news": n_news, "projects": project_rows, "n_projects": n_projects}
+
+    def sources_by_kind():
+        """Every source, grouped as the digest shows them: news sites, forums, release feeds."""
+        groups = {"": [], "discussions": [], "releases": []}
+        known = set()
+        for name, kind in conn().execute("SELECT source, MIN(kind) FROM news GROUP BY source ORDER BY source COLLATE NOCASE"):
+            groups.get(kind, groups[""]).append(name)
+            known.add(name)
+        # a pin must always be visible, to be removable: a source added by hand may have no item of its own yet
+        waiting = [x for x in prefs()["src"] if x not in known]
+        return [("News sites", groups[""]), ("Forums", groups["discussions"]), ("Releases", groups["releases"]),
+                ("Pinned, nothing indexed under this name yet", waiting)]
+
+    @app.route("/my")
+    def my_page():
+        """The visitor's digest: what is new since their last visit, from what they pinned and follow."""
+        p = prefs()
+        added_now = additions(p)
+        now = datetime.now(timezone.utc).replace(microsecond=0)
+        window = request.args.get("since", "")
+        since_dt = reading_window(p, now)
+        if window in WINDOWS:
+            since_dt = now - WINDOWS[window]
+        since = since_dt.isoformat()
+        news_rows, n_news = digest_news(p, since, "")
+        thread_rows, n_threads = digest_news(p, since, "discussions")
+        release_rows, n_releases = digest_news(p, since, "releases")
+        release_rows = release_rows[:RELEASES_SHOWN]
+        topics = [topic_digest(q, since) for q in p["watch"]]
         sites_rows = projects_rows = []
         if p["site"]:
             marks = ",".join("?" * len(p["site"]))
@@ -574,13 +851,22 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
                 f"""SELECT p.*, (p.pushed > ?) AS fresh,
                            (SELECT COUNT(*) FROM overlaps o WHERE o.a = p.id OR o.b = p.id) AS overlap_count
                     FROM projects p WHERE p.id IN ({marks}) ORDER BY p.pushed DESC""", [since, *p["proj"]]).fetchall()
-        all_sources = [r[0] for r in conn().execute("SELECT DISTINCT source FROM news WHERE kind IN ('', 'discussions') ORDER BY source")]
-        feed_args = [("source", x) for x in sources] + [("platform", x) for x in platforms]
+        muted_today = 0
+        if p["mute"]:
+            params = {"since": since, "mute": mute_query(p["mute"])}
+            muted_today = conn().execute(
+                """SELECT COUNT(*) FROM news n WHERE COALESCE(n.published, n.fetched) > :since
+                   AND n.id IN (SELECT rowid FROM news_fts WHERE news_fts MATCH :mute)""", params).fetchone()[0]
+        feed_args = [("source", x) for x in p["src"]] + [("platform", x) for x in p["pf"]] + [("mute", x) for x in p["mute"]]
+        if p["src"] and p["pf"]:
+            feed_args.append(("either", "1"))
         resp = make_response(render_template(
-            "my.html", days=days, since=since, sites=sites_rows, projects=projects_rows, all_sources=all_sources,
-            feed_url=url_for("news_feed", fmt="atom") + ("?" + urlencode(feed_args) if feed_args else ""),
-            n_news=len(news_rows), additions=added_now, error=request.args.get("error"), added=request.args.get("added")))
-        p["seen"] = now.isoformat()
+            "my.html", p=p, since=since, window=window, news_days=by_day(news_rows), n_news=n_news,
+            thread_days=by_day(thread_rows), n_threads=n_threads, releases=release_rows, n_releases=n_releases,
+            topics=topics, sites=sites_rows, projects=projects_rows, groups=sources_by_kind(), muted_today=muted_today,
+            feed_url=url_for("news_feed", fmt="atom") + "?" + urlencode([("kind", "all")] + feed_args),
+            additions=added_now, error=request.args.get("error"), added=request.args.get("added"),
+            shown=DIGEST_SHOWN, releases_shown=RELEASES_SHOWN, pinned_nothing=not (p["src"] or p["pf"])))
         return with_prefs(resp, p)
 
     # --------------------------------------------------------------- pages
@@ -683,7 +969,26 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
     def account_page():
         if not auth.current_user():
             return redirect(url_for("login", next="/account")) if auth.enabled() else abort(404)
-        return render_template("account.html", mine=my_projects())
+        p = prefs()
+        counts = {"pins": sum(len(p[k]) for k in ("src", "pf", "site", "proj")), "topics": len(p["watch"]),
+                  "muted": len(p["mute"]), "languages": len(p["nolang"])}
+        return render_template("account.html", mine=my_projects(), counts=counts, forgotten=request.args.get("forgotten"))
+
+    @app.route("/account/forget", methods=["POST"])
+    def forget_settings():
+        """Delete the My Amigadex settings saved with the account; this browser's cookie is cleared too."""
+        user = auth.current_user()
+        if not user:
+            abort(403)
+        auth.check_csrf()
+        conn().execute("DELETE FROM user_prefs WHERE login = ?", (user["login"].lower(),))
+        conn().commit()
+        persist_soon()
+        session.pop("prefs_merged", None)
+        resp = redirect(url_for("account_page", forgotten="1"))
+        resp.delete_cookie(PIN_COOKIE)
+        g.pop("prefs", None)
+        return resp
 
     @app.route("/favicon.ico")
     def favicon():
@@ -702,13 +1007,18 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
         a = request.args
         page = page_arg()
         kind = a.get("kind") if a.get("kind") in NEWS_KINDS else "news"
-        rows, total = search_news(a.get("q", "").strip(), a.get("platform", ""), a.get("source", ""), page, kind=kind,
-                                  language=a.get("language", ""))
+        unmuted = a.get("unmuted") == "1"
+        query = (a.get("q", "").strip(), a.get("platform", ""), a.get("source", ""))
+        rows, total = search_news(*query, page, kind=kind, language=a.get("language", ""), muted=not unmuted)
+        muted = 0
+        if prefs()["mute"] and not unmuted and not g.get("by_meaning"):
+            muted = search_news(*query, 1, 1, kind=kind, language=a.get("language", ""), muted=False)[1] - total
         sources = [r[0] for r in conn().execute("SELECT DISTINCT source FROM news WHERE kind = ? ORDER BY source",
                                                  ({"releases": "releases", "discussions": "discussions"}.get(kind, ""),))]
         languages = [r[0] for r in conn().execute("SELECT DISTINCT language FROM news WHERE language != '' ORDER BY language")]
         return render_template("news.html", rows=rows, total=total, page=page, pages=-(-total // PAGE),
-                               sources=sources, languages=languages, args=a, by_meaning=g.get("by_meaning"), kind=kind)
+                               sources=sources, languages=languages, args=a, by_meaning=g.get("by_meaning"), kind=kind,
+                               muted=muted, unmuted=unmuted)
 
     @app.route("/projects")
     def projects_page():
@@ -812,7 +1122,8 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
 
     def back(default="/"):
         ref = request.form.get("back") or request.referrer or default
-        return redirect(ref if ref.startswith("/") or ref.startswith(request.host_url) else default)
+        local = ref.startswith("/") and not ref.startswith("//") and not ref.startswith("/\\")   # "//host" leaves the site
+        return redirect(ref if local or ref.startswith(request.host_url) else default)
 
     @app.route("/admin")
     @auth.admin_required
@@ -927,17 +1238,18 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
     @app.route("/news.<any(atom, rss):fmt>")
     def news_feed(fmt):
         a = request.args
-        q, platform, source = a.get("q", "").strip(), a.get("platform", ""), a.getlist("source")
+        q, platform, source = a.get("q", "").strip(), [x for x in a.getlist("platform") if x], a.getlist("source")
         kind = a.get("kind") if a.get("kind") in NEWS_KINDS else "news"
-        rows, _ = search_news(q, platform, source, 1, FEED_ITEMS, kind=kind, language=a.get("language", ""), personal=False)
-        what = describe([f"“{q}”" if q else "", PLATFORM_LABELS.get(platform, platform), ", ".join(source), a.get("language", ""),
+        rows, _ = search_news(q, platform, source, 1, FEED_ITEMS, kind=kind, language=a.get("language", ""), personal=False,
+                              mute=a.getlist("mute"), either=a.get("either") == "1")
+        what = describe([f"“{q}”" if q else "", ", ".join(PLATFORM_LABELS.get(x, x) for x in platform), ", ".join(source), a.get("language", ""),
                          {"releases": "releases", "discussions": "discussions", "all": "news, releases and discussions"}.get(kind, "")])
         entries = [{"id": n["url"], "title": n["title"], "link": n["url"], "updated": n["published"] or n["fetched"],
                     "summary": n["summary"], "author": n["source"],
                     "categories": [PLATFORM_LABELS.get(t, t) for t in n["platforms"].split()]} for n in rows]
         return feed_response("news", fmt, f"Amigadex news{': ' + what if what else ''}",
                              request.host_url.rstrip("/") + url_for("news_page", **{k: v for k, v in a.items() if v}),
-                             entries, "Amiga news from every site, in one feed. Filter with ?q=, ?platform=, ?source=.")
+                             entries, "Amiga news from every site, in one feed. Filter with ?q=, ?platform=, ?source=, ?mute=.")
 
     @app.route("/projects.<any(atom, rss):fmt>")
     def projects_feed(fmt):

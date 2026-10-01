@@ -240,6 +240,14 @@ CREATE TABLE IF NOT EXISTS project_flags (
     PRIMARY KEY (project_id, flag)
 );
 
+-- My Amigadex settings of a signed-in visitor (pins, followed topics, muted words...), as the JSON the cookie
+-- carries. Only for those who sign in; everyone else keeps them in their own cookie.
+CREATE TABLE IF NOT EXISTS user_prefs (
+    login   TEXT PRIMARY KEY,          -- GitHub login, lower case
+    data    TEXT NOT NULL,
+    updated TEXT NOT NULL
+);
+
 -- What the maintainers did from the site, for the record.
 CREATE TABLE IF NOT EXISTS admin_log (
     id     INTEGER PRIMARY KEY,
@@ -486,12 +494,13 @@ def sync_back(path, log=print):
     local = working_copy(path)
     if not os.path.exists(local):
         return False
-    snapshot = local + ".snapshot"
+    snapshot = f"{local}.{os.getpid()}.snapshot"
     try:
         _snapshot(local, snapshot)
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-        shutil.copyfile(snapshot, f"{path}.tmp")
-        os.replace(f"{path}.tmp", path)
+        tmp = f"{path}.{os.getpid()}.tmp"          # the web process and the crawl may both write back
+        shutil.copyfile(snapshot, tmp)
+        os.replace(tmp, path)
         return True
     except Exception as exc:                       # the share is the fragile part: say so, do not die
         log(f"[db] could not write the working copy back to {path}: {type(exc).__name__}: {exc}")

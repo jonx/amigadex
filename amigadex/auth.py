@@ -83,6 +83,11 @@ def csrf_token():
     return session["csrf"]
 
 
+def check_csrf():
+    if request.form.get("csrf") != session.get("csrf"):
+        abort(400, "The form has expired; reload the page and try again.")
+
+
 def admin_required(view):
     """The view runs only for an admin; POSTs must carry the session's CSRF token."""
     @functools.wraps(view)
@@ -138,7 +143,8 @@ def register(app, http=None):
         session.clear()
         session.permanent = True
         session["user"] = {"login": profile["login"], "id": profile["id"]}
-        return redirect(after if is_admin() else url_for("account_page"))
+        # Back where they signed in (My Amigadex, a project...); from the home page, to their own page.
+        return redirect(after if is_admin() or after != "/" else url_for("account_page"))
 
     @app.route("/logout", methods=["POST"])
     def logout():

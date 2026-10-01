@@ -63,13 +63,19 @@ def morphos_team(page, source, base="https://www.morphos-team.net/news"):
     rows = []
     for n, story in enumerate(re.findall(r"<story>(.*?)</story>", page, re.S)):
         head = re.search(r"<headline>(.*?)</headline>", story, re.S)
-        date = re.search(r"<date>\s*(\w+) (\d{1,2}), (\d{4})\s*</date>", story)
         if not head:
             continue
+        # "<date>April 1, 2008</date>", sometimes with a style attribute, and on old stories "<date>10.10.10 10:10</date>"
+        words = re.search(r"<date[^>]*>\s*(\w+) (\d{1,2}), (\d{4})\s*</date>", story)
+        dots = re.search(r"<date[^>]*>\s*(\d{1,2})\.(\d{1,2})\.(\d{2}|\d{4})\b", story)
+        published = None
+        if words and words.group(1).lower() in EN_MONTHS:
+            published = _date(words.group(2), EN_MONTHS[words.group(1).lower()], words.group(3))
+        elif dots and 1 <= int(dots.group(2)) <= 12:
+            year = dots.group(3) if len(dots.group(3)) == 4 else "20" + dots.group(3)
+            published = _date(dots.group(1), int(dots.group(2)), year)
         title = _text(head.group(1), 300)
-        body = re.sub(r"<headline>.*?</headline>|<date>.*?</date>", " ", story, flags=re.S)
-        published = _date(date.group(2), EN_MONTHS[date.group(1).lower()], date.group(3)) \
-            if date and date.group(1).lower() in EN_MONTHS else None
+        body = re.sub(r"<headline>.*?</headline>|<date[^>]*>.*?</date>", " ", story, flags=re.S)
         slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:60]
         rows.append(_row(f"{base}#{slug}", title, _text(body), source, published))
     return rows
