@@ -137,6 +137,12 @@ def crawl_lock(db_path):
             fcntl.flock(f, fcntl.LOCK_UN)
 
 
+def crawl_busy(db_path):
+    """True while a crawl holds the lock of this database."""
+    with crawl_lock(db_path) as mine:
+        return not mine
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="amigadex", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("command", choices=["news", "repos", "sites", "embed", "overlaps", "reclassify", "submissions", "update", "check-sources", "demo", "serve"])

@@ -11,7 +11,7 @@ from flask import Flask, abort, g, jsonify, make_response, redirect, render_temp
 from markupsafe import Markup, escape
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import (DEFAULT_DB, auth, db, embeddings, feeds, load_sources, scheduler, similarity, submit, tagging,
+from . import (DEFAULT_DB, auth, db, embeddings, feeds, load_sources, oidc, scheduler, similarity, submit, tagging,
                tokens_from_env)
 
 PAGE = 25
@@ -40,7 +40,7 @@ SORTS = {
 }
 
 
-def create_app(db_path=DEFAULT_DB, oauth_http=None):
+def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
     app = Flask(__name__)
     # Behind App Service (or nginx) the app sees http; the proxy's headers say what the visitor used,
     # and the feeds' self links must carry it.
@@ -56,6 +56,9 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
     auth.register(app, oauth_http)
     index_cache = {}
     scheduler.start(db_path, scheduler.hours_from_env())
+
+    import requests as _requests
+    oidc_session = oidc_http or _requests.Session()
 
     def conn():
         if "conn" not in g:
@@ -1158,6 +1161,45 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None):
         scheduler.run_command(app.config["STORE"], command)
         admin_note("run", command)
         return back("/admin")
+
+    # ---------------------------------------------------------------- api
+    #
+    # A crawl started from outside: by the "Run a crawl command" workflow of the repository (crawl.yml), which
+    # proves where it runs with GitHub's OIDC token. See oidc.py: no secret is shared.
+
+    def crawl_status():
+        from .__main__ import crawl_busy
+        phases = {r[0][len("phase:"):]: r[1] for r in conn().execute("SELECT key, value FROM meta WHERE key LIKE 'phase:%'")}
+        return {"crawl_running": crawl_busy(app.config["STORE"]), "phases_finished": phases,
+                "next_refresh_minutes": next_refresh_minutes()}
+
+    @app.route("/api/status")
+    def api_status():
+        return jsonify(crawl_status())
+
+    @app.route("/api/run/<command>", methods=["POST"])
+    def api_run(command):
+        if command not in RUNNABLE:
+            abort(404)
+        header = request.headers.get("Authorization", "")
+        token = header[len("Bearer "):].strip() if header.startswith("Bearer ") else ""
+        repository = os.environ.get("AMIGADEX_TRIGGER_REPO", "jonx/amigadex")
+        try:
+            claims = oidc.verify(token, repository, oidc_session)
+        except oidc.Refused as exc:
+            return jsonify(error=f"refused: {exc}"), 403
+        except Exception as exc:                        # GitHub's keys could not be read
+            return jsonify(error=f"could not check the token: {type(exc).__name__}"), 503
+        status = crawl_status()
+        if status["crawl_running"]:
+            return jsonify(started=False, reason="a crawl is already running", **status), 409
+        scheduler.run_command(app.config["STORE"], command)
+        conn().execute("INSERT INTO admin_log (at, who, action, target) VALUES (?, ?, ?, ?)",
+                       (datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+                        f"github-actions:{claims.get('actor', '?')}", "run", command))
+        conn().commit()
+        return jsonify(started=True, command=command, run_by=claims.get("actor"),
+                       workflow_run=f"https://github.com/{repository}/actions/runs/{claims.get('run_id', '')}"), 202
 
     @app.route("/admin/submissions/<int:sid>/<action>", methods=["POST"])
     @auth.admin_required

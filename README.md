@@ -197,6 +197,22 @@ account's settings at sign-in, and `/account` can delete them. A write from
 the site is copied back to the store about 30 seconds later, so it survives
 a restart even when no crawl writes back in between.
 
+## Starting a crawl from outside the site
+
+`GET /api/status` says, as JSON, whether a crawl is running, when each phase
+last finished and when the next scheduled refresh is due.
+
+`POST /api/run/<command>` (news, submissions, repos, embed, sites, overlaps,
+update) starts a crawl command, like the buttons of the admin page. It
+accepts only a GitHub Actions OIDC token (`Authorization: Bearer ...`,
+audience `amigadex`) issued to the workflow `.github/workflows/crawl.yml` of
+the repository named by `AMIGADEX_TRIGGER_REPO` (default `jonx/amigadex`),
+on `main`. The site checks GitHub's signature and those claims
+(`amigadex/oidc.py`), so no secret is shared or stored: whoever may run that
+workflow may start a crawl. The run is noted in the admin log; a request
+while a crawl runs gets a 409. Until that workflow file exists in the
+repository, the endpoint refuses everything.
+
 ## Signing in and maintaining the site
 
 "Sign in with GitHub" works like on the aros-pkg portal: the OAuth app asks
