@@ -138,8 +138,51 @@ def arosworld(page, source, base="https://arosworld.org/"):
     return rows
 
 
+def _warsaw_now():
+    try:
+        from zoneinfo import ZoneInfo
+        return datetime.now(ZoneInfo("Europe/Warsaw"))
+    except Exception:                                   # no time zone database: Polish summer time is close enough
+        from datetime import timedelta
+        return datetime.now(timezone(timedelta(hours=2)))
+
+
+def ppa_forum(page, source, base="https://www.ppa.pl/", now=None):
+    """PPA.pl "ostatnie wątki" (latest threads): one table row per thread, with its board, the time of the last post
+    ("dzisiaj 12:52", "wczoraj 21:42" or "03.09 15:16", Polish time) and the thread link. The comment threads
+    of PPA's own news ("komentarze") are left out: those news are already a source."""
+    from datetime import timedelta
+    now = now or _warsaw_now()
+    rows = []
+    for tr in re.findall(r"<tr class=\"f_t_tr[^\"]*\">(.*?)</tr>", page, re.S):
+        cells = re.findall(r"<td[^>]*>(.*?)</td>", tr, re.S)
+        if len(cells) < 3:
+            continue
+        link = re.search(r'<a href="(/forum/(?!komentarze/)[^"#]+)(?:#[^"]*)?">(.*?)</a>', cells[2], re.S)
+        if not link:
+            continue
+        board = re.search(r'title="([^"]+)"', cells[0])
+        when = re.sub(r"<span>.*?</span>", "", cells[1], flags=re.S).strip()
+        # "dzisiaj 12:52", "wczoraj 21:42", "03.09 15:16" (this year, or last year if that would be ahead), "03.09.2025 15:16"
+        m = re.match(r"(dzisiaj|wczoraj|(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?)\s+(\d{1,2}):(\d{2})", when)
+        published = None
+        if m:
+            if m.group(2):
+                year = int(m.group(4)) if m.group(4) else now.year
+                day = datetime(year, int(m.group(3)), int(m.group(2)), tzinfo=now.tzinfo)
+                if not m.group(4) and day > now + timedelta(days=1):
+                    day = day.replace(year=year - 1)
+            else:
+                day = now - timedelta(days=1 if m.group(1) == "wczoraj" else 0)
+            local = day.replace(hour=int(m.group(5)), minute=int(m.group(6)), second=0, microsecond=0)
+            published = local.astimezone(timezone.utc).isoformat()
+        rows.append(_thread(urljoin(base, html.unescape(link.group(1))), _text(link.group(2), 300), source, published,
+                            html.unescape(board.group(1)) if board else ""))
+    return rows
+
+
 SCRAPERS = {"obligement": obligement, "morphos-team": morphos_team, "morph-zone": morph_zone, "amigaworld": amigaworld,
-            "arosworld": arosworld}
+            "arosworld": arosworld, "ppa-forum": ppa_forum}
 
 
 def scrape(name, content, source, encoding=None):

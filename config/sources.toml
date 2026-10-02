@@ -198,11 +198,28 @@ kind = "discussions"
 platforms = ["aros"]
 
 [[news]]
+name = "PPA.pl forum"
+site = "https://www.ppa.pl/forum/"
+feed = "https://www.ppa.pl/forum/ostatnie-watki/"
+scraper = "ppa-forum"    # no feed: the "ostatnie wątki" (latest threads) page; the news comments are left out
+language = "pl"
+kind = "discussions"
+
+[[news]]
 name = "Amiga.org forum"
 site = "https://forum.amiga.org/"
 feed = "https://forum.amiga.org/index.php?action=.xml;type=rss2;sa=recent"
 language = "en"
 kind = "discussions"
+
+[[news]]
+name = "AROS Archives uploads"
+site = "https://archives.arosworld.org/"
+feed = "https://archives.arosworld.org/modules/rssfeed.php"   # "Recent files" of the uploads page
+language = "en"
+kind = "releases"
+platforms = ["aros"]
+weight = 0.5
 
 [[news]]
 name = "Aminet uploads"

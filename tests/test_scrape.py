@@ -146,3 +146,19 @@ def test_smf_post_links_point_to_their_topic():
     assert news.thread_url("https://forum.amiga.org/index.php?topic=77751.msg866362#msg866362") == \
         "https://forum.amiga.org/index.php?topic=77751"
     assert news.thread_url("https://forum.amiga.org/index.php?topic=77751.15") == "https://forum.amiga.org/index.php?topic=77751"
+
+
+def test_ppa_forum_latest_threads():
+    from datetime import datetime, timedelta, timezone
+    now = datetime(2026, 10, 2, 13, 0, tzinfo=timezone(timedelta(hours=2)))       # the day the fixture was saved
+    src = {"name": "PPA.pl forum", "feed": "x", "scraper": "ppa-forum", "kind": "discussions", "language": "pl"}
+    page = (FIXTURES / "ppa_forum.html").read_bytes().decode("iso-8859-2")
+    rows = scrape.ppa_forum(page, src, now=now)
+    assert len(rows) >= 90 and all(r["published"] for r in rows)                   # every date format read
+    first = rows[0]
+    assert first["title"] == "Aveterna - online - beta testy" and first["summary"] == "in Strefa Gier"
+    assert first["url"] == "https://www.ppa.pl/forum/strefa-gier/49382/aveterna-online-beta-testy"
+    assert first["published"] == "2026-10-02T10:52:00+00:00"                        # 12:52 in Warsaw
+    assert not [r for r in rows if "/komentarze/" in r["url"]]                       # news comments stay out
+    assert rows[-1]["published"].startswith("2026-09-01")                            # "01.09 15:44": this year
+    assert len({r["url"] for r in rows}) == len(rows)
