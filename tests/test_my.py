@@ -306,7 +306,7 @@ def test_footer_says_when_the_index_refreshes(filled, monkeypatch):
     monkeypatch.setenv("AMIGADEX_CRAWL_HOURS", "3")
     c = client_for(filled, monkeypatch)
     page = c.get("/news").data.decode()
-    assert "The index refreshes every 3 hours" in page and "next in a few minutes" in page   # never refreshed: due now
+    assert "Refresh every 3 hours, next in a few minutes." in " ".join(page.split())   # never refreshed: due now
     _db.set_meta(filled, "phase:overlaps", _news.now_iso())
     filled.commit()
     from amigadex.__main__ import CONFIG_PHASES, config_stamp
@@ -315,7 +315,8 @@ def test_footer_says_when_the_index_refreshes(filled, monkeypatch):
         _db.set_meta(filled, f"config:{name}", config_stamp(DEFAULT_SOURCES))
     filled.commit()
     page = c.get("/").data.decode()
-    assert "last refresh just now" in page and ("next in about 2 h 59 min" in page or "next in about 3 h" in page)
+    page = " ".join(page.split())
+    assert "Refresh every 3 hours, next in 2 h 59 min." in page or "Refresh every 3 hours, next in 3 h." in page
 
 
 def test_package_feed_versions_are_one_line_for_all_architectures():
