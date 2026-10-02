@@ -20,13 +20,16 @@
 
 {% macro kind_label(n) -%}{{ {'discussions': 'forum', 'releases': 'release'}.get(n.kind, 'news') }}{%- endmacro %}
 
-{% macro day_list(days) -%}
-{% for d in days %}
-<h3 class="day">{{ d.day | day }}</h3>
-<ul class="plain digest">{% for n in d.news %}
-  <li><a href="{{ n.url }}" rel="noopener">{{ n.title }}</a>
-      <span class="desc">{{ n.source }}{% if n.platforms %} · {{ platform_tags(n.platforms) }}{% endif %}</span></li>
-{% endfor %}</ul>
+{% macro source_list(groups, kind) -%}
+{% for grp in groups %}
+<div class="source-group">
+  <h3>{{ grp.source }} <span class="count">{{ grp["items"]|length }}</span>
+    <a class="more" href="{{ url_for('news_page', kind=kind, source=grp.source) }}" title="Everything from {{ grp.source }}">all →</a></h3>
+  <ul class="plain digest">{% for n in grp["items"] %}
+    <li><a href="{{ n.url }}" rel="noopener">{{ n.title }}</a>
+        <span class="desc">{{ ((n.published or n.fetched) | ago_precise) if kind == 'discussions' else ((n.published or n.fetched) | ago) }}{% if n.platforms %} · {{ platform_tags(n.platforms) }}{% endif %}</span></li>
+  {% endfor %}</ul>
+</div>
 {% endfor %}
 {%- endmacro %}
 
@@ -52,9 +55,13 @@
 
 <div class="my-grid">
 <div class="my-main">
-  {% if pinned_nothing and not p.watch %}
-  <p class="callout">This page shows every source for now. Follow a topic or pin the sources and platforms you care
-    about, in the column {{ 'on the right' }}: it then keeps to them, and tells you what is new on each visit.</p>
+  {% if pinned_nothing and not p.watch and 'intro' not in p.closed %}
+  <div class="callout closable">
+    <p>This page shows every source for now. Follow a topic or pin the sources and platforms you care
+      about, in the column on the right: it then keeps to them, and tells you what is new on each visit.</p>
+    <form method="post" action="{{ url_for('my_close') }}"><input type="hidden" name="tip" value="intro">
+      <button class="x" title="Close this tip" aria-label="Close this tip">×</button></form>
+  </div>
   {% endif %}
 
   {% if topics %}
@@ -82,24 +89,22 @@
   <section id="news">
     <h2>News <span class="count">{{ n_news }}</span>
       {% if n_news > shown %}<a class="more" href="{{ url_for('news_page') }}">{{ n_news - shown }} more →</a>{% endif %}</h2>
-    {{ day_list(news_days) }}
-    {% if not news_days %}<p class="empty">Nothing new{% if not pinned_nothing %} from your sources and platforms{% endif %} since {{ since | when }}.</p>{% endif %}
+    {{ source_list(news_groups, 'news') }}
+    {% if not news_groups %}<p class="empty">Nothing new{% if not pinned_nothing %} from your sources and platforms{% endif %} since {{ since | when }}.</p>{% endif %}
   </section>
 
   <section id="threads">
     <h2>Forum threads <span class="count">{{ n_threads }}</span>
       <a class="more" href="{{ url_for('news_page', kind='discussions') }}">all threads →</a></h2>
-    {{ day_list(thread_days) }}
-    {% if not thread_days %}<p class="empty">No thread with a new reply{% if not pinned_nothing %} from your forums and platforms{% endif %} since {{ since | when }}.</p>{% endif %}
+    {{ source_list(thread_groups, 'discussions') }}
+    {% if not thread_groups %}<p class="empty">No thread with a new reply{% if not pinned_nothing %} from your forums and platforms{% endif %} since {{ since | when }}.</p>{% endif %}
   </section>
 
   {% if n_releases %}
   <section id="releases">
     <h2>Releases <span class="count">{{ n_releases }}</span>
       <a class="more" href="{{ url_for('news_page', kind='releases') }}">{% if n_releases > releases|length %}{{ n_releases - releases|length }} more →{% else %}all releases →{% endif %}</a></h2>
-    <ul class="plain digest">{% for n in releases %}
-      <li><a href="{{ n.url }}" rel="noopener">{{ n.title }}</a> <span class="desc">{{ n.source }} · {{ (n.published or n.fetched) | ago }}</span></li>
-    {% endfor %}</ul>
+    {{ source_list(release_groups, 'releases') }}
   </section>
   {% endif %}
 

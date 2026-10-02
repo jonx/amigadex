@@ -489,7 +489,8 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
 
     PIN_KINDS = {"src": "source", "pf": "platform", "site": "site", "proj": "project", "wait": "addition"}
     TEXT_LISTS = {"watch": (15, 60), "mute": (30, 40)}   # followed topics, muted words: (how many, how long)
-    PREF_LISTS = list(PIN_KINDS) + ["nolang"] + list(TEXT_LISTS)   # nolang: languages the visitor hid from the site
+    PREF_LISTS = list(PIN_KINDS) + ["nolang"] + list(TEXT_LISTS) + ["closed"]   # nolang: languages the visitor hid;
+    TIPS = ("intro",)                                                             # closed: tips they closed
     PREF_TIMES = ("seen", "last")      # seen: the digest shows what came after it; last: the visitor's last request to /my
     PIN_COOKIE, PIN_MAX, COOKIE_MAX = "amigadex", 40, 3800
     SESSION_GAP = timedelta(hours=2)   # a visit to /my after this long is a new visit: what was new is now read
@@ -811,6 +812,26 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
                 LIMIT {DIGEST_SHOWN}""", params).fetchall()
         return rows, total
 
+    def by_source(rows):
+        """Items grouped by source, the source with the latest item first, newest first within each."""
+        groups = {}
+        for n in rows:
+            groups.setdefault(n["source"], []).append(n)
+        out = [{"source": src, "items": sorted(items, key=lambda n: n["published"] or n["fetched"], reverse=True)}
+               for src, items in groups.items()]
+        return sorted(out, key=lambda grp: grp["items"][0]["published"] or grp["items"][0]["fetched"], reverse=True)
+
+    @app.route("/my/close", methods=["POST"])
+    def my_close():
+        """Close a tip of the page for good (this visitor's settings remember it)."""
+        tip = request.form.get("tip", "")
+        if tip not in TIPS:
+            abort(400)
+        p = prefs()
+        if tip not in p["closed"]:
+            p["closed"].append(tip)
+        return with_prefs(redirect(url_for("my_page")), p)
+
     def by_day(rows):
         days = []
         for n in rows:
@@ -892,8 +913,9 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         if p["src"] and p["pf"]:
             feed_args.append(("either", "1"))
         resp = make_response(render_template(
-            "my.html", p=p, since=since, window=window, news_days=by_day(news_rows), n_news=n_news,
-            thread_days=by_day(thread_rows), n_threads=n_threads, releases=release_rows, n_releases=n_releases,
+            "my.html", p=p, since=since, window=window, news_groups=by_source(news_rows), n_news=n_news,
+            thread_groups=by_source(thread_rows), n_threads=n_threads, release_groups=by_source(release_rows),
+            releases=release_rows, n_releases=n_releases,
             topics=topics, sites=sites_rows, projects=projects_rows, groups=sources_by_kind(), muted_today=muted_today,
             feed_url=url_for("news_feed", fmt="atom") + "?" + urlencode([("kind", "all")] + feed_args),
             additions=added_now, error=request.args.get("error"), added=request.args.get("added"),

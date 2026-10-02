@@ -252,3 +252,21 @@ def test_home_forum_panel_shows_two_threads_per_forum_with_their_words(filled, m
     monkeypatch.setenv("AMIGADEX_ADMINS", "jonx")
     disc = c.get("/news?kind=discussions").data.decode()
     assert "delete" in disc and 'class="inline admin"' not in disc
+
+
+def test_the_intro_tip_closes_and_items_come_grouped_by_source(filled, monkeypatch):
+    c = client_for(filled, monkeypatch)
+    filled.execute("INSERT INTO news (url, title, source, fetched, published) VALUES ('https://x/o', 'Other item', 'Other', "
+                   "'2026-09-22T00:00:00+00:00', '2026-09-22T00:00:00+00:00')")
+    filled.commit()
+    set_prefs(c, seen=OLD)
+    page = c.get("/my").data.decode()
+    assert "shows every source for now" in page
+    news = page.split('id="news"')[1].split('id="threads"')[0]
+    assert "Everything from Sample" in news and "Everything from Other" in news
+    after_sample = news.split("Everything from Sample")[1]
+    sample = after_sample.split("Everything from Other")[0]
+    assert "MorphOS 3.20" in sample and "Other item" not in sample                 # each item under its own source
+    assert c.post("/my/close", data={"tip": "nope"}).status_code == 400
+    c.post("/my/close", data={"tip": "intro"})
+    assert cookie(c)["closed"] == ["intro"] and "shows every source for now" not in c.get("/my").data.decode()
