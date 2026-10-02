@@ -57,6 +57,26 @@
   <a href="{{ url_for('bot_page') }}">About the crawler, opting out</a>
 </footer>
 <script>
+  // A link marked data-keep-scroll (the sort links) opens its page where the reader was, not at the top.
+  (function () {
+    var KEY = "amigadex-keep-scroll";
+    try {
+      var saved = JSON.parse(sessionStorage.getItem(KEY) || "null");
+      sessionStorage.removeItem(KEY);
+      if (saved && saved.to === location.pathname + location.search && Date.now() - saved.at < 30000) {
+        if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+        window.scrollTo(0, saved.y);
+      }
+    } catch (e) { /* no storage: the page simply opens at the top */ }
+    document.addEventListener("click", function (e) {
+      var a = e.target.closest && e.target.closest("a[data-keep-scroll]");
+      if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+      var url = new URL(a.href, location.href);
+      try {
+        sessionStorage.setItem(KEY, JSON.stringify({ to: url.pathname + url.search, y: window.scrollY, at: Date.now() }));
+      } catch (e2) { /* ignore */ }
+    });
+  })();
   // The language popup closes on a click anywhere else, or on Escape.
   document.addEventListener("click", function (e) {
     document.querySelectorAll("details.langs[open]").forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute("open"); });

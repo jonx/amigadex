@@ -195,6 +195,10 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
             return board.strip(), words.strip()
         return "", summary
 
+    @app.template_filter("nonempty")
+    def nonempty(args):
+        return {k: v for k, v in args.items() if v}
+
     @app.template_filter("dict_without")
     def dict_without(args, key):
         return {k: v for k, v in args.items() if k != key}

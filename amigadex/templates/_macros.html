@@ -94,6 +94,6 @@
 
 {% macro sort_links(sorts, current, endpoint, args) -%}
 <p class="sort-links">Sort:
-  {% for key, label in sorts.items() %}{% if key == current %}<strong>{{ label }}</strong>{% else %}<a href="{{ url_for(endpoint, **dict(args, sort=key)) }}">{{ label }}</a>{% endif %}{{ ' · ' if not loop.last }}{% endfor %}
+  {% for key, label in sorts.items() %}{% if key == current %}<strong>{{ label }}</strong>{% else %}<a href="{{ url_for(endpoint, **dict(args | nonempty, sort=key)) }}" data-keep-scroll>{{ label }}</a>{% endif %}{{ ' · ' if not loop.last }}{% endfor %}
 </p>
 {%- endmacro %}
