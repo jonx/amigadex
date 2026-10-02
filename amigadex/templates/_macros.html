@@ -2,11 +2,13 @@
   {% for p in (value or '').split() %}<span class="tag tag-{{ p }}">{{ PLATFORM_LABELS.get(p, p) }}</span>{% endfor %}
 {%- endmacro %}
 
-{% macro pin_button(kind, value, what, back=None) -%}
+{% macro pin_button(kind, value, what, back=None, compact=False) -%}
 <form method="post" action="{{ url_for('pin') }}" class="inline pin"{% if not back %} data-keep-scroll{% endif %}>
   <input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="value" value="{{ value }}">
   <input type="hidden" name="back" value="{{ back or (request.full_path if request.query_string else request.path) }}">
-  <button class="link {{ 'on' if pinned(kind, value) }}" title="{{ 'Pinned in your index, click to unpin' if pinned(kind, value) else 'Pin this ' ~ what ~ ' in your index' }}">{{ '★ pinned' if pinned(kind, value) else '☆ pin ' ~ what }}</button>
+  {% if compact %}<button class="star {{ 'on' if pinned(kind, value) }}" aria-pressed="{{ 'true' if pinned(kind, value) else 'false' }}"
+    title="{{ 'Pinned in your index, click to unpin' if pinned(kind, value) else 'Pin this ' ~ what ~ ' in your index' }}">{{ '★' if pinned(kind, value) else '☆' }}</button>
+  {% else %}<button class="link {{ 'on' if pinned(kind, value) }}" title="{{ 'Pinned in your index, click to unpin' if pinned(kind, value) else 'Pin this ' ~ what ~ ' in your index' }}">{{ '★ pinned' if pinned(kind, value) else '☆ pin ' ~ what }}</button>{% endif %}
 </form>
 {%- endmacro %}
 
@@ -39,7 +41,7 @@
 <li class="project{% if p.archived %} archived{% endif %}">
   <div class="head">
     <a class="title" href="{{ url_for('project_page', pid=p.id) }}">{{ p.full_name }}</a>
-    <span class="forge">{{ p.forge }}</span>
+    <span class="forge">{{ p.forge }}</span> {{ pin_button('proj', p.id, 'project', compact=True) }}
     {% if score is not none %}<span class="score" title="Similarity">{{ (score * 100) | round | int }}% match</span>{% endif %}
     {% if label %}<span class="tag label-{{ label | replace(' ', '-') }}">{{ label }}</span>{% endif %}
   </div>
@@ -79,7 +81,7 @@
 <li class="site{% if s.status == 'dead' %} archived{% endif %}">
   <div class="head">
     <a class="title" href="{{ url_for('site_page', sid=s.id) }}">{{ s.title or s.host }}</a>
-    {% if s.kind %}<span class="forge">{{ s.kind }}</span>{% endif %}
+    {% if s.kind %}<span class="forge">{{ s.kind }}</span>{% endif %} {{ pin_button('site', s.id, 'site', compact=True) }}
   </div>
   <div class="url"><a href="{{ s.home }}" rel="noopener">{{ s.host }}</a></div>
   {% if s.description %}<p>{{ s.description | truncate(200) }}</p>{% endif %}
