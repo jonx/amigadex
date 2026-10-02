@@ -46,6 +46,7 @@
   {% if p.description %}<p>{{ p.description | truncate(220) }}</p>{% endif %}
   <div class="meta">
     ★ {{ p.stars }} · {{ p.language or 'n/a' }} · {{ p.category }} · pushed {{ p.pushed | ago }}
+    {%- if p.fork_of %} · port of {{ p.fork_of }}{% endif %}
     {% if p.archived %}· <strong>archived</strong>{% endif %}
     {% if p.overlap_count %}· <a href="{{ url_for('project_page', pid=p.id) }}#similar">{{ p.overlap_count }} similar</a>{% endif %}
     {{ platform_tags(p.platforms) }}

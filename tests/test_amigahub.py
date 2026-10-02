@@ -446,3 +446,47 @@ def test_sync_back_failure_is_logged_not_fatal(tmp_path, monkeypatch):
     c = db.connect(db.working_copy(store))
     assert db.recent_errors(c)[0]["place"] == "db sync_back"
     c.close()
+
+
+def test_a_trusted_organisation_brings_its_ports_and_leaves_its_mirrors(conn):
+    import json as _json
+    from conftest import FakeResponse, FakeSession
+
+    def repo(name, fork, description="", pushed="2026-09-01T00:00:00Z"):
+        return {"full_name": f"AmigaPorts/{name}", "html_url": f"https://github.com/AmigaPorts/{name}", "name": name,
+                "description": description, "topics": [], "language": "C", "stargazers_count": 3, "forks_count": 0,
+                "fork": fork, "archived": False, "created_at": "2020-01-01T00:00:00Z", "pushed_at": pushed}
+
+    search = {"total_count": 3, "items": [
+        repo("SDL", True, "Simple Directmedia Layer for AmigaOS 4"),     # a port: commits of its own
+        repo("tf530", True, "tf530"),                                    # a mirror: nothing of its own
+        repo("UUID", False, "UUID library"),                             # no Amiga word, but the organisation is trusted
+    ]}
+    details = {"SDL": ("libsdl-org/SDL", "main", 42), "tf530": ("terriblefire/tf530", "master", 0)}
+    routes = {}
+    for name, (parent, branch, ahead) in details.items():
+        routes[f"/repos/AmigaPorts/{name}/compare/"] = FakeResponse(200, _json.dumps({"ahead_by": ahead}).encode())
+        routes[f"/repos/AmigaPorts/{name}/readme"] = FakeResponse(404, b"{}")
+        routes[f"/repos/AmigaPorts/{name}"] = FakeResponse(200, _json.dumps(
+            {"full_name": f"AmigaPorts/{name}", "default_branch": branch, "parent": {"full_name": parent, "default_branch": branch}}).encode())
+    routes["/readme"] = FakeResponse(404, b"{}")
+    routes["/search/repositories"] = FakeResponse(200, _json.dumps(search).encode())
+    gh = FakeSession(routes)
+    config = {"include_forks": False, "trusted_orgs": ["AmigaPorts"], "github": {"queries": ["org:AmigaPorts"]}}
+    repos.crawl(conn, config, {}, log=lambda *_: None, sessions={"github": gh}, sleep=lambda *_: None)
+    got = {r["full_name"]: (r["fork_of"], r["ahead"]) for r in conn.execute("SELECT full_name, fork_of, ahead FROM projects")}
+    assert got == {"AmigaPorts/SDL": ("libsdl-org/SDL", 42), "AmigaPorts/UUID": ("", 0)}
+    assert any("fork:true" in (params or {}).get("q", "") for _, params in gh.calls)      # forks asked for
+    assert conn.execute("SELECT COUNT(*) FROM rejected WHERE full_name = 'AmigaPorts/tf530'").fetchone()[0] == 1
+    # an unchanged fork is not asked about again
+    calls = len(gh.calls)
+    repos.crawl(conn, config, {}, log=lambda *_: None, sessions={"github": gh}, sleep=lambda *_: None)
+    assert not [u for u, _ in gh.calls[calls:] if "/compare/" in u or u.endswith("/repos/AmigaPorts/SDL")]
+    # reclassifying with stricter rules keeps the trusted organisation's projects
+    repos.reclassify(conn, log=lambda *_: None)
+    assert conn.execute("SELECT COUNT(*) FROM projects").fetchone()[0] == 2
+    # and the project page says what it is a port of
+    app = create_app(conn.execute("PRAGMA database_list").fetchone()["file"])
+    pid = conn.execute("SELECT id FROM projects WHERE full_name = 'AmigaPorts/SDL'").fetchone()[0]
+    page = app.test_client().get(f"/projects/{pid}").data.decode()
+    assert "Port of" in page and "libsdl-org/SDL" in page and "42 commits of its own" in page

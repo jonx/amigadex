@@ -56,6 +56,8 @@ CREATE TABLE IF NOT EXISTS projects (
     full_name   TEXT NOT NULL,       -- owner/name
     url         TEXT NOT NULL,
     homepage    TEXT NOT NULL DEFAULT '',   -- project or author website, seeds the site crawler
+    fork_of     TEXT NOT NULL DEFAULT '',   -- for a port kept from a trusted organisation: the project it forks
+    ahead       INTEGER NOT NULL DEFAULT 0, -- and how many commits of its own it carries over that project
     name        TEXT NOT NULL,
     description TEXT NOT NULL DEFAULT '',
     topics      TEXT NOT NULL DEFAULT '',   -- space-separated
@@ -295,6 +297,10 @@ def _migrate(conn):
     cols = {r["name"] for r in conn.execute("PRAGMA table_info(projects)")}
     if "homepage" not in cols:
         conn.execute("ALTER TABLE projects ADD COLUMN homepage TEXT NOT NULL DEFAULT ''")
+        conn.commit()
+    if "fork_of" not in cols:
+        conn.execute("ALTER TABLE projects ADD COLUMN fork_of TEXT NOT NULL DEFAULT ''")
+        conn.execute("ALTER TABLE projects ADD COLUMN ahead INTEGER NOT NULL DEFAULT 0")
         conn.commit()
     cols = {r["name"] for r in conn.execute("PRAGMA table_info(news)")}
     if "kind" not in cols:

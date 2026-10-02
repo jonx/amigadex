@@ -7,6 +7,7 @@ row shape so the rest of the site does not care where a project lives.
 
 import re
 import time
+from urllib.parse import quote
 from datetime import date, timedelta
 
 import emoji
@@ -173,6 +174,19 @@ class GitHub:
             r.raise_for_status()
             items = r.json()["items"]
 
+    def fork_info(self, item):
+        """(the forked project's full name, commits the fork has of its own), or ("", 0) when GitHub cannot say."""
+        r = self._get(f"/repos/{item['full_name']}")
+        parent = (r.json() if r.status_code == 200 else {}).get("parent") or {}
+        if not parent.get("full_name"):
+            return "", 0
+        own = r.json()
+        base = f"{parent['full_name'].split('/')[0]}:{parent.get('default_branch', 'master')}"
+        head = f"{own['full_name'].split('/')[0]}:{own.get('default_branch', 'master')}"
+        c = self._get(f"/repos/{item['full_name']}/compare/{quote(base, safe=':')}...{quote(head, safe=':')}")
+        ahead = int((c.json() if c.status_code == 200 else {}).get("ahead_by", 0) or 0)
+        return parent["full_name"], ahead
+
     def readme(self, full_name):
         r = self.s.get(f"{self.API}/repos/{full_name}/readme",
                        headers={"Accept": "application/vnd.github.raw+json"}, timeout=30)
@@ -317,14 +331,27 @@ def known_pushed(conn, forge, full_name):
     return (row["pushed"], row["readme"]) if row else (None, None)
 
 
+def trusted(full_name, orgs):
+    """True when the repository belongs to an organisation whose every repository is about the Amiga."""
+    return full_name.split("/", 1)[0].lower() in orgs
+
+
+def known_fork(conn, forge, full_name):
+    row = conn.execute("SELECT pushed, fork_of, ahead FROM projects WHERE forge=? AND full_name=?", (forge, full_name)).fetchone()
+    return (row["pushed"], row["fork_of"], row["ahead"]) if row else (None, "", 0)
+
+
 def store(conn, row):
-    row = {"homepage": "", **row, "fetched": now_iso()}
+    row = {"homepage": "", "fork_of": "", "ahead": 0, **row, "fetched": now_iso()}
     conn.execute(
         """INSERT INTO projects (forge, full_name, url, homepage, name, description, topics, language, stars, forks,
-                                 is_fork, archived, license, created, pushed, readme, platforms, category, fetched)
+                                 is_fork, archived, license, created, pushed, readme, platforms, category, fetched,
+                                 fork_of, ahead)
            VALUES (:forge, :full_name, :url, :homepage, :name, :description, :topics, :language, :stars, :forks,
-                   :is_fork, :archived, :license, :created, :pushed, :readme, :platforms, :category, :fetched)
+                   :is_fork, :archived, :license, :created, :pushed, :readme, :platforms, :category, :fetched,
+                   :fork_of, :ahead)
            ON CONFLICT(forge, full_name) DO UPDATE SET
+             fork_of=excluded.fork_of, ahead=excluded.ahead,
              url=excluded.url, homepage=excluded.homepage, name=excluded.name, description=excluded.description, topics=excluded.topics,
              language=excluded.language, stars=excluded.stars, forks=excluded.forks, is_fork=excluded.is_fork,
              archived=excluded.archived, license=excluded.license, pushed=excluded.pushed,
@@ -334,21 +361,33 @@ def store(conn, row):
     )
 
 
-def _ingest(conn, forge_name, items, normalise, fetch_readme, include_forks, seen, log):
+def _ingest(conn, forge_name, items, normalise, fetch_readme, include_forks, seen, log, orgs=frozenset(), fork_info=None):
+    """`orgs`: trusted organisations (lower case). Their repositories skip the relevance filter, and their forks
+    are kept when they carry commits of their own over the project they fork (`fork_info` says which and how many):
+    that is where a port lives. A fork with nothing of its own is a mirror, and stays out."""
     count = 0
     for item in items:
         row = normalise(item)
         key = (row["forge"], row["full_name"])
-        if key in seen or (row["is_fork"] and not include_forks):
+        is_trusted = trusted(row["full_name"], orgs)
+        if key in seen or (row["is_fork"] and not include_forks and not (is_trusted and fork_info)):
             continue
         seen.add(key)
         rej = conn.execute("SELECT pushed FROM rejected WHERE forge=? AND full_name=?", key).fetchone()
         if rej is not None and rej["pushed"] == row["pushed"]:
             continue
+        if row["is_fork"] and is_trusted and fork_info:
+            pushed, fork_of, ahead = known_fork(conn, *key)
+            if pushed != row["pushed"] or not fork_of:
+                fork_of, ahead = fork_info(item)
+            if not fork_of or ahead <= 0:
+                conn.execute("INSERT OR REPLACE INTO rejected VALUES (?, ?, ?)", (*key, row["pushed"]))
+                continue
+            row["fork_of"], row["ahead"] = fork_of, ahead
         pushed, readme = known_pushed(conn, *key)
         # README only when the repo is new or has moved since last time: saves API quota.
         row["readme"] = readme if readme is not None and pushed == row["pushed"] else fetch_readme(item)
-        if not is_relevant(row):
+        if not is_trusted and not is_relevant(row):
             conn.execute("INSERT OR REPLACE INTO rejected VALUES (?, ?, ?)", (*key, row["pushed"]))
             continue
         store(conn, finish(row))
@@ -367,9 +406,11 @@ def reclassify(conn, log=print):
     are pushed again. Returns (kept, dropped).
     """
     kept = dropped = 0
+    from . import db
+    orgs = {o for o in (db.get_meta(conn, "trusted_orgs") or "").split() if o}
     rows = conn.execute("SELECT id, forge, full_name, name, description, topics, language, readme, pushed FROM projects").fetchall()
     for r in rows:
-        if is_relevant(dict(r)):
+        if trusted(r["full_name"], orgs) or is_relevant(dict(r)):
             kept += 1
             if clean_description(r["description"]) != r["description"]:      # older rows kept emoji shortcodes
                 conn.execute("UPDATE projects SET description = ? WHERE id = ?", (clean_description(r["description"]), r["id"]))
@@ -397,6 +438,9 @@ def crawl(conn, config, tokens, log=print, sessions=None, sleep=time.sleep):
     reclassify_if_rules_changed(conn, log)
     sessions = sessions or {}
     include_forks = config.get("include_forks", False)
+    orgs = frozenset(o.lower() for o in config.get("trusted_orgs", []))
+    from . import db
+    db.set_meta(conn, "trusted_orgs", " ".join(sorted(orgs)))
     seen, total = set(), 0
 
     def run(label, fn):
@@ -420,9 +464,12 @@ def crawl(conn, config, tokens, log=print, sessions=None, sleep=time.sleep):
     if gh_cfg.get("enabled", True):
         gh = GitHub(tokens.get("github"), sessions.get("github"), log, sleep)
         for q in gh_cfg.get("queries", []):
-            run(f"github {q}", lambda q=q: _ingest(
+            org = q[len("org:"):].strip().lower() if q.startswith("org:") else ""
+            # GitHub's search leaves forks out unless asked; a trusted organisation's ports are forks
+            search_q = f"{q} fork:true" if org in orgs else q
+            run(f"github {q}", lambda q=search_q: _ingest(
                 conn, "github", gh.search(q), gh.normalise,
-                lambda item: gh.readme(item["full_name"]), include_forks, seen, log))
+                lambda item: gh.readme(item["full_name"]), include_forks, seen, log, orgs, gh.fork_info))
 
     for inst in config.get("gitlab", []):
         if not inst.get("enabled", True):

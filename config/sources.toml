@@ -301,6 +301,9 @@ enabled = false
 
 [repos]
 include_forks = false
+# Organisations whose every repository is about the Amiga: no relevance filter, and their forks are kept when they
+# carry commits of their own over the project they fork (a port), with a link to that project. Mirrors stay out.
+trusted_orgs = ["AmigaPorts"]
 
 [repos.github]
 # Set GITHUB_TOKEN in the environment; without it GitHub allows 10 searches a minute.

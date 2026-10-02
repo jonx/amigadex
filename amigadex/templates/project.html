@@ -8,6 +8,8 @@
   <p class="lead">{{ p.description or 'No description.' }}</p>
   <p><a class="button" href="{{ p.url }}" rel="noopener">Open {{ p.full_name }} on {{ p.forge }}</a> {{ pin_button('proj', p.id, 'project') }}</p>
   <dl>
+    {% if p.fork_of %}<dt>Port of</dt><dd><a href="https://github.com/{{ p.fork_of }}" rel="noopener">{{ p.fork_of }}</a>,
+      with {{ p.ahead }} commit{{ 's' if p.ahead != 1 }} of its own</dd>{% endif %}
     <dt>Platforms</dt><dd>{{ platform_tags(p.platforms) or '—' }}</dd>
     <dt>Kind</dt><dd>{{ p.category }}</dd>
     <dt>Language</dt><dd>{{ p.language or '—' }}</dd>
@@ -17,6 +19,13 @@
     <dt>Last push</dt><dd>{{ p.pushed | ago }}{% if p.archived %} · archived{% endif %}</dd>
     {% if p.topics %}<dt>Topics</dt><dd>{% for t in p.topics.split() %}<code>{{ t }}</code> {% endfor %}</dd>{% endif %}
   </dl>
+  {% if relatives %}
+  <section>
+    <h2>Same origin <span class="count">{{ relatives|length }}</span></h2>
+    <p class="hint">{{ p.fork_of }} itself or other ports of it in the index: work that could be shared.</p>
+    <ul class="list">{% for r in relatives %}{{ project_item(r) }}{% endfor %}</ul>
+  </section>
+  {% endif %}
   {% if maintainer %}
   <form method="post" action="{{ url_for('project_flags', pid=p.id) }}" class="admin">
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">

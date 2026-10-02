@@ -1099,7 +1099,13 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         # Until the overlaps are recomputed from vectors, the vector neighbourhood is shown on its own.
         similar = similar_by_meaning(pid) if db.get_meta(conn(), "overlaps_method", "tfidf") != "vector" else []
         mine = maintains(p)
-        return render_template("project.html", p=p, overlaps=overlaps_for(pid, all_of_them=mine), similar=similar,
+        # a port kept from a trusted organisation: the project it forks, and the other ports of it in the index
+        relatives = []
+        if p["fork_of"]:
+            relatives = conn().execute(
+                """SELECT * FROM projects WHERE id != ? AND (fork_of = ? OR LOWER(full_name) = LOWER(?))
+                   ORDER BY stars DESC LIMIT 20""", (pid, p["fork_of"], p["fork_of"])).fetchall()
+        return render_template("project.html", p=p, overlaps=overlaps_for(pid, all_of_them=mine), similar=similar, relatives=relatives,
                                maintainer=mine, flags=flags_of(pid), FLAGS=FLAGS, VERDICTS=VERDICTS)
 
     def maintainer_post(pid):
