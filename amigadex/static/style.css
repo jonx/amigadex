@@ -206,3 +206,6 @@ h1 .chip { font-size: .8rem; }
 .source-group { margin: 10px 0 14px; }
 .source-group h3 { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin: 0 0 2px; font-size: .95rem; }
 .source-group h3 .more { font-size: .8rem; }
+
+.sort-links { color: var(--muted); font-size: .9rem; margin: 4px 0 12px; }
+.sort-links strong { color: var(--text); }

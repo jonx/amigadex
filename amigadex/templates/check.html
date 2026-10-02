@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import project_item with context %}
+{% from "_macros.html" import project_item, sort_links with context %}
 {% block title %}Does it exist? · Amigadex{% endblock %}
 {% block body %}
 <h1>Check your idea: does it exist already?</h1>
@@ -26,6 +26,7 @@ project{% if vectors %} by meaning, not only by words,{% endif %} and shows the 
   {% else %}
     <h2>No match at all. Try describing it with more words.</h2>
   {% endif %}
+  {% if results %}{{ sort_links(sorts, sort, 'check_page', {'description': text, 'name': form.get('name', ''), 'keywords': form.get('keywords', '')}) }}{% endif %}
   <ul class="list">{% for r in results %}{{ project_item(r.project, r.score, r.shared) }}{% endfor %}</ul>
 </section>
 {% endif %}

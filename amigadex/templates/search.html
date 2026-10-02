@@ -1,20 +1,21 @@
 {% extends "base.html" %}
-{% from "_macros.html" import news_item, project_item, page_item, follow_button with context %}
+{% from "_macros.html" import news_item, project_item, page_item, follow_button, sort_links with context %}
 {% block title %}{{ q }} · Amigadex{% endblock %}
 {% block body %}
 <h1>Results for “{{ q }}” {{ follow_button(q) }}</h1>
+{{ sort_links(sorts, sort, 'search', {'q': q}) }}
 <p class="callout">Looking for something to build, or checking nobody built it yet?
   <a href="{{ url_for('check_page', description=q) }}">Describe the idea</a> and Amigadex finds the closest projects by meaning, not only by these words.</p>
 <div class="cols">
   <section>
     <h2>News <span class="count">{{ news_total }}</span>
-      {% if news_total > news|length %}<a class="more" href="{{ url_for('news_page', q=q) }}">see all →</a>{% endif %}</h2>
+      {% if news_total > news|length %}<a class="more" href="{{ url_for('news_page', q=q, sort='newest' if sort == 'newest' else None) }}">see all →</a>{% endif %}</h2>
     {% if by_meaning %}<p class="hint">No item contains these words; closest in meaning:</p>{% endif %}
     <ul class="list">{% for n in news %}{{ news_item(n) }}{% else %}<li class="empty">No news matches.</li>{% endfor %}</ul>
   </section>
   <section>
     <h2>Projects <span class="count">{{ projects_total }}</span>
-      {% if projects_total > projects|length %}<a class="more" href="{{ url_for('projects_page', q=q) }}">see all →</a>{% endif %}</h2>
+      {% if projects_total > projects|length %}<a class="more" href="{{ url_for('projects_page', q=q, sort={'newest': 'recent', 'stars': 'stars'}.get(sort)) }}">see all →</a>{% endif %}</h2>
     <ul class="list">{% for p in projects %}{{ project_item(p) }}{% else %}<li class="empty">No projects match.</li>{% endfor %}</ul>
   </section>
 </div>

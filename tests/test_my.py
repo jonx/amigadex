@@ -270,3 +270,32 @@ def test_the_intro_tip_closes_and_items_come_grouped_by_source(filled, monkeypat
     assert c.post("/my/close", data={"tip": "nope"}).status_code == 400
     c.post("/my/close", data={"tip": "intro"})
     assert cookie(c)["closed"] == ["intro"] and "shows every source for now" not in c.get("/my").data.decode()
+
+
+def test_results_can_be_sorted(filled, monkeypatch):
+    c = client_for(filled, monkeypatch)
+    page = c.get("/search?q=exfat").data.decode()
+    assert "Sort:" in page and "<strong>most relevant</strong>" in page and "sort=newest" in page
+    assert "<strong>newest</strong>" in c.get("/search?q=exfat&sort=newest").data.decode()
+    assert c.get("/search?q=exfat&sort=bogus").status_code == 200                      # unknown sort: relevance
+    news = c.get("/news?q=amiga&sort=newest").data.decode()
+    assert "<strong>newest</strong>" in news
+    check = c.get("/check?q=exfat+usb+filesystem&sort=stars").data.decode()
+    assert "<strong>most stars</strong>" in check
+    stars = [int(x) for x in __import__("re").findall(r"★ (\d+)", check)]
+    assert stars == sorted(stars, reverse=True) and len(stars) > 1
+
+
+def test_relevance_reads_short_queries_by_their_words():
+    from amigadex import similarity as sim
+    idf = {"ssh": 3.9, "client": 3.0, "web": 2.9, "browser": 3.1}
+    terms = sim.query_terms("ssh client")
+    assert terms == ["ssh", "client"]
+    assert sim.coverage(terms, idf, "bebbossh-aros", "BebboSSH client for AROS", "") == 1.0     # glued words count
+    assert sim.coverage(["web", "browser"], idf, "Voyager", "A Web Browser for Amiga computers", "") == 1.0
+    assert sim.coverage(["web", "browser"], idf, "Amiga-E-Web-IDE", "", "", "runs in a browser") == \
+        (2.9 + 0.5 * 3.1) / (2.9 + 3.1)                                                         # README counts half
+    # a one-word query that a project is plainly about is close, though its cosine is low
+    assert sim.relevance(0.45, 1.0, 1) >= 0.7 and sim.relevance(0.45, 0.0, 1) < 0.2
+    # a described idea is mostly a matter of meaning
+    assert sim.relevance(0.75, 0.3, 6) >= 0.7 > sim.relevance(0.5, 1.0, 6)

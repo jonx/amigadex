@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import news_item, pager, pin_button, follow_button with context %}
+{% from "_macros.html" import news_item, pager, pin_button, follow_button, sort_links with context %}
 {% block title %}News · Amigadex{% endblock %}
 {% block feeds %}<link rel="alternate" type="application/atom+xml" title="Amigadex news{% if args.get('q') or args.get('platform') or args.get('source') %} (this filter){% endif %}" href="{{ url_for('news_feed', fmt='atom', **args) }}">{% endblock %}
 {% block body %}
@@ -29,7 +29,8 @@
   {% if args.get('source') %}{{ args.get('source') }}: {{ pin_button('src', args.get('source'), 'source') }}{% endif %}</p>{% endif %}
 {% if kind == 'discussions' %}<p class="hint">The threads with the latest replies on the community forums, one line per thread. Amigadex shows the title
   and a few words so you know where the conversation is; the conversation itself is on the forum.</p>{% endif %}
-{% if args.get('q') %}<p class="hint">{{ follow_button(args.get('q')) }}</p>{% endif %}
+{% if args.get('q') %}<p class="hint">{{ follow_button(args.get('q')) }}</p>
+{{ sort_links(sorts, sort, 'news_page', args | dict_without('sort') | dict_without('page')) }}{% endif %}
 {% if muted %}<p class="hint">{{ muted }} item{{ 's' if muted > 1 }} hidden by your muted words
   (<a href="{{ url_for('my_page') }}#muted">edit</a>) · <a href="{{ url_for('news_page', unmuted='1', **args) }}">show them</a></p>
 {% elif unmuted %}<p class="hint">Showing everything, muted words included · <a href="{{ url_for('news_page', **args|dict_without('unmuted')) }}">hide them again</a></p>{% endif %}

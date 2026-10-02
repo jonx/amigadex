@@ -2,6 +2,7 @@
 
 import base64
 import json
+import math
 import os
 import zlib
 from datetime import datetime, timedelta, timezone
@@ -32,6 +33,8 @@ SITE_SORTS = {
     "new": "s.first_seen DESC",
     "name": "LOWER(COALESCE(NULLIF(s.title, ''), s.host))",
 }
+SEARCH_SORTS = {"relevance": "most relevant", "newest": "newest", "stars": "most stars (projects)"}
+CHECK_SORTS = {"relevance": "closest", "recent": "recently active", "stars": "most stars", "new": "newest"}
 SORTS = {
     "relevance": None,
     "recent": "p.pushed DESC",
@@ -336,9 +339,10 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
             "SELECT rowid FROM projects_fts WHERE projects_fts MATCH ? ORDER BY bm25(projects_fts, 10.0, 5.0, 5.0, 1.0, 2.0) LIMIT ?",
             (fq, CANDIDATES))]
         by_meaning = [i for i, c in matrix("project").search(vec, CANDIDATES) if c >= CLOSE - 0.2]
-        order = [i for i, _ in embeddings.rrf(by_words, by_meaning)]
-        if not order:
+        candidates = list(dict.fromkeys(by_words + by_meaning))
+        if not candidates:
             return [], 0
+        order = [i for i, _, _ in rank_projects(candidates, vec, similarity.query_terms(q))]
         where, params = [f"p.id IN ({','.join('?' * len(order))})"], list(order)
         if platform:
             where.append("(' ' || p.platforms || ' ') LIKE ?")
@@ -364,7 +368,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         found = projects_by_id([i for i, _ in hits])
         return [{"project": found[i], "score": c} for i, c in hits if i in found]
 
-    def search_pages(q, site_id=None, page=1, limit=PAGE):
+    def search_pages(q, site_id=None, page=1, limit=PAGE, newest=False):
         fq = db.fts_query(q)
         if not fq:
             return [], 0
@@ -377,7 +381,8 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         rows = conn().execute(
             f"""SELECT p.id, p.url, p.title, p.fetched, p.platforms, s.id AS site_id, s.host, s.title AS site_title,
                        s.kind, snippet(pages_fts, 1, char(2), char(3), '…', 28) AS snip
-                {base} ORDER BY bm25(pages_fts, 5.0, 1.0) LIMIT :lim OFFSET :off""",
+                {base} ORDER BY {"COALESCE(p.modified, p.fetched) DESC" if newest else "bm25(pages_fts, 5.0, 1.0)"}
+                LIMIT :lim OFFSET :off""",
             {**params, "lim": limit, "off": (page - 1) * limit}).fetchall()
         return rows, total
 
@@ -451,6 +456,39 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
                         "verdict": v})
         return out
 
+    def term_idf(terms):
+        """Rarity of each word among the projects' names, descriptions and topics (cached per index size)."""
+        n = conn().execute("SELECT COUNT(*) FROM projects").fetchone()[0] or 1
+        cache = index_cache.setdefault("idf", {})
+        if cache.get("_n") != n:
+            cache.clear()
+            cache["_n"] = n
+        out = {}
+        for t in terms:
+            if t not in cache:
+                df = conn().execute("SELECT COUNT(*) FROM projects_fts WHERE projects_fts MATCH ?",
+                                    ('{name description topics} : "' + t + '"*',)).fetchone()[0]
+                cache[t] = math.log(1 + n / (1 + df))
+            out[t] = cache[t]
+        return out
+
+    def rank_projects(candidates, vec, terms):
+        """[(id, relevance, cosine)] best first, for project ids found by words or by meaning."""
+        idf, m = term_idf(terms), matrix("project")
+        found = projects_by_id(candidates)
+        out = []
+        for i in candidates:
+            if i not in found:
+                continue
+            v = m.vector(i) if vec is not None and len(m) else None
+            cos = float(v @ vec) if v is not None else 0.0
+            p = found[i]
+            cover = similarity.coverage(terms, idf, p["name"], p["description"], p["topics"], p["readme"])
+            out.append((i, similarity.relevance(cos, cover, len(terms)), cos))
+        return sorted(out, key=lambda x: -x[1])
+
+    CHECK_CLOSE = 0.7       # relevance above which a project is "close to your idea"
+
     def check_idea(text, limit=15):
         """Closest projects to an idea: by meaning when vectors are in use, by words always (they explain the match).
 
@@ -466,18 +504,21 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
             hits = [(i, s, shared) for i, s, shared in index.query(tf, limit=limit)]
             g.check_strong = 0.35
         else:
-            fq = db.fts_query_any(f"{name} {text} {keywords}", similarity.STOPWORDS)
-            by_words = [r[0] for r in conn().execute(
-                "SELECT rowid FROM projects_fts WHERE projects_fts MATCH ? ORDER BY bm25(projects_fts, 10.0, 5.0, 5.0, 1.0, 2.0) LIMIT ?",
-                (fq, limit * 2))] if fq else []
-            meaning = dict(matrix("project").search(vec, limit * 2))
-            order = [i for i, _ in embeddings.rrf(list(meaning), by_words)][:limit]
-            query_terms = similarity.light_terms(name, text, keywords, "")
-            found = projects_by_id(order)
-            hits = [(i, meaning.get(i, 0.0), similarity.common_terms(
-                query_terms, similarity.light_terms(found[i]["name"], found[i]["description"], found[i]["topics"], found[i]["readme"])))
-                for i in order if i in found]
-            g.check_strong = CLOSE
+            # Candidates by meaning, by all the words, and by any of them; then one relevance for all of them.
+            terms = similarity.query_terms(name, text, keywords)
+            candidates = [i for i, _ in matrix("project").search(vec, 40)]
+            for fq in (db.fts_query(" ".join(terms)), db.fts_query_any(" ".join(terms), similarity.STOPWORDS)):
+                if fq:
+                    candidates += [r[0] for r in conn().execute(
+                        "SELECT rowid FROM projects_fts WHERE projects_fts MATCH ? ORDER BY bm25(projects_fts, 10.0, 5.0, 5.0, 1.0, 2.0) LIMIT 40",
+                        (fq,))]
+            ranked = rank_projects(list(dict.fromkeys(candidates)), vec, terms)[:limit]
+            query_light = similarity.light_terms(name, text, keywords, "")
+            found = projects_by_id([i for i, _, _ in ranked])
+            hits = [(i, rel, similarity.common_terms(
+                query_light, similarity.light_terms(found[i]["name"], found[i]["description"], found[i]["topics"], found[i]["readme"])))
+                for i, rel, _ in ranked if i in found]
+            g.check_strong = CHECK_CLOSE
         found = projects_by_id([i for i, _, _ in hits])
         return [{"project": found[i], "score": s, "shared": shared} for i, s, shared in hits if i in found]
 
@@ -961,11 +1002,14 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
     @app.route("/search")
     def search():
         q = request.args.get("q", "").strip()
-        news_rows, news_total = search_news(q, limit=8) if q else ([], 0)
-        proj_rows, proj_total = search_projects(q, limit=8) if q else ([], 0)
-        web_rows, web_total = search_pages(q, limit=8) if q else ([], 0)
+        sort = request.args.get("sort") if request.args.get("sort") in SEARCH_SORTS else "relevance"
+        newest = sort == "newest"
+        news_rows, news_total = search_news(q, limit=8, by_date=newest) if q else ([], 0)
+        proj_rows, proj_total = search_projects(q, sort={"newest": "recent", "stars": "stars"}.get(sort, ""), limit=8) if q else ([], 0)
+        web_rows, web_total = search_pages(q, limit=8, newest=newest) if q else ([], 0)
         return render_template("search.html", q=q, news=news_rows, news_total=news_total, by_meaning=g.get("by_meaning"),
-                               projects=proj_rows, projects_total=proj_total, web=web_rows, web_total=web_total)
+                               projects=proj_rows, projects_total=proj_total, web=web_rows, web_total=web_total,
+                               sort=sort, sorts=SEARCH_SORTS)
 
     @app.route("/web")
     def web_page():
@@ -1071,7 +1115,8 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         kind = a.get("kind") if a.get("kind") in NEWS_KINDS else "news"
         unmuted = a.get("unmuted") == "1"
         query = (a.get("q", "").strip(), a.get("platform", ""), a.get("source", ""))
-        rows, total = search_news(*query, page, kind=kind, language=a.get("language", ""), muted=not unmuted)
+        newest = a.get("sort") == "newest"
+        rows, total = search_news(*query, page, kind=kind, language=a.get("language", ""), muted=not unmuted, by_date=newest)
         muted = 0
         if prefs()["mute"] and not unmuted and not g.get("by_meaning"):
             muted = search_news(*query, 1, 1, kind=kind, language=a.get("language", ""), muted=False)[1] - total
@@ -1080,7 +1125,8 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         languages = [r[0] for r in conn().execute("SELECT DISTINCT language FROM news WHERE language != '' ORDER BY language")]
         return render_template("news.html", rows=rows, total=total, page=page, pages=-(-total // PAGE),
                                sources=sources, languages=languages, args=a, by_meaning=g.get("by_meaning"), kind=kind,
-                               muted=muted, unmuted=unmuted)
+                               muted=muted, unmuted=unmuted, sort="newest" if newest else "relevance",
+                               sorts={"relevance": "most relevant", "newest": "newest"})
 
     @app.route("/projects")
     def projects_page():
@@ -1153,7 +1199,11 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
     def check_page():
         text = (request.values.get("description") or request.values.get("q") or "").strip()
         results = check_idea(text) if (text or request.values.get("name")) else None
-        return render_template("check.html", text=text, results=results, form=request.values,
+        sort = request.values.get("sort") if request.values.get("sort") in CHECK_SORTS else "relevance"
+        if results and sort != "relevance":
+            key = {"recent": "pushed", "stars": "stars", "new": "created"}[sort]
+            results = sorted(results, key=lambda r: r["project"][key] or "" if key != "stars" else r["project"][key] or 0, reverse=True)
+        return render_template("check.html", text=text, results=results, form=request.values, sort=sort, sorts=CHECK_SORTS,
                                strong=g.get("check_strong", 0.35), vectors=len(matrix("project")) > 0)
 
     @app.route("/overlaps")

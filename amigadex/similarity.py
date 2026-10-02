@@ -103,6 +103,49 @@ def shared_terms(index, i, j, n=6):
 TOP_TERMS = 40
 
 
+def query_terms(*texts, most=12):
+    """The distinct telling words of a query, in order."""
+    out = []
+    for t in tokens(" ".join(x for x in texts if x)):
+        if t not in out:
+            out.append(t)
+    return out[:most]
+
+
+def _has(term, words):
+    # "player" finds "players"; "ssh" finds "bebbossh" and "client" "tftpclient" (names glue words together);
+    # a two-letter term must match a whole word
+    return term in words or (len(term) >= 4 and any(w.startswith(term) for w in words)) \
+        or (len(term) >= 3 and any(w.endswith(term) for w in words))
+
+
+def coverage(terms, idf, name, description, topics, readme=""):
+    """How much of a query a project's own words cover, 0..1: each query word counts by its rarity (idf),
+    fully when the name, description or topics have it, half when only the README does."""
+    if not terms:
+        return 0.0
+    name_words = re.sub(r"([a-z])([A-Z])", r"\1 \2", name or "").replace("-", " ").replace("_", " ")
+    strong = set(tokens(" ".join((name_words, topics or "", description or ""))))
+    weak = set(tokens((readme or "")[:3000]))
+    weight = {t: min(idf.get(t, 1.0), IDF_CAP) for t in terms}     # a rare filler word ("sticks") must not dominate
+    total = sum(weight.values())
+    got = sum(weight[t] * (1.0 if _has(t, strong) else 0.5 if _has(t, weak) else 0.0) for t in terms)
+    return got / total if total else 0.0
+
+
+IDF_CAP = 4.0
+SHORT_QUERY = 3          # a query of this many telling words or fewer is a few keywords, not an idea
+
+
+def relevance(cosine, cover, n_terms):
+    """How well a project answers a query, 0..1, from its meaning (cosine of text-embedding-3-small, where
+    0.3 is unrelated and 0.75 the same thing) and its words. A short query ("midi", "ssh client") embeds
+    poorly, so its words weigh more; a described idea is mostly a matter of meaning."""
+    meaning = min(1.0, max(0.0, (cosine - 0.30) / 0.45))
+    words = 0.7 if n_terms <= SHORT_QUERY else 0.3
+    return (1 - words) * meaning + words * cover
+
+
 def light_terms(name, description, topics, readme, top=TOP_TERMS):
     """A project's most telling words with their weights, from name, topics, description and README start.
 
