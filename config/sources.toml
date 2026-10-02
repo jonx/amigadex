@@ -213,6 +213,16 @@ language = "en"
 kind = "discussions"
 
 [[news]]
+name = "AROS packages (aros-pkg)"
+site = "https://aros-pkg.azurewebsites.net/"
+feed = "https://aros-pkg.azurewebsites.net/feed"   # "New versions": one entry per architecture, merged into one line
+language = "en"
+kind = "releases"
+platforms = ["aros"]
+merge_arch = true
+weight = 0.5
+
+[[news]]
 name = "AROS Archives uploads"
 site = "https://archives.arosworld.org/"
 feed = "https://archives.arosworld.org/modules/rssfeed.php"   # "Recent files" of the uploads page

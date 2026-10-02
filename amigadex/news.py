@@ -19,6 +19,8 @@ MIN_SUMMARY = 25
 DISCUSSION_EXCERPT = 160            # enough to see what a thread is about, not enough to replace reading it there
 _RE_PREFIX = re.compile(r"^(?:re|aw|odp|sv|antw)\s*:\s*", re.I)
 _POST_MARKERS = re.compile(r"(?:[?&](?:p|pid|post|postid|post_id|highlight|view|sid|s|goto|viewmode|order|start)=[^&#]*)|#.*$", re.I)
+_ARCH_SUFFIX = re.compile(r"^(.*) \((x86_64|aarch64|i386|i686|ppc|m68k|armhf|arm|x86)\)$")
+_ARCH_PARAM = re.compile(r"[&?]arch=[^&#]*")
 _SMF_TOPIC = re.compile(r"([?&;]topic=\d+)\.(?:msg)?\d+")
 _BY_AUTHOR = re.compile(r"\s*\[by [^\]]{1,40}\]\s*$", re.I)    # XOOPS newbb feeds: "Re: Title [by someone]"
 _THREAD_ID = re.compile(r"[?&](?:t|tid|topic|topic_id|thread|thread_id|threadid|showtopic|f)=\d+", re.I)
@@ -131,6 +133,15 @@ def parse_feed(content, source):
             summary = forum_excerpt(entry.get("summary") or entry.get("description") or summary, title)
             if any(thread_key(r["url"], r["title"]) == thread_key(url, title) for r in rows):
                 continue                                  # feeds list the newest post first: that one is kept
+        if source.get("merge_arch"):
+            # one entry per architecture ("pkg 1.8.0 (x86_64)", "pkg 1.8.0 (aarch64)"): one line per version
+            m = _ARCH_SUFFIX.match(title)
+            if m:
+                url = _ARCH_PARAM.sub("", url).rstrip("?&")
+                twin = next((r for r in rows if r["url"] == url.strip()), None)
+                if twin is not None:
+                    twin["title"] = twin["title"][:-1] + f", {m.group(2)})"
+                    continue
         tags = set(tagging.platforms(title, summary))
         tags.update(source.get("platforms", []))
         rows.append({

@@ -549,9 +549,28 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
             return None
         return max(0, int(scheduler.due_in(app.config["STORE"], hours) // 60))
 
+    def refresh_info():
+        """For the footer: how often the index refreshes, when it last did, when it next will (or that it is now)."""
+        hours = scheduler.hours_from_env()
+        if hours <= 0:
+            return None
+        if "refresh_info" not in g:
+            from .__main__ import crawl_busy
+            g.refresh_info = {"hours": hours, "running": crawl_busy(app.config["STORE"]),
+                              "last": db.get_meta(conn(), "phase:overlaps"), "next": next_refresh_minutes()}
+        return g.refresh_info
+
+    @app.template_filter("duration")
+    def duration(minutes):
+        """45 -> "45 min", 130 -> "2 h 10 min", 180 -> "3 h"."""
+        minutes = max(1, int(minutes or 0))
+        if minutes < 60:
+            return f"{minutes} min"
+        return f"{minutes // 60} h" + (f" {minutes % 60} min" if minutes % 60 else "")
+
     @app.context_processor
     def _refresh():
-        return {"next_refresh": next_refresh_minutes}
+        return {"next_refresh": next_refresh_minutes, "refresh_info": refresh_info}
 
     def clean_prefs(data):
         """Whatever came from a cookie or the database, reduced to the known keys and sane sizes."""

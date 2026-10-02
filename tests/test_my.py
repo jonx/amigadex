@@ -299,3 +299,35 @@ def test_relevance_reads_short_queries_by_their_words():
     assert sim.relevance(0.45, 1.0, 1) >= 0.7 and sim.relevance(0.45, 0.0, 1) < 0.2
     # a described idea is mostly a matter of meaning
     assert sim.relevance(0.75, 0.3, 6) >= 0.7 > sim.relevance(0.5, 1.0, 6)
+
+
+def test_footer_says_when_the_index_refreshes(filled, monkeypatch):
+    from amigadex import db as _db, news as _news
+    monkeypatch.setenv("AMIGADEX_CRAWL_HOURS", "3")
+    c = client_for(filled, monkeypatch)
+    page = c.get("/news").data.decode()
+    assert "The index refreshes every 3 hours" in page and "next in a few minutes" in page   # never refreshed: due now
+    _db.set_meta(filled, "phase:overlaps", _news.now_iso())
+    filled.commit()
+    from amigadex.__main__ import CONFIG_PHASES, config_stamp
+    from amigadex import DEFAULT_SOURCES
+    for name in CONFIG_PHASES:
+        _db.set_meta(filled, f"config:{name}", config_stamp(DEFAULT_SOURCES))
+    filled.commit()
+    page = c.get("/").data.decode()
+    assert "last refresh just now" in page and ("next in about 2 h 59 min" in page or "next in about 3 h" in page)
+
+
+def test_package_feed_versions_are_one_line_for_all_architectures():
+    from amigadex import news as _news
+    feed = b"""<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><title>AROS Packages: new versions</title>
+      <entry><title>pkg 1.8.0 (x86_64)</title><link href="https://p/packages/pkg/pkg?version=1.8.0&amp;arch=x86_64"/>
+        <updated>2026-09-23T04:02:58Z</updated><summary>Installs and updates AROS software</summary></entry>
+      <entry><title>pkg 1.8.0 (aarch64)</title><link href="https://p/packages/pkg/pkg?version=1.8.0&amp;arch=aarch64"/>
+        <updated>2026-09-23T04:02:58Z</updated><summary>Installs and updates AROS software</summary></entry>
+      <entry><title>yahzee 2.4 (x86_64)</title><link href="https://p/packages/contrib/yahzee?version=2.4&amp;arch=x86_64"/>
+        <updated>2026-09-22T11:33:00Z</updated></entry></feed>"""
+    rows = _news.parse_feed(feed, {"name": "aros-pkg", "feed": "x", "kind": "releases", "merge_arch": True})
+    assert [(r["title"], r["url"]) for r in rows] == [
+        ("pkg 1.8.0 (x86_64, aarch64)", "https://p/packages/pkg/pkg?version=1.8.0"),
+        ("yahzee 2.4 (x86_64)", "https://p/packages/contrib/yahzee?version=2.4")]
