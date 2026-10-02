@@ -229,7 +229,7 @@ def test_home_has_one_field_and_two_buttons(filled, monkeypatch):
     body = c.get("/").data
     assert body.count(b'name="q"') >= 1 and b"Who already did it?" in body and b'formaction="/check"' in body and b"required" in body
     r = c.get("/check?q=exfat+usb+handler")
-    assert b"look close to your idea" in r.data or b"Nothing very close" in r.data
+    assert b"projects about" in r.data or b"look close to your idea" in r.data or b"Nothing very close" in r.data
 
 
 def test_home_forum_panel_shows_two_threads_per_forum_with_their_words(filled, monkeypatch):

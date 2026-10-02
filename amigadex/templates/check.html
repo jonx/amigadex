@@ -16,8 +16,12 @@ project{% if vectors %} by meaning, not only by words,{% endif %} and shows the 
 {% if results is not none %}
 <section>
   {% set strong = results | selectattr('score', 'ge', strong) | list %}
-  {% if strong %}
-    <h2>{{ strong|length }} project{{ 's' if strong|length > 1 }} look close to your idea</h2>
+  {% if strong and keywords_only %}
+    <h2>{{ strong|length }}{{ '+' if strong|length == results|length and results|length >= 15 }} project{{ 's' if strong|length > 1 }} about “{{ text or form.get('name') }}”</h2>
+    <p class="hint">A few words find the projects about them. Describe your idea in a sentence or two to compare it by meaning:
+       what it does, for which system, how.</p>
+  {% elif strong %}
+    <h2>{{ strong|length }} project{{ 's look' if strong|length > 1 else ' looks' }} close to your idea</h2>
     <p class="hint">Before starting, consider opening an issue or contacting the maintainers of the top matches.
        Projects that are archived or inactive may welcome someone taking over.</p>
   {% elif results %}

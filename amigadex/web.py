@@ -1203,7 +1203,9 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         if results and sort != "relevance":
             key = {"recent": "pushed", "stars": "stars", "new": "created"}[sort]
             results = sorted(results, key=lambda r: r["project"][key] or "" if key != "stars" else r["project"][key] or 0, reverse=True)
+        words = similarity.query_terms(request.values.get("name", ""), text, request.values.get("keywords", ""))
         return render_template("check.html", text=text, results=results, form=request.values, sort=sort, sorts=CHECK_SORTS,
+                               keywords_only=0 < len(words) <= similarity.SHORT_QUERY,
                                strong=g.get("check_strong", 0.35), vectors=len(matrix("project")) > 0)
 
     @app.route("/overlaps")
