@@ -836,7 +836,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         return out
 
     WINDOWS = {"24h": timedelta(hours=24), "7d": timedelta(days=7), "30d": timedelta(days=30)}
-    DIGEST_SHOWN, RELEASES_SHOWN = 30, 12           # releases are file names, many a day: a short list is enough
+    DIGEST_SHOWN, RELEASES_SHOWN, RELEASES_PER_SOURCE = 30, 12, 4   # releases: many a day, a few per source is enough
 
     def reading_window(p, now):
         """Where the digest starts. "What is new since my last visit" must not empty itself on a reload: the line
@@ -853,6 +853,24 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         seen = parse(p["seen"])
         return seen or now - timedelta(days=7)          # a first visit: the last week
 
+    def cap_per_source(rows, most):
+        """At most `most` items per source, in the given order: one busy feed (Aminet) must not hide the others."""
+        seen, out = {}, []
+        for r in rows:
+            if seen.get(r["source"], 0) < most:
+                seen[r["source"]] = seen.get(r["source"], 0) + 1
+                out.append(r)
+        return out
+
+    def latest_releases(per_source=3, sources=6):
+        """For the home page: the newest releases, a few per source, the source with the newest first."""
+        params = {}
+        where = ["n.kind = 'releases'"] + personal_where(params)
+        rows = conn().execute(f"""SELECT n.* FROM news n WHERE {' AND '.join(where)}
+                                  ORDER BY COALESCE(n.published, n.fetched) DESC LIMIT 400""", params).fetchall()
+        groups = by_source(cap_per_source(rows, per_source))
+        return groups[:sources]
+
     def digest_news(p, since, kind):
         """News items of one kind since `since`, from the pinned sources or about the pinned platforms (either one).
         Nothing pinned: every source, which makes a useful first page. Releases: only from pinned sources."""
@@ -867,15 +885,15 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
             params.update({f"pf{i}": f"% {x} %" for i, x in enumerate(p["pf"])})
         if either:
             where.append("(" + " OR ".join(either) + ")")
-        elif kind == "releases":
-            return [], 0
         where += personal_where(params)
         sql_where = " AND ".join(where)
         total = conn().execute(f"SELECT COUNT(*) FROM news n WHERE {sql_where}", params).fetchone()[0]
         rows = conn().execute(
             f"""SELECT n.* FROM news n WHERE {sql_where}
                 ORDER BY date(COALESCE(n.published, n.fetched)) DESC, n.weight DESC, COALESCE(n.published, n.fetched) DESC
-                LIMIT {DIGEST_SHOWN}""", params).fetchall()
+                LIMIT {400 if kind == 'releases' else DIGEST_SHOWN}""", params).fetchall()
+        if kind == "releases":
+            rows = cap_per_source(rows, RELEASES_PER_SOURCE)
         return rows, total
 
     def by_source(rows):
@@ -954,7 +972,6 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         news_rows, n_news = digest_news(p, since, "")
         thread_rows, n_threads = digest_news(p, since, "discussions")
         release_rows, n_releases = digest_news(p, since, "releases")
-        release_rows = release_rows[:RELEASES_SHOWN]
         topics = [topic_digest(q, since) for q in p["watch"]]
         sites_rows = projects_rows = []
         if p["site"]:
@@ -1022,7 +1039,8 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
             if len(talk) == 10:
                 break
         talk.sort(key=lambda n: n["published"] or n["fetched"], reverse=True)
-        return render_template("home.html", latest=latest, active=active, stats=stats, fresh=fresh, families=families_count(), talk=talk)
+        return render_template("home.html", latest=latest, active=active, stats=stats, fresh=fresh, families=families_count(), talk=talk,
+                               releases=latest_releases())
 
     @app.route("/search")
     def search():

@@ -40,6 +40,19 @@
   {% endfor %}</ul>
 </section>
 {% endif %}
+{% if releases %}
+<section class="releases">
+  <h2>New releases <a class="more" href="{{ url_for('news_page', kind='releases') }}">all releases →</a></h2>
+  <div class="release-groups">{% for grp in releases %}
+    <div class="release-group">
+      <h3><a href="{{ url_for('news_page', kind='releases', source=grp.source) }}">{{ grp.source }}</a></h3>
+      <ul class="plain">{% for n in grp["items"] %}
+        <li><a href="{{ n.url }}" rel="noopener">{{ n.title }}</a> <span class="desc">{{ (n.published or n.fetched) | ago_precise }}</span></li>
+      {% endfor %}</ul>
+    </div>
+  {% endfor %}</div>
+</section>
+{% endif %}
 <section>
   <h2>Recently discovered sites <a class="more" href="{{ url_for('sites_page', sort='new') }}">the community web →</a></h2>
   <ul class="list grid">{% for s in fresh %}{{ site_item(s) }}{% else %}<li class="empty">No sites discovered yet. The index refreshes every few hours, check back soon.</li>{% endfor %}</ul>

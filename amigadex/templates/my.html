@@ -106,7 +106,8 @@
   {% if n_releases %}
   <section id="releases">
     <h2>Releases <span class="count">{{ n_releases }}</span>
-      <a class="more" href="{{ url_for('news_page', kind='releases') }}">{% if n_releases > releases|length %}{{ n_releases - releases|length }} more →{% else %}all releases →{% endif %}</a></h2>
+      <a class="more" href="{{ url_for('news_page', kind='releases') }}">all releases →</a></h2>
+    <p class="hint">A few per source{% if pinned_nothing %}, from every source until you pin some{% endif %}; “all” shows the rest.</p>
     {{ source_list(release_groups, 'releases') }}
   </section>
   {% endif %}

@@ -209,3 +209,11 @@ h1 .chip { font-size: .8rem; }
 
 .sort-links { color: var(--muted); font-size: .9rem; margin: 4px 0 12px; }
 .sort-links strong { color: var(--text); }
+
+/* home: new releases, a few per source */
+.release-groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 20px; }
+@media (max-width: 980px) { .release-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .release-groups { grid-template-columns: minmax(0, 1fr); } }
+.release-group { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; }
+.release-group h3 { margin: 0 0 4px; font-size: .95rem; }
+.release-group li { padding: 2px 0; font-size: .9rem; overflow-wrap: anywhere; }

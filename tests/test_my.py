@@ -371,3 +371,22 @@ def test_signed_in_settings_survive_a_lost_database_write(tmp_path, monkeypatch)
     conn.commit()
     _db.restore_prefs_mirror(conn, store, log=lambda *_: None)
     assert conn.execute("SELECT COUNT(*) FROM user_prefs WHERE login = 'other'").fetchone()[0] == 1
+
+
+def test_releases_show_a_few_per_source_on_home_and_in_the_index(filled, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    c = client_for(filled, monkeypatch)
+    now = datetime.now(timezone.utc)
+    for i in range(8):                                                     # a busy upload feed...
+        when = (now - timedelta(minutes=i)).isoformat()
+        filled.execute("INSERT INTO news (url, title, source, fetched, published, kind) VALUES (?, ?, 'Aminet uploads', ?, ?, 'releases')",
+                       (f"https://aminet/{i}", f"file{i}.lha", when, when))
+    when = (now - timedelta(hours=5)).isoformat()                          # ...and a quiet package feed
+    filled.execute("INSERT INTO news (url, title, source, fetched, published, kind) VALUES ('https://pkg/1', 'pkg 1.8.0 (x86_64)', "
+                   "'AROS packages (aros-pkg)', ?, ?, 'releases')", (when, when))
+    filled.commit()
+    home = c.get("/").data.decode()
+    assert "New releases" in home and "pkg 1.8.0" in home and "file2.lha" in home and "file3.lha" not in home
+    set_prefs(c, seen=OLD)
+    mine = c.get("/my").data.decode().split('id="releases"')[1]
+    assert "pkg 1.8.0" in mine and "file3.lha" in mine and "file4.lha" not in mine     # every source, four each
