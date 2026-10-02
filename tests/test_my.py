@@ -332,3 +332,42 @@ def test_package_feed_versions_are_one_line_for_all_architectures():
     assert [(r["title"], r["url"]) for r in rows] == [
         ("pkg 1.8.0 (x86_64, aarch64)", "https://p/packages/pkg/pkg?version=1.8.0"),
         ("yahzee 2.4 (x86_64)", "https://p/packages/contrib/yahzee?version=2.4")]
+
+
+def test_signed_in_settings_survive_a_lost_database_write(tmp_path, monkeypatch):
+    """The database the site writes to is a working copy that can go back in time (a restart before it is copied
+    back, a repair). The settings of signed-in visitors must not: a JSON mirror next to the store brings them back."""
+    import shutil
+    from amigadex import db as _db
+    monkeypatch.setenv("AMIGADEX_DEV", "1")
+    store = str(tmp_path / "amigadex.db")
+    _db.connect(store).close()
+    app = create_app(store)
+    c = app.test_client()
+    with c.session_transaction() as s:
+        s["user"] = {"login": "Visitor", "id": 7}
+    shutil.copyfile(store, tmp_path / "before.db")                       # the copy a restart would come back to
+    c.post("/my/watch", data={"q": "pistorm"})
+    c.post("/pin", data={"kind": "src", "value": "Sample"})
+    assert (tmp_path / "amigadex.db.user_prefs.json").exists()
+    shutil.copyfile(tmp_path / "before.db", store)                       # the write is lost...
+    c2 = create_app(store).test_client()                                 # ...and the site starts again
+    with c2.session_transaction() as s:
+        s["user"] = {"login": "visitor", "id": 7}
+        s["prefs_merged"] = True
+    page = c2.get("/my").data.decode()
+    assert "“pistorm”" in page and "★ Sample" in page                     # nothing lost
+    # a deletion is not undone by an older copy either
+    with c2.session_transaction() as s:
+        token = s.setdefault("csrf", "tok")
+    shutil.copyfile(store, tmp_path / "with_row.db")
+    c2.post("/account/forget", data={"csrf": token})
+    shutil.copyfile(tmp_path / "with_row.db", store)                      # the deletion is lost...
+    conn = _db.connect(store)
+    _db.restore_prefs_mirror(conn, store, log=lambda *_: None)           # ...the mirror removes the row again
+    assert conn.execute("SELECT COUNT(*) FROM user_prefs WHERE login = 'visitor'").fetchone()[0] == 0
+    # and settings newer than the mirror stay as they are
+    conn.execute("INSERT INTO user_prefs VALUES ('other', '{}', '2999-01-01T00:00:00+00:00')")
+    conn.commit()
+    _db.restore_prefs_mirror(conn, store, log=lambda *_: None)
+    assert conn.execute("SELECT COUNT(*) FROM user_prefs WHERE login = 'other'").fetchone()[0] == 1

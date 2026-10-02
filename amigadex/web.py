@@ -53,6 +53,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
     app.config["STORE"] = db_path
     with db.connect(app.config["DB"]) as boot:
         app.config["SECRET_KEY"] = auth.secret_key(boot)
+        db.restore_prefs_mirror(boot, db_path, log=lambda m: print(m, flush=True))   # settings never go back in time
     boot.close()
     app.config.update(PERMANENT_SESSION_LIFETIME=timedelta(days=auth.COOKIE_DAYS), SESSION_COOKIE_HTTPONLY=True,
                       SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_SECURE=not os.environ.get("AMIGADEX_DEV"))
@@ -621,6 +622,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
                        (login.lower(), json.dumps(p, separators=(",", ":")), datetime.now(timezone.utc).isoformat()))
         conn().commit()
         if persist:
+            db.write_prefs_mirror(conn(), app.config["STORE"], log=lambda m: app.logger.error(m))
             persist_soon()
 
     def merge_prefs(account, browser):
@@ -1112,6 +1114,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         auth.check_csrf()
         conn().execute("DELETE FROM user_prefs WHERE login = ?", (user["login"].lower(),))
         conn().commit()
+        db.write_prefs_mirror(conn(), app.config["STORE"], deleted=user["login"].lower(), log=lambda m: app.logger.error(m))
         persist_soon()
         session.pop("prefs_merged", None)
         resp = redirect(url_for("account_page", forgotten="1"))

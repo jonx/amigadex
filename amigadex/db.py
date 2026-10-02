@@ -532,3 +532,70 @@ def _snapshot(src, dst):
     finally:
         b.close()
         a.close()
+
+
+# ------------------------------------------------------------- user settings
+#
+# The settings of signed-in visitors ("Your index") must never be lost. The database the site writes to is a local
+# working copy, copied back to the store by the crawl and shortly after a write: a restart in between, or a repair
+# of a damaged file, would lose recent changes. So every change is also written at once to a small JSON file next to
+# the store, and the site restores from it when it starts. Deletions are kept there too, so a deleted account's
+# settings do not come back from an older copy of the database.
+
+def prefs_mirror_path(store):
+    return f"{store}.user_prefs.json"
+
+
+def write_prefs_mirror(conn, store, deleted=None, log=print):
+    """Rewrite the mirror from the user_prefs table; `deleted` is a login just deleted (kept as a tombstone)."""
+    import json
+    path = prefs_mirror_path(store)
+    try:
+        old = json.load(open(path)) if os.path.exists(path) else {}
+    except (OSError, ValueError):
+        old = {}
+    tombstones = old.get("deleted", {}) if isinstance(old.get("deleted"), dict) else {}
+    rows = {r["login"]: {"data": r["data"], "updated": r["updated"]}
+            for r in conn.execute("SELECT login, data, updated FROM user_prefs")}
+    if deleted:
+        from datetime import datetime, timezone
+        tombstones[deleted] = datetime.now(timezone.utc).isoformat()
+    tombstones = {k: v for k, v in tombstones.items() if k not in rows or rows[k]["updated"] < v}
+    try:
+        tmp = f"{path}.{os.getpid()}.tmp"
+        with open(tmp, "w") as f:
+            json.dump({"prefs": rows, "deleted": tombstones}, f, separators=(",", ":"))
+        os.replace(tmp, path)
+        return True
+    except OSError as exc:
+        log(f"[db] could not write the settings mirror {path}: {exc}")
+        return False
+
+
+def restore_prefs_mirror(conn, store, log=print):
+    """Bring the user_prefs table up to the mirror: newer settings in, settings deleted since out. Returns changes."""
+    import json
+    path = prefs_mirror_path(store)
+    if not os.path.exists(path):
+        return 0
+    try:
+        mirror = json.load(open(path))
+    except (OSError, ValueError) as exc:
+        log(f"[db] settings mirror unreadable, left as is: {exc}")
+        return 0
+    have = {r["login"]: r["updated"] for r in conn.execute("SELECT login, updated FROM user_prefs")}
+    changes = 0
+    for login, row in (mirror.get("prefs") or {}).items():
+        if login not in have or have[login] < row.get("updated", ""):
+            conn.execute("""INSERT INTO user_prefs (login, data, updated) VALUES (?, ?, ?)
+                            ON CONFLICT(login) DO UPDATE SET data = excluded.data, updated = excluded.updated""",
+                         (login, row["data"], row["updated"]))
+            changes += 1
+    for login, when in (mirror.get("deleted") or {}).items():
+        if login in have and have[login] <= when:
+            conn.execute("DELETE FROM user_prefs WHERE login = ?", (login,))
+            changes += 1
+    conn.commit()
+    if changes:
+        log(f"[db] {changes} user settings restored from {path}")
+    return changes
