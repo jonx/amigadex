@@ -193,7 +193,7 @@ def test_sources_added_by_hand(filled, monkeypatch):
     r = c.post("/my/add", data={"url": "https://example.org/rss"}, follow_redirects=True)
     assert b"Not indexed yet" in r.data and b"next refresh is in about" in r.data
     assert cookie(c)["wait"] == ["https://example.org/rss"]
-    assert filled.execute("SELECT status, note FROM submissions WHERE url='https://example.org/rss'").fetchone()[:] == ("pending", "added from My Amigadex")
+    assert filled.execute("SELECT status, note FROM submissions WHERE url='https://example.org/rss'").fetchone()[:] == ("pending", "added from Your index")
     # a bad address is refused with the reason
     r = c.post("/my/add", data={"url": "https://www.youtube.com/watch?v=1"}, follow_redirects=True)
     assert b"does not index" in r.data

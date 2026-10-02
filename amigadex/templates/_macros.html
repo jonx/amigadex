@@ -2,11 +2,11 @@
   {% for p in (value or '').split() %}<span class="tag tag-{{ p }}">{{ PLATFORM_LABELS.get(p, p) }}</span>{% endfor %}
 {%- endmacro %}
 
-{% macro pin_button(kind, value, what) -%}
-<form method="post" action="{{ url_for('pin') }}" class="inline pin">
+{% macro pin_button(kind, value, what, back=None) -%}
+<form method="post" action="{{ url_for('pin') }}" class="inline pin"{% if not back %} data-keep-scroll{% endif %}>
   <input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="value" value="{{ value }}">
-  <input type="hidden" name="back" value="{{ request.full_path if request.query_string else request.path }}">
-  <button class="link {{ 'on' if pinned(kind, value) }}" title="{{ 'Pinned in My Amigadex, click to unpin' if pinned(kind, value) else 'Pin this ' ~ what ~ ' in My Amigadex' }}">{{ '★ pinned' if pinned(kind, value) else '☆ pin ' ~ what }}</button>
+  <input type="hidden" name="back" value="{{ back or (request.full_path if request.query_string else request.path) }}">
+  <button class="link {{ 'on' if pinned(kind, value) }}" title="{{ 'Pinned in your index, click to unpin' if pinned(kind, value) else 'Pin this ' ~ what ~ ' in your index' }}">{{ '★ pinned' if pinned(kind, value) else '☆ pin ' ~ what }}</button>
 </form>
 {%- endmacro %}
 
@@ -15,9 +15,9 @@
 <form method="post" action="{{ url_for('my_watch') }}" class="inline follow">
   <input type="hidden" name="back" value="{{ request.full_path if request.query_string else request.path }}">
   {% if watched(q) %}<input type="hidden" name="remove" value="{{ q }}">
-  <button class="chip on" title="Followed in My Amigadex: what is new about it shows there. Click to stop following.">★ Following “{{ q }}”</button>
+  <button class="chip on" title="Followed in your index: what is new about it shows there. Click to stop following.">★ Following “{{ q }}”</button>
   {% else %}<input type="hidden" name="q" value="{{ q }}">
-  <button class="chip" title="Show what is new about this in My Amigadex, on every visit">☆ Follow “{{ q }}”</button>{% endif %}
+  <button class="chip" title="Show what is new about this in your index, on every visit">☆ Follow “{{ q }}”</button>{% endif %}
 </form>
 {%- endif %}
 {%- endmacro %}

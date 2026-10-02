@@ -203,7 +203,7 @@ h1 .chip { font-size: .8rem; }
 .callout.closable p { margin: 6px 0; flex: 1; }
 .callout.closable button.x { background: none; border: 0; padding: 2px 6px; color: var(--muted); font-size: 1.3rem; line-height: 1; cursor: pointer; }
 .callout.closable button.x:hover { color: var(--text); }
-.source-group { margin: 10px 0 14px; }
+.source-group { margin: 10px 0 14px; scroll-margin-top: 20px; }
 .source-group h3 { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin: 0 0 2px; font-size: .95rem; }
 .source-group h3 .more { font-size: .8rem; }
 

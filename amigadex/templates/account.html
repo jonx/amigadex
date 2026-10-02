@@ -5,9 +5,9 @@
 <h1>{{ user.login }}</h1>
 <p>You are signed in with GitHub. Amigadex knows your login and account number, nothing else.</p>
 
-<h2>My Amigadex</h2>
+<h2>Your index</h2>
 {% if forgotten %}<p class="ok">Your saved settings are deleted, here and in this browser.</p>{% endif %}
-<p>Your <a href="{{ url_for('my_page') }}">My Amigadex</a> settings are saved with this account, so every browser where you
+<p>The settings of <a href="{{ url_for('my_page') }}">your index</a> are saved with this account, so every browser where you
   sign in shows the same page:
   {{ counts.pins }} pin{{ 's' if counts.pins != 1 }},
   {{ counts.topics }} followed topic{{ 's' if counts.topics != 1 }},

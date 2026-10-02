@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import platform_tags, pin_button, project_item with context %}
-{% block title %}My Amigadex{% endblock %}
-{% block feeds %}<link rel="alternate" type="application/atom+xml" title="My Amigadex digest" href="{{ feed_url }}">{% endblock %}
+{% block title %}Your index{% endblock %}
+{% block feeds %}<link rel="alternate" type="application/atom+xml" title="Your index on Amigadex" href="{{ feed_url }}">{% endblock %}
 
 {% macro chip(kind, value, label) -%}
 <form method="post" action="{{ url_for('pin') }}" class="inline">
@@ -22,8 +22,10 @@
 
 {% macro source_list(groups, kind) -%}
 {% for grp in groups %}
-<div class="source-group">
+{% set anchor = kind ~ '-' ~ (grp.source | lower | replace(' ', '-') | replace('.', '-') | replace('(', '') | replace(')', '')) %}
+<div class="source-group" id="{{ anchor }}">
   <h3>{{ grp.source }} <span class="count">{{ grp["items"]|length }}</span>
+    {{ pin_button('src', grp.source, 'source', back=url_for('my_page') ~ '#' ~ anchor) }}
     <a class="more" href="{{ url_for('news_page', kind=kind, source=grp.source) }}" title="Everything from {{ grp.source }}">all →</a></h3>
   <ul class="plain digest">{% for n in grp["items"] %}
     <li><a href="{{ n.url }}" rel="noopener">{{ n.title }}</a>
@@ -35,7 +37,7 @@
 
 {% block body %}
 <div class="my-head">
-  <h1>My Amigadex</h1>
+  <h1>Your index</h1>
   <div class="my-status">
     <span>New since <strong>{{ since | when }}</strong>{% if not window %}, your last visit{% endif %}</span>
     <form method="post" action="{{ url_for('my_read') }}" class="inline"><button class="small alt" title="Start again from now: what you saw is no longer new">Mark all as read</button></form>
@@ -57,8 +59,9 @@
 <div class="my-main">
   {% if pinned_nothing and not p.watch and 'intro' not in p.closed %}
   <div class="callout closable">
-    <p>This page shows every source for now. Follow a topic or pin the sources and platforms you care
-      about, in the column on the right: it then keeps to them, and tells you what is new on each visit.</p>
+    <p>This page shows every source for now. Pin the ones you care about with the ☆ next to their name, or follow a
+      topic and pin platforms in the column on the right: the page then keeps to them, and tells you what is new on each
+      visit. Click ★ to unpin.</p>
     <form method="post" action="{{ url_for('my_close') }}"><input type="hidden" name="tip" value="intro">
       <button class="x" title="Close this tip" aria-label="Close this tip">×</button></form>
   </div>

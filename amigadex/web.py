@@ -791,7 +791,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         """A source given by hand: indexed for everyone through the submission queue, pinned for this visitor."""
         p = prefs()
         try:
-            added = submit.add(conn(), request.form.get("url", ""), "added from My Amigadex", "", config_news_feeds())
+            added = submit.add(conn(), request.form.get("url", ""), "added from Your index", "", config_news_feeds())
         except submit.SubmissionError as exc:
             return with_prefs(redirect(url_for("my_page", error=str(exc)) + "#add"), p)
         persist_soon()
@@ -1105,7 +1105,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
 
     @app.route("/account/forget", methods=["POST"])
     def forget_settings():
-        """Delete the My Amigadex settings saved with the account; this browser's cookie is cleared too."""
+        """Delete the "Your index" settings saved with the account; this browser's cookie is cleared too."""
         user = auth.current_user()
         if not user:
             abort(403)

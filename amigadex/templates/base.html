@@ -18,7 +18,7 @@
     <a href="{{ url_for('sites_page') }}">Community web</a>
     <a href="{{ url_for('check_page') }}">Check your idea</a>
     <a href="{{ url_for('overlaps_page') }}">Overlaps</a>
-    <a href="{{ url_for('my_page') }}" class="my">My Amigadex</a>
+    <a href="{{ url_for('my_page') }}" class="my">Your index</a>
   </nav>
   <form class="search" action="{{ url_for('search') }}">
     <input name="q" value="{{ q or request.args.get('q', '') }}" placeholder="Search news, projects and sites" aria-label="Search">
@@ -37,7 +37,7 @@
   {% endif %}
   <div class="account">
     {% if user %}
-      <a href="{{ url_for('account_page') }}" title="Signed in with GitHub: your My Amigadex settings are saved with your account">{{ user.login }}</a>
+      <a href="{{ url_for('account_page') }}" title="Signed in with GitHub: the settings of your index are saved with your account">{{ user.login }}</a>
       {% if user.admin %}· <a href="{{ url_for('admin_page') }}">Admin</a>{% endif %}
       <form method="post" action="{{ url_for('logout') }}" class="inline"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="link">sign out</button></form>
     {% elif auth_enabled %}
@@ -70,13 +70,23 @@
         window.scrollTo(0, saved.y);
       }
     } catch (e) { /* no storage: the page simply opens at the top */ }
-    document.addEventListener("click", function (e) {
-      var a = e.target.closest && e.target.closest("a[data-keep-scroll]");
-      if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
-      var url = new URL(a.href, location.href);
+    function remember(target) {
+      var url = new URL(target, location.href);
       try {
         sessionStorage.setItem(KEY, JSON.stringify({ to: url.pathname + url.search, y: window.scrollY, at: Date.now() }));
       } catch (e2) { /* ignore */ }
+    }
+    document.addEventListener("click", function (e) {
+      var a = e.target.closest && e.target.closest("a[data-keep-scroll]");
+      if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+      remember(a.href);
+    });
+    // A form marked data-keep-scroll (pin, unpin) comes back to the page it names in "back", where the reader was.
+    document.addEventListener("submit", function (e) {
+      var f = e.target;
+      if (!f.hasAttribute || !f.hasAttribute("data-keep-scroll")) return;
+      var back = f.querySelector("input[name=back]");
+      remember(back ? back.value : location.href);
     });
   })();
   // The language popup closes on a click anywhere else, or on Escape.

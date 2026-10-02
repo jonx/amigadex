@@ -162,7 +162,7 @@ The B1 plan has one core and 1.75 GB shared with the other apps on it. Keep
 crawl output in the container log (`az webapp log tail`, lines starting
 with `[scheduler]`) after the first real crawls.
 
-## My Amigadex: a digest of what you follow, account optional
+## Your index (/my): a digest of what you follow, account optional
 
 Readers who follow the Amiga world every morning want one page that says
 what is new for them. `/my` is that page:
