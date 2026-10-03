@@ -2,6 +2,7 @@
 
 import html
 import re
+import time
 from datetime import datetime, timezone
 
 import feedparser
@@ -131,6 +132,9 @@ def parse_feed(content, source):
             # time, and only a short excerpt: the conversation is on the forum, and that is where readers go.
             url, title = thread_url(url.strip()), thread_title(title)
             summary = forum_excerpt(entry.get("summary") or entry.get("description") or summary, title)
+            board = next((t.get("term") for t in entry.get("tags") or [] if t.get("term")), "")
+            if board and not summary.startswith("in "):
+                summary = " · ".join(x for x in (f"in {clean_text(board, 60)}", summary) if x)
             if any(thread_key(r["url"], r["title"]) == thread_key(url, title) for r in rows):
                 continue                                  # feeds list the newest post first: that one is kept
         if source.get("merge_arch"):
@@ -229,7 +233,32 @@ def tidy_discussions(conn):
     return len(gone)
 
 
-def crawl(conn, sources, session=None, log=print):
+def _more_feeds(session, src, sleep):
+    """A source can read several feeds as one: `feed_template` with "{id}" and `feed_ids` (EAB gives one feed per
+    forum, 15 items each, and no feed for all of them). Returns (rows, how many feeds failed)."""
+    rows, failed = [], 0
+    for fid in src.get("feed_ids", []):
+        sleep(src.get("feed_delay", 0.5))                       # one small request at a time
+        try:
+            r = session.get(src["feed_template"].format(id=fid), timeout=30)
+            r.raise_for_status()
+            rows += parse_feed(r.content, src)
+        except Exception:
+            failed += 1
+    return rows, failed
+
+
+def _merge_threads(rows):
+    """One line per thread across several feeds: the newest post wins."""
+    best = {}
+    for r in rows:
+        key = thread_key(r["url"], r["title"])
+        if key not in best or (r.get("published") or "") > (best[key].get("published") or ""):
+            best[key] = r
+    return list(best.values())
+
+
+def crawl(conn, sources, session=None, log=print, sleep=time.sleep):
     session = session or requests.Session()
     session.headers.setdefault("User-Agent", USER_AGENT)
     merged = tidy_discussions(conn)
@@ -244,9 +273,11 @@ def crawl(conn, sources, session=None, log=print):
             resp = session.get(src["feed"], timeout=30)
             resp.raise_for_status()
             rows = parse_feed(resp.content, src)
+            extra, failed = _more_feeds(session, src, sleep)
+            rows = _merge_threads(rows + extra) if src.get("kind") == "discussions" else rows + extra
             new = store(conn, rows)
             total += new
-            msg = f"{len(rows)} items, {new} new"
+            msg = f"{len(rows)} items, {new} new" + (f" ({failed} of its feeds failed)" if failed else "")
             ok = True
         except Exception as exc:  # one broken site must not stop the crawl
             msg, ok, new = f"{type(exc).__name__}: {exc}", False, 0

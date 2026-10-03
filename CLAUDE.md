@@ -24,3 +24,5 @@ Amigadex is a search engine for the Amiga world (Flask + SQLite), deployed on Az
 - News, forums and releases: `config/sources.toml`. Sites without a feed get a scraper in `amigadex/scrape.py`
   with a saved page in `tests/fixtures/`. Forums show a title and a few words only: readers go to the forum.
 - Changing `config/sources.toml` triggers a crawl of the phases that read it right after the deploy.
+- Some sites hide everything but their feeds behind a bot check (EAB uses Anubis): never work around it. Read what
+  they open (EAB: one RSS feed per forum, `feed_template` + `feed_ids`), or ask the site.

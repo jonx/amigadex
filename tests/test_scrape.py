@@ -162,3 +162,24 @@ def test_ppa_forum_latest_threads():
     assert not [r for r in rows if "/komentarze/" in r["url"]]                       # news comments stay out
     assert rows[-1]["published"].startswith("2026-09-01")                            # "01.09 15:44": this year
     assert len({r["url"] for r in rows}) == len(rows)
+
+
+def test_a_source_can_read_one_feed_per_forum(conn):
+    def feed(*items):
+        body = "".join(f"<item><title>{t}</title><link>https://eab.example/showthread.php?t={tid}&amp;goto=newpost</link>"
+                       f"<category>{forum}</category><pubDate>{when}</pubDate><description>{text} words of the post</description></item>"
+                       for t, tid, forum, when, text in items)
+        return FakeResponse(200, f'<?xml version="1.0"?><rss version="2.0"><channel><title>EAB</title>{body}</channel></rss>'.encode())
+    news_item = ("Sonic 060", 1, "News", "Sat, 03 Oct 2026 18:38:03 GMT", "a reply")
+    web = FakeSession({
+        "forumids=17": feed(news_item, ("Populous", 2, "Retrogaming General Discussion", "Sat, 03 Oct 2026 18:42:00 GMT", "nice")),
+        "forumids=69": feed(news_item, ("Bubble Bobble AGA", 3, "project.Amiga Game Factory", "Sat, 03 Oct 2026 18:01:00 GMT", "port")),
+        "lastpost=1": feed(news_item),
+    })
+    src = {"name": "EAB", "feed": "https://eab.example/external.php?lastpost=1", "kind": "discussions",
+           "feed_template": "https://eab.example/external.php?lastpost=1&forumids={id}", "feed_ids": [17, 69]}
+    news.crawl(conn, [src], session=web, log=lambda *_: None, sleep=lambda *_: None)
+    got = conn.execute("SELECT title, summary FROM news ORDER BY title").fetchall()
+    assert [(t, s.split(" · ")[0]) for t, s in got] == [
+        ("Bubble Bobble AGA", "in project.Amiga Game Factory"), ("Populous", "in Retrogaming General Discussion"), ("Sonic 060", "in News")]
+    assert conn.execute("SELECT message FROM crawl_log").fetchone()[0] == "3 items, 3 new"     # Sonic once, not three times

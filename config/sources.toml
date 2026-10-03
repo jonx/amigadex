@@ -158,7 +158,11 @@ weight = 0.5
 [[news]]
 name = "English Amiga Board"
 site = "https://eab.abime.net/"
+# The plain feed covers the News forum only, and every other page of EAB is behind its bot check: each forum that
+# EAB opens to RSS is read through its own feed (15 items each), merged into one line per thread.
 feed = "https://eab.abime.net/external.php?type=RSS2&lastpost=1"
+feed_template = "https://eab.abime.net/external.php?type=RSS2&lastpost=1&forumids={id}"
+feed_ids = [2, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 17, 18, 20, 25, 26, 37, 43, 44, 50, 54, 59, 63, 69, 74, 85, 105, 108, 109, 112, 113, 115, 119, 123, 125, 127, 130, 138, 140, 141, 142, 144, 145]
 language = "en"
 kind = "discussions"
 weight = 1.5
