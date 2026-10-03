@@ -89,6 +89,8 @@ table { width: 100%; border-collapse: collapse; background: var(--panel); border
 th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; font-size: .92rem; }
 th { color: var(--muted); font-weight: 600; }
 td .desc { color: var(--muted); font-size: .84rem; }
+td .desc.fail { color: var(--fail); }
+.error-text { overflow-wrap: anywhere; }
 .cluster { overflow-x: auto; }
 .ok { color: var(--ok); } .fail { color: var(--fail); }
 
@@ -100,6 +102,7 @@ mark { background: #ffe8a3; color: #111; padding: 0 1px; border-radius: 2px; }
 .plain { list-style: none; padding: 0; margin: 0; }
 .plain li { padding: 4px 0; border-bottom: 1px solid var(--line); }
 pre { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; }
+td pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .8rem; }
 .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
 .subscribe { font-size: .8rem; font-weight: 400; color: var(--muted); margin-left: 12px; }
 .subject { font-weight: 400; font-size: .85rem; margin-left: 8px; }

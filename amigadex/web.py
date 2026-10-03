@@ -1266,6 +1266,46 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         families = similarity.families(conn(), found)
         return render_template("overlaps.html", q=q, groups=None, total=0, families=families, method=method)
 
+    def health():
+        """What needs a look: sources failing run after run, a crawl that stopped finishing, the last backup."""
+        failing = [dict(r) for r in db.failing_sources(conn())]
+        stalled = None
+        hours = scheduler.hours_from_env()
+        last = db.get_meta(conn(), "phase:news")
+        if hours > 0 and last:
+            try:
+                age = (datetime.now(timezone.utc) - datetime.fromisoformat(last)).total_seconds() / 3600
+            except ValueError:
+                age = 0
+            if age > 2 * hours + 1:                    # two scheduled runs missed
+                stalled = {"since": last, "hours": round(age)}
+        backups = db.list_backups(app.config["STORE"])
+        return {"failing": failing, "stalled": stalled,
+                "backup": {"file": backups[0][0], "size": backups[0][1], "count": len(backups)} if backups else None}
+
+    @app.route("/health.atom")
+    def health_feed():
+        """One entry per source that keeps failing (a new one when it breaks again) and one when the crawl stalls:
+        subscribe in a feed reader to hear about it without watching /sources."""
+        h, base = health(), request.host_url.rstrip("/")
+        entries = [{"id": f"amigadex:failing:{f['kind']}:{f['source']}:{f['since']}",
+                    "title": f"{f['source']} ({f['kind']}) fails: {f['streak']} runs in a row",
+                    "link": f"{base}{url_for('sources_page')}#failing", "updated": f["last"],
+                    "summary": f"Failing since {f['since']}, last success "
+                               f"{f['last_ok'] or 'never'}. Last error: {f['message']}",
+                    "categories": [f["kind"]]} for f in h["failing"]]
+        if h["stalled"]:
+            entries.insert(0, {"id": f"amigadex:stalled:{h['stalled']['since']}",
+                               "title": f"No crawl has finished for {h['stalled']['hours']} hours",
+                               "link": f"{base}{url_for('sources_page')}#failing", "updated": h["stalled"]["since"],
+                               "summary": f"The news phase last finished {h['stalled']['since']}. "
+                                          "The crawl may be stuck or failing at start: see the errors on /sources.",
+                               "categories": ["crawl"]})
+        body = feeds.atom("Amigadex health: what is broken", f"{base}{url_for('sources_page')}", request.url, entries,
+                          "Sources that failed twice in a row or more, and a crawl that stopped finishing. Empty is good.")
+        return app.response_class(body, content_type="application/atom+xml; charset=utf-8",
+                                  headers={"Cache-Control": "public, max-age=600"})
+
     @app.route("/sources")
     def sources_page():
         log = conn().execute(
@@ -1273,7 +1313,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
                WHERE id IN (SELECT MAX(id) FROM crawl_log GROUP BY kind, source) ORDER BY kind, source""").fetchall()
         mem = {r["key"][4:]: r["value"] for r in conn().execute("SELECT key, value FROM meta WHERE key LIKE 'mem:%'")}
         return render_template("sources.html", log=log, errors=db.recent_errors(conn()), crawl_memory=mem,
-                               host_memory=scheduler.memory())
+                               host_memory=scheduler.memory(), health=health())
 
     # --------------------------------------------------------------- admin
 
@@ -1312,7 +1352,8 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
                 app.logger.warning("anchor scores failed: %s", exc)
         return render_template("admin.html", pending=pending, runs=runs, actions=actions, stats=stats, runnable=RUNNABLE,
                                errors=db.recent_errors(conn(), 10), method=db.get_meta(conn(), "overlaps_method", "tfidf"),
-                               vectors_on=embeddings.available(), suspects=suspects, memory=scheduler.memory())
+                               vectors_on=embeddings.available(), suspects=suspects, memory=scheduler.memory(),
+                               health=health())
 
     @app.route("/admin/run/<command>", methods=["POST"])
     @auth.admin_required
@@ -1331,8 +1372,11 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
     def crawl_status():
         from .__main__ import crawl_busy
         phases = {r[0][len("phase:"):]: r[1] for r in conn().execute("SELECT key, value FROM meta WHERE key LIKE 'phase:%'")}
+        h = health()
         return {"crawl_running": crawl_busy(app.config["STORE"]), "phases_finished": phases,
-                "next_refresh_minutes": next_refresh_minutes()}
+                "next_refresh_minutes": next_refresh_minutes(),
+                "failing_sources": [{k: f[k] for k in ("kind", "source", "since", "streak", "message")} for f in h["failing"]],
+                "crawl_stalled": h["stalled"], "last_backup": h["backup"]}
 
     @app.route("/api/status")
     def api_status():

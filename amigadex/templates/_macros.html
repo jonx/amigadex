@@ -99,3 +99,32 @@
   {% for key, label in sorts.items() %}{% if key == current %}<strong>{{ label }}</strong>{% else %}<a href="{{ url_for(endpoint, **dict(args | nonempty, sort=key)) }}" data-keep-scroll>{{ label }}</a>{% endif %}{{ ' · ' if not loop.last }}{% endfor %}
 </p>
 {%- endmacro %}
+
+{# What needs a look, for /sources and /admin: sources failing run after run, a stalled crawl, the last backup. #}
+{% macro health_summary(health, full=True) %}
+<section id="failing">
+  <h2>Needs a look <span class="count">{{ health.failing|length + (1 if health.stalled else 0) }}</span></h2>
+  {% if health.stalled %}
+  <p class="notice">No crawl has finished for {{ health.stalled.hours }} hours (last {{ health.stalled.since | ago }}). Look at the errors below.</p>
+  {% endif %}
+  {% if health.failing %}
+  <table>
+    <thead><tr><th>Source</th><th>Failing since</th><th>Runs</th><th>Last success</th></tr></thead>
+    <tbody>
+    {% for f in health.failing %}
+      <tr><td>{{ f.source }} <span class="forge">{{ f.kind }}</span>
+              {% if full %}<div class="desc fail error-text">{{ f.message }}</div>{% endif %}</td>
+          <td>{{ f.since | ago_precise }}</td><td>{{ f.streak }}</td>
+          <td>{{ f.last_ok | ago_precise if f.last_ok else 'never' }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% elif not health.stalled %}
+  <p class="ok">Every source worked on its last run, or failed only once.</p>
+  {% endif %}
+  <p class="hint">A source is listed after two failed runs in a row. Follow <a href="{{ url_for('health_feed') }}">the health feed</a>
+     in a feed reader to hear about it.
+     {% if health.backup %}Last daily backup: {{ health.backup.file }} ({{ health.backup.size | filesizeformat }}), {{ health.backup.count }} kept.
+     {% else %}No daily backup yet: the first is written after the next full crawl.{% endif %}</p>
+</section>
+{% endmacro %}

@@ -230,6 +230,9 @@ def main(argv=None):
             if db.sync_back(args.db):
                 print(f"[db] working copy written back to {args.db} after {name}", flush=True)
             last_sync[0] = time.monotonic()
+        if args.command == "update":
+            conn.commit()
+            db.daily_backup(args.db, log=lambda m: print(m, flush=True))
         conn.close()
     return 0
 

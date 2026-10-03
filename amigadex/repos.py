@@ -382,6 +382,7 @@ def _ingest(conn, forge_name, items, normalise, fetch_readme, include_forks, see
                 fork_of, ahead = fork_info(item)
             if not fork_of or ahead <= 0:
                 conn.execute("INSERT OR REPLACE INTO rejected VALUES (?, ?, ?)", (*key, row["pushed"]))
+                conn.commit()
                 continue
             row["fork_of"], row["ahead"] = fork_of, ahead
         pushed, readme = known_pushed(conn, *key)
@@ -389,11 +390,12 @@ def _ingest(conn, forge_name, items, normalise, fetch_readme, include_forks, see
         row["readme"] = readme if readme is not None and pushed == row["pushed"] else fetch_readme(item)
         if not is_trusted and not is_relevant(row):
             conn.execute("INSERT OR REPLACE INTO rejected VALUES (?, ?, ?)", (*key, row["pushed"]))
+            conn.commit()
             continue
         store(conn, finish(row))
+        conn.commit()            # before the next request: the database is never locked while waiting on a forge
         count += 1
         if count % 50 == 0:
-            conn.commit()
             log(f"[{forge_name}] {count} projects so far")
     conn.commit()
     return count

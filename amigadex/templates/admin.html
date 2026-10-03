@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_macros.html" import health_summary %}
 {% block title %}Admin · Amigadex{% endblock %}
 {% block body %}
 <h1>Admin</h1>
@@ -18,6 +19,8 @@
   {% if memory %}<p class="hint">Memory (MB): {% for k, v in memory.items() %}{{ k | replace('_', ' ') }} {{ v }}{{ ' · ' if not loop.last }}{% endfor %}.
   A crawl killed by the memory limit shows on sources as "killed by signal 9".</p>{% endif %}
 </section>
+
+{{ health_summary(health, full=False) }}
 
 <section>
   <h2>Pending submissions <span class="count">{{ pending|length }}</span></h2>

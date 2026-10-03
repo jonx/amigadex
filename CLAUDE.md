@@ -8,7 +8,9 @@ Amigadex is a search engine for the Amiga world (Flask + SQLite), deployed on Az
 - Run `python -m pytest -q` and check the exit status before pushing (not through `| tail`).
 - Look at every page you add or change in a real browser before shipping (Playwright with
   `/opt/pw-browsers`), light and dark, desktop and phone width.
-- The live site has `/api/status` (crawl phases) and `/sources` (crawl results and errors) to check a deploy.
+- The live site has `/api/status` (crawl phases, failing sources, last backup) and `/sources` (crawl results and
+  errors) to check a deploy; `/health.atom` lists what is broken.
+- Never hold a database transaction across a network request (commit first): the site writes to the same file.
 
 ## Never lose what visitors keep
 "Your index" (`/my`) holds people's pins, followed topics, muted words and hidden languages. Losing them is a bug.
@@ -16,6 +18,7 @@ Amigadex is a search engine for the Amiga world (Flask + SQLite), deployed on Az
   format (today: plain base64 JSON and the compressed `z...` form); never rename or drop a key without migrating it.
 - Signed in, they live in the `user_prefs` table **and** in `<store>.user_prefs.json`, written at every change and
   restored at startup (`db.restore_prefs_mirror`). Keep both paths when touching settings code.
+- A dated copy of the database and the settings mirror is kept daily in `<store>.backups/` (`db.daily_backup`).
 - Schema changes are additive (`db._migrate`): add columns and tables, never drop or rename what holds user data.
 - `user_prefs` and `submissions` are written by the web process; the crawl copies the working database back to
   the store (`db.sync_back`). Anything that rebuilds or replaces the database must keep those tables.

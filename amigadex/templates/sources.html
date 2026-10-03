@@ -1,14 +1,20 @@
 {% extends "base.html" %}
+{% from "_macros.html" import health_summary %}
 {% block title %}Sources · Amigadex{% endblock %}
+{% block feeds %}{{ super() }}
+<link rel="alternate" type="application/atom+xml" title="Amigadex health" href="{{ url_for('health_feed') }}">{% endblock %}
 {% block body %}
 <h1>Sources and crawl status</h1>
 <p class="lead">Last run for every source. Missing a site, a repository or a feed? <a href="{{ url_for('submit_page') }}">Submit it</a>.</p>
+{{ health_summary(health) }}
+
+<h2>Every source</h2>
 <table>
   <thead><tr><th>Kind</th><th>Source</th><th>Last run</th><th>Status</th></tr></thead>
   <tbody>
   {% for r in log %}
     <tr><td>{{ r.kind }}</td><td>{{ r.source }}</td><td>{{ r.started | ago }}</td>
-        <td class="{{ 'ok' if r.ok else 'fail' }}">{{ r.message }}</td></tr>
+        <td class="{{ 'ok' if r.ok else 'fail' }} error-text">{{ r.message }}</td></tr>
   {% else %}
     <tr><td colspan="4" class="empty">Nothing crawled yet.</td></tr>
   {% endfor %}
@@ -28,7 +34,7 @@
   <tbody>
   {% for e in errors %}
     <tr><td>{{ e.at | ago }}</td><td>{{ e.place }}</td>
-        <td class="fail">{{ e.error }}<details><summary>traceback</summary><pre>{{ e.trace }}</pre></details></td></tr>
+        <td class="fail error-text">{{ e.error }}<details><summary>traceback</summary><pre>{{ e.trace }}</pre></details></td></tr>
   {% endfor %}
   </tbody>
 </table>

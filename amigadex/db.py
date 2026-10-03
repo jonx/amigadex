@@ -6,7 +6,7 @@ import sqlite3
 import sys
 import tempfile
 import traceback
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 # WAL gives the best concurrency on a local disk. It does not work on network
@@ -275,6 +275,7 @@ CREATE TABLE IF NOT EXISTS crawl_log (
     items    INTEGER NOT NULL DEFAULT 0,
     message  TEXT NOT NULL DEFAULT ''
 );
+CREATE INDEX IF NOT EXISTS crawl_log_source ON crawl_log (kind, source, id);
 """
 
 
@@ -283,7 +284,9 @@ def connect(path, journal_mode=None):
     conn = sqlite3.connect(path, timeout=BUSY_TIMEOUT)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
-    mode = (journal_mode or JOURNAL_MODE)
+    # AMIGADEX_JOURNAL is for a database on the store (an SMB share on Azure, where WAL does not work). The working
+    # copy the site and the crawl share is on the local disk: WAL there, so reads never block writes.
+    mode = journal_mode or (JOURNAL_MODE if is_store(str(path)) else "wal")
     if mode not in ("wal", "delete", "truncate", "persist", "memory"):
         raise ValueError(f"unknown journal mode {mode!r}")
     conn.execute(f"PRAGMA journal_mode = {mode}")
@@ -457,6 +460,27 @@ def recent_errors(conn, limit=20):
     return conn.execute("SELECT * FROM errors ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
 
 
+def failing_sources(conn, min_streak=2, recent_days=3):
+    """Sources whose last runs all failed: one bad run is often the other site having a bad minute, two in a row
+    (six hours apart) means something to look at. Each row says since when, how many runs, and the last error.
+    Only sources tried in the last `recent_days`: one removed from the configuration stops being reported."""
+    since = (datetime.now(timezone.utc) - timedelta(days=recent_days)).replace(microsecond=0).isoformat()
+    return conn.execute(
+        """WITH s AS (SELECT kind, source, MAX(id) AS last_id, MAX(CASE WHEN ok THEN id END) AS ok_id
+                      FROM crawl_log GROUP BY kind, source),
+                f AS (SELECT s.kind, s.source, s.ok_id, last.started AS last, last.message,
+                             (SELECT started FROM crawl_log WHERE id = s.ok_id) AS last_ok,
+                             (SELECT COUNT(*) FROM crawl_log c WHERE c.kind = s.kind AND c.source = s.source
+                                                                AND c.id > COALESCE(s.ok_id, 0)) AS streak,
+                             (SELECT MIN(c.id) FROM crawl_log c WHERE c.kind = s.kind AND c.source = s.source
+                                                                  AND c.id > COALESCE(s.ok_id, 0)) AS first_id
+                      FROM s JOIN crawl_log last ON last.id = s.last_id
+                      WHERE NOT last.ok AND last.started >= ?)
+           SELECT f.kind, f.source, f.last, f.message, f.last_ok, f.streak, first.started AS since
+           FROM f JOIN crawl_log first ON first.id = f.first_id
+           WHERE f.streak >= ? ORDER BY first.started, f.kind, f.source""", (since, min_streak)).fetchall()
+
+
 # ------------------------------------------------- working copy on a network share
 #
 # On Azure App Service the persistent disk (/home) is an SMB share, where SQLite
@@ -522,6 +546,75 @@ def sync_back(path, log=print):
             os.remove(snapshot)
 
 
+BACKUP_DAYS = int(os.environ.get("AMIGADEX_BACKUP_DAYS", "14"))
+
+
+def backup_dir(store):
+    return f"{store}.backups"
+
+
+def daily_backup(store, keep=None, log=print, today=None):
+    """Once a day, a dated, compressed copy of the whole database (user settings included) and of the settings
+    mirror, in `<store>.backups/`; the `keep` most recent days are kept. Returns the path written, or None when
+    today's copy exists already or backups are off (AMIGADEX_BACKUP_DAYS=0).
+
+    The copy is the store as sync_back last wrote it, so call this right after a sync_back. A database that is
+    not a store (a local one) is copied from itself through SQLite's backup API."""
+    import gzip
+    keep = BACKUP_DAYS if keep is None else keep
+    if keep <= 0:
+        return None
+    day = (today or datetime.now(timezone.utc).date()).isoformat()
+    folder = backup_dir(store)
+    base = os.path.basename(store)
+    if base.endswith(".db"):
+        base = base[:-3]
+    target = os.path.join(folder, f"{base}-{day}.db.gz")
+    if os.path.exists(target):
+        return None
+    local = working_copy(store)
+    snapshot = f"{local}.{os.getpid()}.backup"
+    try:
+        os.makedirs(folder, exist_ok=True)
+        _snapshot(local, snapshot)
+        tmp = f"{target}.{os.getpid()}.tmp"
+        with open(snapshot, "rb") as src, gzip.open(tmp, "wb", compresslevel=6) as dst:
+            shutil.copyfileobj(src, dst, 1 << 20)
+        os.replace(tmp, target)
+        mirror = prefs_mirror_path(store)
+        if os.path.exists(mirror):
+            shutil.copyfile(mirror, os.path.join(folder, f"{base}-{day}.user_prefs.json"))
+        days = sorted({name[len(base) + 1:len(base) + 11] for name in os.listdir(folder)
+                       if name.startswith(base + "-") and name[len(base) + 1:len(base) + 11].count("-") == 2}, reverse=True)
+        for old in days[keep:]:
+            for name in os.listdir(folder):
+                if name.startswith(f"{base}-{old}."):
+                    os.remove(os.path.join(folder, name))
+        log(f"[db] daily backup written: {target} ({os.path.getsize(target) // 1024} KB), {min(len(days), keep)} days kept")
+        return target
+    except Exception as exc:
+        log(f"[db] daily backup failed: {type(exc).__name__}: {exc}")
+        try:
+            conn = sqlite3.connect(local)
+            log_error(conn, "db daily_backup", exc, log)
+            conn.close()
+        except sqlite3.Error:
+            pass
+        return None
+    finally:
+        if os.path.exists(snapshot):
+            os.remove(snapshot)
+
+
+def list_backups(store):
+    """The backups on disk, newest first: (file name, size in bytes)."""
+    folder = backup_dir(store)
+    if not os.path.isdir(folder):
+        return []
+    return [(n, os.path.getsize(os.path.join(folder, n))) for n in sorted(os.listdir(folder), reverse=True)
+            if n.endswith(".db.gz")]
+
+
 def _snapshot(src, dst):
     """A consistent copy of a live SQLite file, on the same local disk, through SQLite's backup API."""
     if os.path.exists(dst):
@@ -529,6 +622,7 @@ def _snapshot(src, dst):
     a, b = sqlite3.connect(src), sqlite3.connect(dst)
     try:
         a.backup(b)
+        b.execute("PRAGMA journal_mode = delete")      # the copy goes to the share: a plain file, no WAL
     finally:
         b.close()
         a.close()

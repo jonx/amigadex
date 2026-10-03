@@ -198,6 +198,7 @@ def process(conn, tokens=None, log=print, sessions=None, session=None, only=None
                     conn.execute("DELETE FROM rejected WHERE forge=? AND full_name=?", (row["forge"], row["full_name"]))
                     _finish(conn, sub["id"], "accepted", f"Indexed as {row['full_name']}.")
             elif sub["kind"] == "feed":
+                conn.commit()                                  # no lock held while waiting on the network
                 r = session.get(sub["url"], timeout=30)
                 r.raise_for_status()
                 title = news.clean_text(news.feed_title(r.content), 80) or sites.host_of(sub["url"])

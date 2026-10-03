@@ -241,12 +241,19 @@ class Crawler:
         if key not in self.robots:
             rp = RobotFileParser()
             try:
-                r = self.s.get(key + "/robots.txt", timeout=15)
+                r = self.get(key + "/robots.txt", timeout=15)
                 rp.parse(r.text.splitlines() if r.status_code == 200 else [])
             except Exception:
                 rp.parse([])
             self.robots[key] = rp
         return self.robots[key]
+
+    def get(self, url, **kw):
+        """Every request of the crawl goes through here: what was written before is committed first, so the
+        database is never locked while the crawler waits on the network (the site writes to it too)."""
+        if self.conn.in_transaction:
+            self.conn.commit()
+        return self.s.get(url, **kw)
 
     def allowed(self, url):
         return self._robots(url).can_fetch(BOT_NAME, url)
@@ -266,7 +273,7 @@ class Crawler:
             url = todo.popleft()
             read += 1
             try:
-                r = self.s.get(url, timeout=20, stream=True)
+                r = self.get(url, timeout=20, stream=True)
                 if r.status_code != 200 or too_big(r, MAX_BYTES * 16):
                     r.close()
                     continue
@@ -303,7 +310,7 @@ class Crawler:
         if wait > 0:
             self.sleep(wait)
         self.last_hit[host] = self.clock()
-        r = self.s.get(url, timeout=20, stream=True)
+        r = self.get(url, timeout=20, stream=True)
         ctype = r.headers.get("Content-Type", "text/html")
         if r.status_code != 200 or "html" not in ctype.lower() or too_big(r, MAX_BYTES * 4):
             r.close()

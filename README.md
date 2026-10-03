@@ -69,10 +69,13 @@ python -m amigadex update            # all of the above; run it from cron, e.g. 
 ```
 
 The database is `data/amigadex.db`. Set `AMIGADEX_DB` or pass `--db` to
-put it elsewhere. SQLite runs in WAL mode; on a network filesystem (an SMB
-share, the `/home` mount of Azure App Service) set `AMIGADEX_JOURNAL=delete`
-and run a single instance, because WAL needs shared memory that such mounts
-do not provide. Sources live in `config/sources.toml`: add a feed as a
+put it elsewhere. SQLite runs in WAL mode, so the site keeps reading while
+the crawl writes. A database on a network filesystem (an SMB share, the
+`/home` mount of Azure App Service) is only the *store*: the site and the
+crawl work on a WAL copy on the local disk, and `AMIGADEX_JOURNAL=delete`
+applies to the store alone (WAL needs shared memory such mounts do not
+provide). The crawl commits before every network request, so a slow site
+never holds the database locked while the site wants to write. Sources live in `config/sources.toml`: add a feed as a
 `[[news]]` block, a GitHub search as a line in `queries`.
 
 The feed URLs in `sources.toml` were checked on 2026-09-29. Sites move
@@ -145,7 +148,7 @@ put in the GitHub repository (the publish profile as the secret
 | Setting | Value | Why |
 | --- | --- | --- |
 | `AMIGADEX_DB` | `/home/data/amigadex/amigadex.db` | `/home` is the persistent share; everything else is lost on restart |
-| `AMIGADEX_JOURNAL` | `delete` | the share is SMB, where SQLite's WAL mode does not work; the plan stays on one instance |
+| `AMIGADEX_JOURNAL` | `delete` | for the store on the share (SMB, where SQLite's WAL mode does not work); the local working copy is always WAL. The plan stays on one instance |
 | | | A database under `/home` is treated as the *store*: the app works on a copy on the local disk, restored from the store when the container starts and written back after each crawl, because SQLite on the SMB share gives "disk I/O error" under load. `AMIGADEX_LOCAL_COPY=0` turns this off |
 | `SCM_DO_BUILD_DURING_DEPLOYMENT` | `true` | Oryx builds the virtualenv on deploy |
 | `WEBSITES_ENABLE_APP_SERVICE_STORAGE` | `true` | mounts the persistent `/home` share that holds the database |
@@ -156,6 +159,21 @@ put in the GitHub repository (the publish profile as the secret
 Errors of the crawl and of the site are kept with their traceback and shown
 at the bottom of `/sources`, so nobody needs the container log to see what
 broke. The container log has them too.
+
+A source that fails two runs in a row (six hours apart) is listed under
+"Needs a look" at the top of `/sources` and `/admin`, with since when and the
+last error, and so is a crawl that stopped finishing (two scheduled runs
+missed). The same list is a feed, `/health.atom`: one entry per breakage,
+so a feed reader tells you when a site moved its feed or went down.
+`/api/status` has it too (`failing_sources`, `crawl_stalled`, `last_backup`).
+
+Once a day, after a full crawl, the whole database is copied, compressed, to
+`<store>.backups/amigadex-YYYY-MM-DD.db.gz` with the visitors' settings mirror
+beside it (`…user_prefs.json`); the last `AMIGADEX_BACKUP_DAYS` days are kept
+(14, `0` turns it off). To go back to a day: stop the app, `gunzip` the copy
+over the store (`/home/data/amigadex/amigadex.db`), delete the local working
+copy (`/tmp/amigadex/amigadex.db*`) and start it again; settings changed since
+come back from the mirror.
 
 The B1 plan has one core and 1.75 GB shared with the other apps on it. Keep
 `sites_per_run` and `max_pages` in `config/sources.toml` modest, and watch the
