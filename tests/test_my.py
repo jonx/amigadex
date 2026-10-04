@@ -1,5 +1,6 @@
 import json
 
+from amigadex import news
 from amigadex.web import create_app
 
 
@@ -73,24 +74,53 @@ def test_digest_shows_sources_or_platforms(filled, monkeypatch):
     assert c.get("/my").status_code == 200
 
 
-def test_new_since_the_last_visit_survives_a_reload(filled, monkeypatch):
+def test_unread_moves_only_on_mark_all_as_read(filled, monkeypatch):
+    """"Unread" is what came after the last "Mark all as read": coming back hours later does not read anything.
+    The 24 h / 7 days / 30 days views are plain time windows, whatever was marked read; they flag what is unread."""
     from datetime import datetime, timedelta, timezone
     c = client_for(filled, monkeypatch)
     now = datetime.now(timezone.utc)
-    ten_min_ago = (now - timedelta(minutes=10)).isoformat()
-    set_prefs(c, src=["Sample"], seen=OLD, last=ten_min_ago)        # reading since OLD, still in the same visit
+    set_prefs(c, src=["Sample"], seen=OLD, last=(now - timedelta(minutes=10)).isoformat())
     assert b"MorphOS 3.20" in c.get("/my").data
-    assert b"MorphOS 3.20" in c.get("/my").data                      # a reload keeps what is new
-    assert cookie(c)["seen"] == OLD and cookie(c)["last"] > ten_min_ago
-    # a new visit, hours later: what came before the previous visit is read
-    set_prefs(c, src=["Sample"], seen=OLD, last=(now - timedelta(hours=3)).isoformat())
-    r = c.get("/my")
-    assert b"MorphOS 3.20" not in r.data and b"Nothing new from your sources" in r.data
-    assert b"MorphOS 3.20" in c.get("/my?since=30d").data           # a wider window, on demand
-    # mark all as read
-    set_prefs(c, src=["Sample"], seen=OLD)
+    assert b"MorphOS 3.20" in c.get("/my").data                      # a reload keeps what is unread
+    assert cookie(c)["seen"] == OLD
+    set_prefs(c, src=["Sample"], seen=OLD, last=(now - timedelta(hours=30)).isoformat())
+    assert b"MorphOS 3.20" in c.get("/my").data                      # so does a new visit, a day later
+    assert cookie(c)["seen"] == OLD
+    page = c.get("/my?since=30d").data.decode()
+    assert "MorphOS 3.20" in page and 'class="unread"' in page        # unread, flagged as such
     c.post("/my/read")
     assert b"MorphOS 3.20" not in c.get("/my").data
+    page = c.get("/my?since=30d").data.decode()
+    assert "MorphOS 3.20" in page                                     # a time window ignores "read"...
+    assert page.count('class="unread"') == 1                         # ...and flags nothing (the legend only)
+    # a first visit: unread starts a week back, and stays there
+    c.delete_cookie("amigadex")
+    c.get("/my")
+    first = cookie(c)["seen"]
+    assert datetime.fromisoformat(first) < now - timedelta(days=6)
+    c.get("/my")
+    assert cookie(c)["seen"] == first
+
+
+def test_a_busy_forum_does_not_hide_the_others(filled, monkeypatch):
+    """Each source shows its newest few threads: 50 fresh EAB threads must leave room for one on AROSWorld."""
+    from datetime import datetime, timedelta, timezone
+    now = datetime.now(timezone.utc)
+    rows = [{"source": "English Amiga Board", "url": f"https://eab.example/t{i}", "title": f"EAB thread {i}",
+             "published": (now - timedelta(minutes=i)).isoformat(), "kind": "discussions", "weight": 1.5, "summary": "", "language": "en", "platforms": ""}
+            for i in range(50)]
+    rows.append({"source": "AROSWorld forum", "url": "https://arosworld.example/t1", "title": "Icaros on a ThinkPad",
+                 "published": (now - timedelta(hours=5)).isoformat(), "kind": "discussions",
+                 "summary": "", "language": "en", "platforms": "aros"})
+    news.store(filled, rows)
+    filled.commit()
+    c = client_for(filled, monkeypatch)
+    page = c.get("/my?since=24h").data.decode()
+    threads = page.split('id="threads"')[1].split("</section>")[0]
+    assert "Icaros on a ThinkPad" in threads
+    assert threads.count("EAB thread") == 8 and "42 more →" in threads
+    assert 'Forum threads <span class="count">51</span>' in page
 
 
 def test_followed_topics_and_muted_words(filled, monkeypatch):

@@ -539,7 +539,6 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
     TIPS = ("intro",)                                                             # closed: tips they closed
     PREF_TIMES = ("seen", "last")      # seen: the digest shows what came after it; last: the visitor's last request to /my
     PIN_COOKIE, PIN_MAX, COOKIE_MAX = "amigadex", 40, 3800
-    SESSION_GAP = timedelta(hours=2)   # a visit to /my after this long is a new visit: what was new is now read
     LANGUAGE_NAMES = {"en": "English", "de": "Deutsch", "fr": "Français", "cs": "Čeština", "pl": "Polski", "it": "Italiano",
                       "es": "Español", "pt": "Português", "nl": "Nederlands", "sv": "Svenska", "hu": "Magyar", "ru": "Русский"}
 
@@ -664,15 +663,16 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
                     g.prefs = saved
             else:
                 g.prefs = local
-            g.prefs_loaded = json.dumps({k: g.prefs[k] for k in PREF_LISTS}, sort_keys=True)
+            g.prefs_loaded = json.dumps({k: g.prefs[k] for k in PREF_LISTS + ["seen"]}, sort_keys=True)
         return g.prefs
 
     def with_prefs(response, p):
         """Keep the settings: in the account when signed in, and in the cookie (when they fit in one)."""
         user = auth.current_user()
         if user:
-            # the time of a visit alone is not worth a write-back of the whole database to the store
-            changed = json.dumps({k: p[k] for k in PREF_LISTS}, sort_keys=True) != g.get("prefs_loaded")
+            # the time of a visit alone is not worth a write-back of the whole database to the store; "mark all as
+            # read" is
+            changed = json.dumps({k: p[k] for k in PREF_LISTS + ["seen"]}, sort_keys=True) != g.get("prefs_loaded")
             save_prefs(user["login"], p, persist=changed)
         raw = encode_prefs(p)
         if len(raw) <= COOKIE_MAX:
@@ -783,7 +783,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
 
     @app.route("/my/read", methods=["POST"])
     def my_read():
-        """Mark all as read: the digest starts again from now."""
+        """Mark all as read: "unread" starts again from now. Back to the unread view, where that shows."""
         p = prefs()
         p["seen"] = p["last"] = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
         return with_prefs(redirect(url_for("my_page")), p)
@@ -836,22 +836,24 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         return out
 
     WINDOWS = {"24h": timedelta(hours=24), "7d": timedelta(days=7), "30d": timedelta(days=30)}
-    DIGEST_SHOWN, RELEASES_SHOWN, RELEASES_PER_SOURCE = 30, 12, 4   # releases: many a day, a few per source is enough
+    # The digest shows a few items per source, never a few items in all: a busy forum (EAB reads 43 boards) must not
+    # push the quieter ones (AROSWorld, PPA) off the page. Each source says how many more it has.
+    DIGEST_PER_SOURCE = {"": 6, "discussions": 8, "releases": 4}
 
     def reading_window(p, now):
-        """Where the digest starts. "What is new since my last visit" must not empty itself on a reload: the line
-        moves only when a new visit starts (more than SESSION_GAP after the last request) or on "mark all as read"."""
+        """Where "unread" starts: the moment of the last "Mark all as read", and nothing else. Coming back, reloading
+        or looking at "last 24 h" never moves it. Before the first "Mark all as read": the week before the first visit."""
         def parse(x):
             try:
                 return datetime.fromisoformat(x) if x else None
             except ValueError:
                 return None
-        last = parse(p["last"])
-        if last and now - last > SESSION_GAP:
-            p["seen"] = p["last"]
         p["last"] = now.isoformat()
         seen = parse(p["seen"])
-        return seen or now - timedelta(days=7)          # a first visit: the last week
+        if seen is None:
+            seen = now - timedelta(days=7)
+            p["seen"] = seen.isoformat()
+        return seen
 
     def cap_per_source(rows, most):
         """At most `most` items per source, in the given order: one busy feed (Aminet) must not hide the others."""
@@ -872,9 +874,10 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         return groups[:sources]
 
     def digest_news(p, since, kind):
-        """News items of one kind since `since`, from the pinned sources or about the pinned platforms (either one).
+        """News items of one kind since `since`, from the pinned sources or about the pinned platforms (either one),
+        grouped by source, the newest DIGEST_PER_SOURCE of each; every group carries its full count in `total`.
         Nothing pinned: every source, which makes a useful first page. Releases: only from pinned sources."""
-        params = {"since": since, "kind": kind}
+        params = {"since": since, "kind": kind, "per": DIGEST_PER_SOURCE.get(kind, 6)}
         where = ["n.kind = :kind", "COALESCE(n.published, n.fetched) > :since"]
         either = []
         if p["src"]:
@@ -886,15 +889,16 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         if either:
             where.append("(" + " OR ".join(either) + ")")
         where += personal_where(params)
-        sql_where = " AND ".join(where)
-        total = conn().execute(f"SELECT COUNT(*) FROM news n WHERE {sql_where}", params).fetchone()[0]
         rows = conn().execute(
-            f"""SELECT n.* FROM news n WHERE {sql_where}
-                ORDER BY date(COALESCE(n.published, n.fetched)) DESC, n.weight DESC, COALESCE(n.published, n.fetched) DESC
-                LIMIT {400 if kind == 'releases' else DIGEST_SHOWN}""", params).fetchall()
-        if kind == "releases":
-            rows = cap_per_source(rows, RELEASES_PER_SOURCE)
-        return rows, total
+            f"""SELECT * FROM (SELECT n.*, ROW_NUMBER() OVER (PARTITION BY n.source
+                                                             ORDER BY COALESCE(n.published, n.fetched) DESC) AS rank_in_source,
+                                      COUNT(*) OVER (PARTITION BY n.source) AS source_total
+                               FROM news n WHERE {' AND '.join(where)})
+                WHERE rank_in_source <= :per""", params).fetchall()
+        groups = by_source(rows)
+        for grp in groups:
+            grp["total"] = grp["items"][0]["source_total"]
+        return groups, sum(grp["total"] for grp in groups)
 
     def by_source(rows):
         """Items grouped by source, the source with the latest item first, newest first within each."""
@@ -965,13 +969,12 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         added_now = additions(p)
         now = datetime.now(timezone.utc).replace(microsecond=0)
         window = request.args.get("since", "")
-        since_dt = reading_window(p, now)
-        if window in WINDOWS:
-            since_dt = now - WINDOWS[window]
-        since = since_dt.isoformat()
-        news_rows, n_news = digest_news(p, since, "")
-        thread_rows, n_threads = digest_news(p, since, "discussions")
-        release_rows, n_releases = digest_news(p, since, "releases")
+        unread_dt = reading_window(p, now)
+        since_dt = now - WINDOWS[window] if window in WINDOWS else unread_dt    # a time window ignores "read"
+        since, unread_since = since_dt.isoformat(), unread_dt.isoformat()
+        news_groups, n_news = digest_news(p, since, "")
+        thread_groups, n_threads = digest_news(p, since, "discussions")
+        release_groups, n_releases = digest_news(p, since, "releases")
         topics = [topic_digest(q, since) for q in p["watch"]]
         sites_rows = projects_rows = []
         if p["site"]:
@@ -996,13 +999,12 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         if p["src"] and p["pf"]:
             feed_args.append(("either", "1"))
         resp = make_response(render_template(
-            "my.html", p=p, since=since, window=window, news_groups=by_source(news_rows), n_news=n_news,
-            thread_groups=by_source(thread_rows), n_threads=n_threads, release_groups=by_source(release_rows),
-            releases=release_rows, n_releases=n_releases,
+            "my.html", p=p, since=since, unread_since=unread_since, window=window, news_groups=news_groups, n_news=n_news,
+            thread_groups=thread_groups, n_threads=n_threads, release_groups=release_groups, n_releases=n_releases,
             topics=topics, sites=sites_rows, projects=projects_rows, groups=sources_by_kind(), muted_today=muted_today,
             feed_url=url_for("news_feed", fmt="atom") + "?" + urlencode([("kind", "all")] + feed_args),
             additions=added_now, error=request.args.get("error"), added=request.args.get("added"),
-            shown=DIGEST_SHOWN, releases_shown=RELEASES_SHOWN, pinned_nothing=not (p["src"] or p["pf"])))
+            pinned_nothing=not (p["src"] or p["pf"])))
         return with_prefs(resp, p)
 
     # --------------------------------------------------------------- pages

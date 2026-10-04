@@ -185,18 +185,20 @@ with `[scheduler]`) after the first real crawls.
 Readers who follow the Amiga world every morning want one page that says
 what is new for them. `/my` is that page:
 
-- **What is new since the last visit**: news, forum threads (one line per
-  thread) and releases, grouped by day, titles only. The line moves when a
-  new visit starts (more than two hours after the last one) or on "Mark all
-  as read", so a reload never empties the page; 24 h, 7 days and 30 days
-  windows are one click away.
+- **Unread**: news, forum threads (one line per thread, back up when it
+  gets a reply) and releases that came after the last "Mark all as read",
+  grouped by source, titles only, the newest few of each source with a
+  "N more" link, so a busy forum never hides a quiet one. Only "Mark all as
+  read" moves that line (before the first one: a week before the first
+  visit). The 24 h, 7 days and 30 days views are plain time windows that
+  ignore it; they mark the unread items with a dot.
 - **Pins**: news sources, forums, release feeds, platforms, community sites
   and projects. The digest shows what comes from a pinned source *or* is
   about a pinned platform; releases only from pinned release feeds. With
   nothing pinned, it shows every source, which makes a useful first page.
 - **Followed topics**: up to 15 searches ("PiStorm", "MUI"...). Each shows
-  the news, threads, releases and projects that match it and are new since
-  the last visit. A search results page has a "Follow" button too.
+  the news, threads, releases and projects that match it in the view
+  shown (unread, or the time window). A search results page has a "Follow" button too.
 - **Muted words**: up to 30 words or phrases; news, threads and releases
   that contain one are hidden everywhere the visitor reads news (home, news
   page, digest), and the news page says how many it hid, with a link to

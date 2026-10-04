@@ -24,11 +24,12 @@
 {% for grp in groups %}
 {% set anchor = kind ~ '-' ~ (grp.source | lower | replace(' ', '-') | replace('.', '-') | replace('(', '') | replace(')', '')) %}
 <div class="source-group" id="{{ anchor }}">
-  <h3>{{ grp.source }} <span class="count">{{ grp["items"]|length }}</span>
+  <h3>{{ grp.source }} <span class="count">{{ grp.total }}</span>
     {{ pin_button('src', grp.source, 'source', back=url_for('my_page') ~ '#' ~ anchor) }}
-    <a class="more" href="{{ url_for('news_page', kind=kind, source=grp.source) }}" title="Everything from {{ grp.source }}">all →</a></h3>
+    <a class="more" href="{{ url_for('news_page', kind=kind, source=grp.source, sort='newest') }}" title="Everything from {{ grp.source }}, newest first">{% if grp.total > grp['items']|length %}{{ grp.total - grp['items']|length }} more →{% else %}all →{% endif %}</a></h3>
   <ul class="plain digest">{% for n in grp["items"] %}
-    <li><a href="{{ n.url }}" rel="noopener">{{ n.title }}</a>
+    {% set unread = window and (n.published or n.fetched) > unread_since %}
+    <li>{% if unread %}<span class="unread" title="Unread: newer than your last “Mark all as read”">●</span> {% endif %}<a href="{{ n.url }}" rel="noopener">{{ n.title }}</a>
         <span class="desc">{{ ((n.published or n.fetched) | ago_precise) if kind == 'discussions' else ((n.published or n.fetched) | ago) }}{% if n.platforms %} · {{ platform_tags(n.platforms) }}{% endif %}</span></li>
   {% endfor %}</ul>
 </div>
@@ -39,16 +40,19 @@
 <div class="my-head">
   <h1>Your index</h1>
   <div class="my-status">
-    <span>New since <strong>{{ since | when }}</strong>{% if not window %}, your last visit{% endif %}</span>
-    <form method="post" action="{{ url_for('my_read') }}" class="inline"><button class="small alt" title="Start again from now: what you saw is no longer new">Mark all as read</button></form>
-    <span class="windows">Show:
-      <a class="{{ 'on' if not window }}" href="{{ url_for('my_page') }}">since my last visit</a> ·
-      <a class="{{ 'on' if window == '24h' }}" href="{{ url_for('my_page', since='24h') }}">24 h</a> ·
+    <span class="windows">
+      <a class="{{ 'on' if not window }}" href="{{ url_for('my_page') }}" title="What came after your last “Mark all as read”">Unread</a> ·
+      <a class="{{ 'on' if window == '24h' }}" href="{{ url_for('my_page', since='24h') }}">last 24 h</a> ·
       <a class="{{ 'on' if window == '7d' }}" href="{{ url_for('my_page', since='7d') }}">7 days</a> ·
       <a class="{{ 'on' if window == '30d' }}" href="{{ url_for('my_page', since='30d') }}">30 days</a></span>
+    <form method="post" action="{{ url_for('my_read') }}" class="inline"><button class="small alt" title="What you see now is no longer unread">Mark all as read</button></form>
     <a href="{{ feed_url }}" title="News, forum threads and releases from your pins, without your muted words">Atom feed</a>
     <a href="#follow">Settings: topics, muted words, sources ↓</a>
   </div>
+  <p class="hint">{% if window %}Everything from the {{ {'24h': 'last 24 hours', '7d': 'last 7 days', '30d': 'last 30 days'}[window] }},
+    read or not: <span class="unread">●</span> marks what is unread (newer than {{ unread_since | when }}).
+    {% else %}Unread: what came after {{ unread_since | when }}, when you last clicked “Mark all as read”
+    (or a week before your first visit). Coming back does not change it; “Mark all as read” does.{% endif %}</p>
   <p class="hint">{% if user %}Your settings are saved with your GitHub account <strong>{{ user.login }}</strong>: the same on
     every browser where you sign in.{% else %}Your settings are kept in a cookie on this browser, nothing on the server.
     {% if auth_enabled %}<a href="{{ url_for('login', next='/my') }}">Sign in with GitHub</a> to find them on every browser.{% endif %}{% endif %}</p>
@@ -91,9 +95,9 @@
 
   <section id="news">
     <h2>News <span class="count">{{ n_news }}</span>
-      {% if n_news > shown %}<a class="more" href="{{ url_for('news_page') }}">{{ n_news - shown }} more →</a>{% endif %}</h2>
+      <a class="more" href="{{ url_for('news_page', sort='newest') }}">all news →</a></h2>
     {{ source_list(news_groups, 'news') }}
-    {% if not news_groups %}<p class="empty">Nothing new{% if not pinned_nothing %} from your sources and platforms{% endif %} since {{ since | when }}.</p>{% endif %}
+    {% if not news_groups %}<p class="empty">{{ 'Nothing unread' if not window else 'No news' }}{% if not pinned_nothing %} from your sources and platforms{% endif %} since {{ since | when }}.</p>{% endif %}
   </section>
 
   <section id="threads">
@@ -107,7 +111,7 @@
   <section id="releases">
     <h2>Releases <span class="count">{{ n_releases }}</span>
       <a class="more" href="{{ url_for('news_page', kind='releases') }}">all releases →</a></h2>
-    <p class="hint">A few per source{% if pinned_nothing %}, from every source until you pin some{% endif %}; “all” shows the rest.</p>
+    <p class="hint">A few per source{% if pinned_nothing %}, from every source until you pin some{% endif %}; “more” shows the rest.</p>
     {{ source_list(release_groups, 'releases') }}
   </section>
   {% endif %}

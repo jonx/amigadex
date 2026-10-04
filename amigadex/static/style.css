@@ -161,6 +161,7 @@ button.alt:hover { background: var(--orange); color: #111; }
 .my-status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; color: var(--muted); }
 .my-status strong { color: var(--text); }
 .windows a.on { color: var(--text); font-weight: 600; }
+.unread { color: var(--orange); font-size: .75em; vertical-align: .1em; }
 button.small { padding: 4px 10px; font-size: .85rem; }
 .my-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 32px; align-items: start; margin-top: 8px; }
 @media (max-width: 920px) { .my-grid { grid-template-columns: minmax(0, 1fr); } }
