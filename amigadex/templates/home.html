@@ -4,7 +4,8 @@
 <section class="hero">
   <h1>Everything happening in the Amiga world, in one search.</h1>
   <p>{{ stats.news }} news items from {{ stats.sources }} sources · <a href="{{ url_for('news_page', kind='releases') }}">{{ stats.releases }} releases</a> · <a href="{{ url_for('news_page', kind='discussions') }}">{{ stats.discussions }} forum threads</a> · {{ stats.projects }} open source projects ·
-     {{ stats.sites }} community sites ({{ stats.pages }} pages) · <a href="{{ url_for('overlaps_page') }}">{{ families }} families of look-alike projects</a></p>
+     {{ stats.sites }} community sites ({{ stats.pages }} pages) · <a href="{{ url_for('overlaps_page') }}">{{ families }} families of look-alike projects</a> ·
+     <a href="{{ url_for('bot_page') }}#pace">where is the rest?</a></p>
 </section>
 <section class="door one">
   <form action="{{ url_for('search') }}" class="big-search two-ways">
