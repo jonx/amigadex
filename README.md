@@ -188,7 +188,9 @@ what is new for them. `/my` is that page:
 - **Unread**: news, forum threads (one line per thread, back up when it
   gets a reply) and releases that came after the last "Mark all as read",
   grouped by source, titles only, the newest few of each source with a
-  "N more" link, so a busy forum never hides a quiet one. Only "Mark all as
+  "N more" link, so a busy forum never hides a quiet one. "Links per
+  source" (a few, 10, 25, 50, 100 or all) turns it into one long list to
+  scan in one go; it is kept with the other settings (`per`). Only "Mark all as
   read" moves that line (before the first one: a week before the first
   visit). The 24 h, 7 days and 30 days views are plain time windows that
   ignore it; they mark the unread items with a dot.

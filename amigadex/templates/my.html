@@ -46,6 +46,14 @@
       <a class="{{ 'on' if window == '7d' }}" href="{{ url_for('my_page', since='7d') }}">7 days</a> ·
       <a class="{{ 'on' if window == '30d' }}" href="{{ url_for('my_page', since='30d') }}">30 days</a></span>
     <form method="post" action="{{ url_for('my_read') }}" class="inline"><button class="small alt" title="What you see now is no longer unread">Mark all as read</button></form>
+    <form method="post" action="{{ url_for('my_per') }}" class="inline per-source" data-keep-scroll>
+      <input type="hidden" name="back" value="{{ request.full_path.rstrip('?') }}">
+      <label for="per">Links per source</label>
+      <select id="per" name="per" onchange="this.form.requestSubmit ? this.form.requestSubmit() : this.form.submit()">
+        {% for n in per_choices %}<option value="{{ n }}" {{ 'selected' if p.per == n }}>{{ 'a few' if n == 0 else ('all' if n == 500 else n) }}</option>{% endfor %}
+      </select>
+      <noscript><button class="small alt">Set</button></noscript>
+    </form>
     <a href="{{ feed_url }}" title="News, forum threads and releases from your pins, without your muted words">Atom feed</a>
     <a href="#follow">Settings: topics, muted words, sources ↓</a>
   </div>

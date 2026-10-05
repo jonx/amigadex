@@ -538,6 +538,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
     PREF_LISTS = list(PIN_KINDS) + ["nolang"] + list(TEXT_LISTS) + ["closed"]   # nolang: languages the visitor hid;
     TIPS = ("intro",)                                                             # closed: tips they closed
     PREF_TIMES = ("seen", "last")      # seen: the digest shows what came after it; last: the visitor's last request to /my
+    PER_SOURCE_CHOICES = (0, 10, 25, 50, 100, 500)   # "per": links per source in the digest; 0 = a few, 500 = all
     PIN_COOKIE, PIN_MAX, COOKIE_MAX = "amigadex", 40, 3800
     LANGUAGE_NAMES = {"en": "English", "de": "Deutsch", "fr": "Français", "cs": "Čeština", "pl": "Polski", "it": "Italiano",
                       "es": "Español", "pt": "Português", "nl": "Nederlands", "sv": "Svenska", "hu": "Magyar", "ru": "Русский"}
@@ -590,6 +591,8 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
             p[k] = data.get(k) if isinstance(data.get(k), str) else None
         if p["last"] is None and p["seen"]:       # a cookie from before "last": its "seen" was the last visit
             p["last"] = p["seen"]
+        per = data.get("per")
+        p["per"] = per if per in PER_SOURCE_CHOICES and not isinstance(per, bool) else 0
         return p
 
     def encode_prefs(p):
@@ -627,7 +630,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
     def merge_prefs(account, browser):
         """Signing in on a browser: what the account had, plus what this browser's cookie had."""
         out = {k: account[k] + [x for x in browser[k] if x not in account[k]] for k in PREF_LISTS}
-        out.update({k: account[k] or browser[k] for k in PREF_TIMES})
+        out.update({k: account[k] or browser[k] for k in PREF_TIMES + ("per",)})
         return clean_prefs(out)
 
     persist_state = {"timer": None}
@@ -663,7 +666,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
                     g.prefs = saved
             else:
                 g.prefs = local
-            g.prefs_loaded = json.dumps({k: g.prefs[k] for k in PREF_LISTS + ["seen"]}, sort_keys=True)
+            g.prefs_loaded = json.dumps({k: g.prefs[k] for k in PREF_LISTS + ["seen", "per"]}, sort_keys=True)
         return g.prefs
 
     def with_prefs(response, p):
@@ -671,8 +674,8 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         user = auth.current_user()
         if user:
             # the time of a visit alone is not worth a write-back of the whole database to the store; "mark all as
-            # read" is
-            changed = json.dumps({k: p[k] for k in PREF_LISTS + ["seen"]}, sort_keys=True) != g.get("prefs_loaded")
+            # read" and a setting are
+            changed = json.dumps({k: p[k] for k in PREF_LISTS + ["seen", "per"]}, sort_keys=True) != g.get("prefs_loaded")
             save_prefs(user["login"], p, persist=changed)
         raw = encode_prefs(p)
         if len(raw) <= COOKIE_MAX:
@@ -788,6 +791,19 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         p["seen"] = p["last"] = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
         return with_prefs(redirect(url_for("my_page")), p)
 
+    @app.route("/my/per", methods=["POST"])
+    def my_per():
+        """How many links each source shows in the digest: a few, or a long list to scan in one go."""
+        p = prefs()
+        try:
+            per = int(request.form.get("per", "0"))
+        except ValueError:
+            abort(400)
+        if per not in PER_SOURCE_CHOICES:
+            abort(400)
+        p["per"] = per
+        return with_prefs(back(url_for("my_page")), p)
+
     @app.route("/my/add", methods=["POST"])
     def my_add():
         """A source given by hand: indexed for everyone through the submission queue, pinned for this visitor."""
@@ -875,9 +891,10 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
 
     def digest_news(p, since, kind):
         """News items of one kind since `since`, from the pinned sources or about the pinned platforms (either one),
-        grouped by source, the newest DIGEST_PER_SOURCE of each; every group carries its full count in `total`.
+        grouped by source, the newest few of each (DIGEST_PER_SOURCE, or the visitor's "per"); every group carries its
+        full count in `total`.
         Nothing pinned: every source, which makes a useful first page. Releases: only from pinned sources."""
-        params = {"since": since, "kind": kind, "per": DIGEST_PER_SOURCE.get(kind, 6)}
+        params = {"since": since, "kind": kind, "per": p.get("per") or DIGEST_PER_SOURCE.get(kind, 6)}
         where = ["n.kind = :kind", "COALESCE(n.published, n.fetched) > :since"]
         either = []
         if p["src"]:
@@ -1004,7 +1021,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
             topics=topics, sites=sites_rows, projects=projects_rows, groups=sources_by_kind(), muted_today=muted_today,
             feed_url=url_for("news_feed", fmt="atom") + "?" + urlencode([("kind", "all")] + feed_args),
             additions=added_now, error=request.args.get("error"), added=request.args.get("added"),
-            pinned_nothing=not (p["src"] or p["pf"])))
+            pinned_nothing=not (p["src"] or p["pf"]), per_choices=PER_SOURCE_CHOICES))
         return with_prefs(resp, p)
 
     # --------------------------------------------------------------- pages

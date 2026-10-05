@@ -420,3 +420,25 @@ def test_releases_show_a_few_per_source_on_home_and_in_the_index(filled, monkeyp
     set_prefs(c, seen=OLD)
     mine = c.get("/my").data.decode().split('id="releases"')[1]
     assert "pkg 1.8.0" in mine and "file3.lha" in mine and "file4.lha" not in mine     # every source, four each
+
+
+def test_links_per_source_is_a_setting(filled, monkeypatch):
+    """A long list to scan in one go: the visitor chooses how many links each source shows, and it is kept."""
+    from datetime import datetime, timedelta, timezone
+    now = datetime.now(timezone.utc)
+    news.store(filled, [{"source": "English Amiga Board", "url": f"https://eab.example/t{i}", "title": f"EAB thread {i}",
+                         "published": (now - timedelta(minutes=i)).isoformat(), "kind": "discussions",
+                         "summary": "", "language": "en", "platforms": ""} for i in range(120)])
+    filled.commit()
+    c = client_for(filled, monkeypatch)
+    threads = lambda: c.get("/my?since=24h").data.decode().split('id="threads"')[1].split("</section>")[0]  # noqa: E731
+    assert threads().count("EAB thread") == 8                         # a few by default
+    r = c.post("/my/per", data={"per": "100", "back": "/my?since=24h"})
+    assert r.status_code == 302 and r.location.endswith("/my?since=24h") and cookie(c)["per"] == 100
+    assert threads().count("EAB thread") == 100 and "20 more →" in threads()
+    c.post("/my/per", data={"per": "500"})
+    assert threads().count("EAB thread") == 120 and "all →" in threads()
+    assert c.post("/my/per", data={"per": "7"}).status_code == 400   # only the offered choices
+    set_prefs(c, src=["Sample"])                                      # an older cookie, without the setting
+    assert cookie(c).get("per") is None and threads().count("EAB thread") == 0
+    assert 'value="0" selected' in c.get("/my").data.decode()
