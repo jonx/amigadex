@@ -39,31 +39,12 @@
 {% block body %}
 <div class="my-head">
   <h1>Your index</h1>
-  <div class="my-status">
-    <span class="windows">
-      <a class="{{ 'on' if not window }}" href="{{ url_for('my_page') }}" title="What came after your last “Mark all as read”">Unread</a> ·
-      <a class="{{ 'on' if window == '24h' }}" href="{{ url_for('my_page', since='24h') }}">last 24 h</a> ·
-      <a class="{{ 'on' if window == '7d' }}" href="{{ url_for('my_page', since='7d') }}">7 days</a> ·
-      <a class="{{ 'on' if window == '30d' }}" href="{{ url_for('my_page', since='30d') }}">30 days</a></span>
-    <form method="post" action="{{ url_for('my_read') }}" class="inline"><button class="small alt" title="What you see now is no longer unread">Mark all as read</button></form>
-    <form method="post" action="{{ url_for('my_per') }}" class="inline per-source" data-keep-scroll>
-      <input type="hidden" name="back" value="{{ request.full_path.rstrip('?') }}">
-      <label for="per">Links per source</label>
-      <select id="per" name="per" onchange="this.form.requestSubmit ? this.form.requestSubmit() : this.form.submit()">
-        {% for n in per_choices %}<option value="{{ n }}" {{ 'selected' if p.per == n }}>{{ 'a few' if n == 0 else ('all' if n == 500 else n) }}</option>{% endfor %}
-      </select>
-      <noscript><button class="small alt">Set</button></noscript>
-    </form>
-    <a href="{{ feed_url }}" title="News, forum threads and releases from your pins, without your muted words">Atom feed</a>
-    <a href="#follow">Settings: topics, muted words, sources ↓</a>
-  </div>
-  <p class="hint">{% if window %}Everything from the {{ {'24h': 'last 24 hours', '7d': 'last 7 days', '30d': 'last 30 days'}[window] }},
-    read or not: <span class="unread">●</span> marks what is unread (newer than {{ unread_since | when }}).
-    {% else %}Unread: what came after {{ unread_since | when }}, when you last clicked “Mark all as read”
-    (or a week before your first visit). Coming back does not change it; “Mark all as read” does.{% endif %}</p>
-  <p class="hint">{% if user %}Your settings are saved with your GitHub account <strong>{{ user.login }}</strong>: the same on
-    every browser where you sign in.{% else %}Your settings are kept in a cookie on this browser, nothing on the server.
-    {% if auth_enabled %}<a href="{{ url_for('login', next='/my') }}">Sign in with GitHub</a> to find them on every browser.{% endif %}{% endif %}</p>
+  <span class="windows">
+    <a class="{{ 'on' if not window }}" href="{{ url_for('my_page') }}" title="What came after your last “Mark all as read”">Unread</a> ·
+    <a class="{{ 'on' if window == '24h' }}" href="{{ url_for('my_page', since='24h') }}">last 24 h</a> ·
+    <a class="{{ 'on' if window == '7d' }}" href="{{ url_for('my_page', since='7d') }}">7 days</a> ·
+    <a class="{{ 'on' if window == '30d' }}" href="{{ url_for('my_page', since='30d') }}">30 days</a></span>
+  <form method="post" action="{{ url_for('my_read') }}" class="inline"><button class="small alt" title="What you see now is no longer unread">Mark all as read</button></form>
 </div>
 {% if error %}<p class="fail">{{ error }}</p>{% endif %}
 
@@ -144,6 +125,29 @@
 </div>
 
 <aside class="my-side">
+  <section class="panel" id="reading">
+    <h2>Reading</h2>
+    <p class="hint">{% if window %}Everything from the {{ {'24h': 'last 24 hours', '7d': 'last 7 days', '30d': 'last 30 days'}[window] }},
+      read or not: <span class="unread">●</span> marks what is unread (newer than {{ unread_since | when }}).
+      {% else %}Unread: what came after <strong>{{ unread_since | when }}</strong>, when you last clicked “Mark all as read”
+      (or a week before your first visit). Coming back does not change it; “Mark all as read” does.{% endif %}</p>
+    <form method="post" action="{{ url_for('my_per') }}" class="per-source" data-keep-scroll>
+      <input type="hidden" name="back" value="{{ request.full_path.rstrip('?') }}">
+      <label for="per">Links per source</label>
+      <select id="per" name="per" onchange="this.form.requestSubmit ? this.form.requestSubmit() : this.form.submit()">
+        {% for n in per_choices %}<option value="{{ n }}" {{ 'selected' if p.per == n }}>{{ 'a few' if n == 0 else ('all' if n == 500 else n) }}</option>{% endfor %}
+      </select>
+      <noscript><button class="small alt">Set</button></noscript>
+    </form>
+    <ul class="plain reading-links">
+      <li><a href="{{ feed_url }}" title="News, forum threads and releases from your pins, without your muted words">Atom feed</a>
+        <span class="desc">of this page, for a feed reader</span></li>
+      <li class="jump">Settings: <a href="#follow">topics</a> · <a href="#muted">muted words</a> · <a href="#sources">sources</a></li>
+    </ul>
+    <p class="hint account-note">{% if user %}Your settings are saved with your GitHub account <strong>{{ user.login }}</strong>: the same on
+      every browser where you sign in.{% else %}Your settings are kept in a cookie on this browser, nothing on the server.
+      {% if auth_enabled %}<a href="{{ url_for('login', next='/my') }}">Sign in with GitHub</a> to find them on every browser.{% endif %}{% endif %}</p>
+  </section>
   <section class="panel" id="follow">
     <h2>Follow a topic</h2>
     <p class="hint">Words to look for in news, forum threads, releases and projects. What is new about each one shows on this page.</p>

@@ -158,9 +158,14 @@ button.alt:hover { background: var(--orange); color: #111; }
 .langs + .account { margin-left: 0; }
 
 /* My Amigadex: reading on the left, settings on the right */
-.my-head h1 { margin-bottom: 6px; }
-.my-status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; color: var(--muted); }
-.my-status strong { color: var(--text); }
+.my-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 20px; margin-bottom: 8px; }
+.my-head h1 { margin: 0 0 4px; }
+.my-head .windows { color: var(--muted); }
+#reading .per-source { display: flex; align-items: center; gap: 8px; margin: 4px 0 10px; }
+#reading .reading-links { margin: 0 0 10px; }
+#reading .reading-links li { padding: 3px 0; }
+#reading .jump { color: var(--muted); }
+#reading .account-note { margin: 0; padding-top: 10px; border-top: 1px solid var(--line); }
 .per-source { display: inline-flex; align-items: center; gap: 6px; }
 .per-source select { padding: 3px 6px; font-size: .9rem; width: auto; }
 .windows a.on { color: var(--text); font-weight: 600; }
