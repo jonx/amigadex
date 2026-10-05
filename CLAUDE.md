@@ -1,6 +1,8 @@
 # Working on Amigadex
 
-Amigadex is a search engine for the Amiga world (Flask + SQLite), deployed on Azure App Service from `main`.
+Amigadex is a search engine for the Amiga world (Flask + SQLite), deployed on Azure App Service from `main`, live at
+https://amigadex.com (`AMIGADEX_PUBLIC_URL`; DNS at Cloudflare, DNS only, mail at Infomaniak). Plain HTTP stays open
+for Amiga browsers that cannot do today's TLS: never turn on HTTPS Only or force a redirect to HTTPS.
 
 ## How changes ship
 - Work directly on `main`; every push runs the tests and deploys (`.github/workflows/deploy.yml`), which restarts
