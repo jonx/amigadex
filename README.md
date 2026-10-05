@@ -160,6 +160,21 @@ Errors of the crawl and of the site are kept with their traceback and shown
 at the bottom of `/sources`, so nobody needs the container log to see what
 broke. The container log has them too.
 
+## Usage counts and privacy
+
+The admin page shows how often each function of the site is used: today,
+7 and 30 days, by area (search, your index, feeds, API, pages), with uses
+per day. It counts functions, never people: one row per day and function
+name (`search · sort=newest`, `pin`, `news_feed · fmt=atom`, `search · no
+result`), with options kept only when they are one short word. No IP
+address, cookie or account id, user agent or search text is stored;
+robots and scripts are one number apart. Counts are kept in memory and
+written every minute (table `usage`, about a year kept). The access log
+of `startup.sh` drops the IP address, the query string and the user agent
+too, and the address hash that limits submissions is erased after the
+hour. A note in a corner says so on the first visit, until "Got it";
+`/privacy` gives the details.
+
 A source that fails two runs in a row (six hours apart) is listed under
 "Needs a look" at the top of `/sources` and `/admin`, with since when and the
 last error, and so is a crawl that stopped finishing (two scheduled runs

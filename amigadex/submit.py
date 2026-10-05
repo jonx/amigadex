@@ -98,6 +98,8 @@ def add(conn, url, note="", addr="", config_feeds=()):
     if row:
         return row
     since = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+    # the address hash only serves the hourly limit: past the hour it is erased, nothing says who submitted what
+    conn.execute("UPDATE submissions SET ip_hash = '' WHERE ip_hash != '' AND submitted <= ?", (since,))
     h = ip_hash(addr)
     n = conn.execute("SELECT COUNT(*) FROM submissions WHERE ip_hash = ? AND submitted > ?", (h, since)).fetchone()[0]
     if n >= MAX_PER_HOUR:

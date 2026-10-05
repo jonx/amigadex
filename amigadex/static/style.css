@@ -227,3 +227,30 @@ h1 .chip { font-size: .8rem; }
 button.star { background: none; border: 0; padding: 0 2px; font-size: 1.05rem; line-height: 1; color: var(--muted); cursor: pointer; }
 button.star:hover { color: var(--orange); filter: none; }
 button.star.on { color: var(--orange); }
+
+/* Admin usage: uses per day, one series, bars from a shared baseline; hover or focus a bar for its number. */
+.usage-days { margin: 12px 0 16px; }
+.usage-days .days { display: flex; align-items: flex-end; gap: 2px; height: 96px; border-bottom: 1px solid var(--line); }
+.usage-days .day { position: relative; flex: 1; height: max(var(--h), 1px); background: var(--blue);
+                   border-radius: 4px 4px 0 0; outline: none; }
+.usage-days .day:hover, .usage-days .day:focus-visible { background: var(--blue-dark); box-shadow: 0 0 0 2px var(--blue); }
+.usage-days .day .tip { display: none; position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%);
+                        white-space: nowrap; background: var(--panel); color: var(--text); border: 1px solid var(--line);
+                        border-radius: var(--radius); padding: 2px 8px; font-size: .8rem; z-index: 2; }
+.usage-days .day:hover .tip, .usage-days .day:focus-visible .tip { display: block; }
+.usage-days .day:first-child .tip { left: 0; transform: none; }
+.usage-days .day:last-child .tip { left: auto; right: 0; transform: none; }
+.usage-days figcaption { display: flex; justify-content: space-between; color: var(--muted); font-size: .8rem; margin-top: 4px; }
+.usage-area { margin: 8px 0; }
+.usage-area summary { cursor: pointer; padding: 6px 0; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* The privacy note, until it is closed: small, in a corner, never in the way. */
+.privacy-note { position: fixed; right: 16px; bottom: 16px; max-width: 380px; z-index: 20; background: var(--panel);
+                border: 1px solid var(--line); border-left: 4px solid var(--orange); border-radius: var(--radius);
+                box-shadow: 0 4px 18px rgba(0, 0, 0, .18); padding: 12px 14px; font-size: .92rem; }
+.privacy-note p { margin: 0 0 8px; }
+.privacy-note .actions { display: flex; align-items: center; gap: 14px; }
+@media (max-width: 600px) { .privacy-note { left: 16px; right: 16px; max-width: none; } }
+.scroll-x { overflow-x: auto; }
+td.fail, td.ok { overflow-wrap: anywhere; }

@@ -244,6 +244,14 @@ CREATE TABLE IF NOT EXISTS project_flags (
 
 -- My Amigadex settings of a signed-in visitor (pins, followed topics, muted words...), as the JSON the cookie
 -- carries. Only for those who sign in; everyone else keeps them in their own cookie.
+-- How often each function of the site is used, per day: never who. No IP, no cookie id, no search text.
+CREATE TABLE IF NOT EXISTS usage (
+    day   TEXT NOT NULL,
+    name  TEXT NOT NULL,
+    count INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, name)
+);
+
 CREATE TABLE IF NOT EXISTS user_prefs (
     login   TEXT PRIMARY KEY,          -- GitHub login, lower case
     data    TEXT NOT NULL,
@@ -349,7 +357,8 @@ def set_meta(conn, key, value):
 # Base tables, in an order that respects foreign keys. FTS tables are rebuilt by
 # the triggers as rows are inserted.
 BASE_TABLES = ["news", "projects", "overlaps", "sites", "pages", "site_links", "rejected", "crawl_log",
-               "submissions", "feeds", "embeddings", "meta", "errors", "admin_log", "verdicts", "project_flags"]
+               "submissions", "feeds", "embeddings", "meta", "errors", "admin_log", "verdicts", "project_flags",
+               "user_prefs", "usage"]
 
 
 def quick_check(path):
@@ -458,6 +467,21 @@ def log_error(conn, place, exc, log=print):
 
 def recent_errors(conn, limit=20):
     return conn.execute("SELECT * FROM errors ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+
+
+USAGE_DAYS = 400
+
+
+def add_usage(conn, counts):
+    """Add {(day, name): n} to the usage counters, and forget days older than USAGE_DAYS."""
+    if not counts:
+        return
+    conn.executemany("""INSERT INTO usage (day, name, count) VALUES (?, ?, ?)
+                        ON CONFLICT(day, name) DO UPDATE SET count = count + excluded.count""",
+                     [(day, name, n) for (day, name), n in counts.items()])
+    oldest = (datetime.now(timezone.utc) - timedelta(days=USAGE_DAYS)).date().isoformat()
+    conn.execute("DELETE FROM usage WHERE day < ?", (oldest,))
+    conn.commit()
 
 
 def failing_sources(conn, min_streak=2, recent_days=3):

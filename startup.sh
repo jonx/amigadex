@@ -12,5 +12,6 @@ if [ ! -d amigadex ]; then
     done
 fi
 [ -f antenv/bin/activate ] && . antenv/bin/activate
+# The access log says what was asked and how it went, never by whom: no IP address, no query string, no user agent.
 exec gunicorn --bind "0.0.0.0:${PORT:-8000}" --workers 1 --threads 4 --timeout 120 \
-     --access-logfile - 'amigadex.web:create_app()'
+     --access-logfile - --access-logformat '%(t)s "%(m)s %(U)s" %(s)s %(B)s %(M)sms' 'amigadex.web:create_app()'

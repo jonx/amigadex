@@ -49,12 +49,22 @@
 {% for message in get_flashed_messages() %}<p class="notice">{{ message }}</p>{% endfor %}
 {% block body %}{% endblock %}
 </main>
+{% if 'privacy' not in prefs()['closed'] %}
+<aside class="privacy-note" role="note" aria-label="Privacy">
+  <p><strong>Amigadex tracks no one.</strong> No analytics, no ads, nothing about you is recorded. The cookie, and
+    signing in with GitHub, only keep your own settings (pins, topics, muted words) so the site can show them back.</p>
+  <form method="post" action="{{ url_for('my_close') }}" class="actions">
+    <input type="hidden" name="tip" value="privacy"><input type="hidden" name="back" value="{{ request.full_path.rstrip('?') }}">
+    <button class="small">Got it</button><a href="{{ url_for('privacy_page') }}">What is counted, exactly</a></form>
+</aside>
+{% endif %}
 <footer>
   Amigadex indexes public news feeds, open source forges and community websites. Every result links to the original site.
   <a href="{{ url_for('feeds_page') }}">Feeds</a> ·
   <a href="{{ url_for('submit_page') }}">Submit a site, repo or feed</a> ·
   <a href="{{ url_for('sources_page') }}">Sources and crawl status</a> ·
-  <a href="{{ url_for('bot_page') }}">About the crawler, opting out</a>
+  <a href="{{ url_for('bot_page') }}">About the crawler, opting out</a> ·
+  <a href="{{ url_for('privacy_page') }}">Privacy: nothing about you is tracked</a>
   {% set r = refresh_info() %}{% if r %}<br><span class="refresh">Refresh every {{ r.hours | int if r.hours == r.hours | int else r.hours }} hours,
     {% if r.running %}refreshing now{% elif r.next %}next in {{ r.next | duration }}{% else %}next in a few minutes{% endif %}.</span>{% endif %}
 </footer>

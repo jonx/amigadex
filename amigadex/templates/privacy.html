@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Privacy · Amigadex{% endblock %}
+{% block body %}
+<article class="detail">
+<h1>Privacy</h1>
+<p class="lead">Amigadex tracks no one. It counts how often its functions are used, to know what is worth improving,
+  and nothing that says who used them.</p>
+
+<h2>What is counted</h2>
+<p>For each day, how many times each function of the site was used: “search, sorted by newest”, “pin a source”,
+  “mark all as read”, “news feed as Atom”, “a search that found nothing”. That is all. The counts keep:</p>
+<ul>
+  <li>no IP address, no cookie or account identifier, no user agent;</li>
+  <li>no search text, no topic or word you follow or mute, no address you open;</li>
+  <li>robots and scripts as a single number, apart.</li>
+</ul>
+<p>Counts older than about a year are deleted. The maintainers see them on the admin page.</p>
+
+<h2>The cookie</h2>
+<p>The <code>amigadex</code> cookie holds your own settings, so the site can show them back to you: pinned sources,
+  platforms, sites and projects, followed topics, muted words, hidden languages, how many links per source, when you
+  last clicked “Mark all as read”, and which tips you closed. It carries no identifier. It stays in your browser; the
+  server reads it to build your page and keeps nothing of it. Delete it and the site forgets you.</p>
+
+<h2>Signing in with GitHub</h2>
+<p>Only to find the same settings on every browser. GitHub tells Amigadex your login and nothing more is asked
+  (no e-mail, no access to your repositories). Your settings are then saved under your login, and a session cookie
+  keeps you signed in. <a href="{{ url_for('account_page') }}">Your account page</a> deletes them for good.</p>
+
+<h2>What the server keeps anyway</h2>
+<p>Like any web server it writes a technical log line per request, here without your IP address, without the query
+  string and without your browser's name: the time, the page asked for, the answer code and how long it took. The
+  host (Microsoft Azure) handles the connection like any web host. There are no analytics, no ads and no third-party
+  scripts or fonts on these pages.</p>
+
+<h2>What you send on purpose</h2>
+<p>A site, repository or feed submitted on <a href="{{ url_for('submit_page') }}">/submit</a> or added from
+  “Your index” is kept with its note, without who sent it, so that it can be checked and indexed for everyone. To
+  stop floods, a scrambled form of your address is kept for one hour next to it, then erased.</p>
+</article>
+{% endblock %}

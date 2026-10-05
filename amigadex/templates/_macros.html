@@ -108,7 +108,7 @@
   <p class="notice">No crawl has finished for {{ health.stalled.hours }} hours (last {{ health.stalled.since | ago }}). Look at the errors below.</p>
   {% endif %}
   {% if health.failing %}
-  <table>
+  <div class="scroll-x"><table>
     <thead><tr><th>Source</th><th>Failing since</th><th>Runs</th><th>Last success</th></tr></thead>
     <tbody>
     {% for f in health.failing %}
@@ -118,7 +118,7 @@
           <td>{{ f.last_ok | ago_precise if f.last_ok else 'never' }}</td></tr>
     {% endfor %}
     </tbody>
-  </table>
+  </table></div>
   {% elif not health.stalled %}
   <p class="ok">Every source worked on its last run, or failed only once.</p>
   {% endif %}

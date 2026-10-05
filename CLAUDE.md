@@ -20,8 +20,12 @@ Amigadex is a search engine for the Amiga world (Flask + SQLite), deployed on Az
   restored at startup (`db.restore_prefs_mirror`). Keep both paths when touching settings code.
 - A dated copy of the database and the settings mirror is kept daily in `<store>.backups/` (`db.daily_backup`).
 - Schema changes are additive (`db._migrate`): add columns and tables, never drop or rename what holds user data.
-- `user_prefs` and `submissions` are written by the web process; the crawl copies the working database back to
+- `user_prefs`, `submissions` and `usage` are written by the web process; the crawl copies the working database back to
   the store (`db.sync_back`). Anything that rebuilds or replaces the database must keep those tables.
+
+## Privacy
+- Amigadex tracks no one (`/privacy` says so, and a note on the first visit). Usage counts name functions, never
+  people: never store an IP, a cookie or account id, a user agent or search text, in `usage` or in logs.
 
 ## Sources
 - News, forums and releases: `config/sources.toml`. Sites without a feed get a scraper in `amigadex/scrape.py`

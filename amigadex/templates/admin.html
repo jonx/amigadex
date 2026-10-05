@@ -22,10 +22,34 @@
 
 {{ health_summary(health, full=False) }}
 
+<section id="usage">
+  <h2>Usage <span class="count">{{ usage.total }} in 30 days</span></h2>
+  <p class="hint">How often each function is used, per day. Never who: no IP address, no cookie or account id, no search
+    text is kept (<a href="{{ url_for('privacy_page') }}">privacy</a>). Robots and scripts, counted apart: {{ usage.robots }}.
+    Accounts with saved settings: {{ usage.accounts }}.</p>
+  <figure class="usage-days" aria-label="Uses per day, last 30 days">
+    <div class="days">{% for d in usage.daily %}<span class="day" style="--h: {{ (100 * d.n / usage.peak) | round(1) }}%"
+      title="{{ d.day }}: {{ d.n }}" tabindex="0"><span class="tip">{{ d.day | day }}: {{ d.n }}</span></span>{% endfor %}</div>
+    <figcaption><span>{{ usage.daily[0].day | day }}</span><span>uses per day, peak {{ usage.peak }}</span><span>today</span></figcaption>
+  </figure>
+  {% for area, items, n in usage.areas %}
+  <details class="usage-area" {{ 'open' if loop.index <= 3 }}>
+    <summary><strong>{{ area }}</strong> <span class="count">{{ n }}</span></summary>
+    <table>
+      <thead><tr><th>Function</th><th class="num">Today</th><th class="num">7 days</th><th class="num">30 days</th></tr></thead>
+      <tbody>{% for i in items %}
+        <tr><td>{{ i.label }}{% if i.options %} <span class="desc">{{ i.options }}</span>{% endif %}</td>
+            <td class="num">{{ i.today }}</td><td class="num">{{ i.week }}</td><td class="num">{{ i.month }}</td></tr>
+      {% endfor %}</tbody>
+    </table>
+  </details>
+  {% else %}<p class="empty">Nothing counted yet.</p>{% endfor %}
+</section>
+
 <section>
   <h2>Pending submissions <span class="count">{{ pending|length }}</span></h2>
   {% if pending %}
-  <table>
+  <div class="scroll-x"><table>
     <thead><tr><th>Address</th><th>Kind</th><th>Note</th><th>Submitted</th><th></th></tr></thead>
     <tbody>
     {% for s in pending %}
@@ -37,7 +61,7 @@
           </td></tr>
     {% endfor %}
     </tbody>
-  </table>
+  </table></div>
   {% else %}<p class="empty">Nothing waiting.</p>{% endif %}
 </section>
 

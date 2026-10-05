@@ -1,9 +1,13 @@
 """The website. Server-rendered pages plus a small JSON API with the same data."""
 
+import atexit
 import base64
 import json
 import math
 import os
+import sqlite3
+import threading
+import time
 import zlib
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
@@ -80,6 +84,70 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         except Exception:
             app.logger.exception("error while logging an error")
         return "Internal Server Error (recorded on /sources)", 500
+
+    # ------------------------------------------------------------- usage
+    #
+    # For the admin page: how often each function of the site is used, per day. Never who: no IP, no cookie or
+    # account id, no search text, no user agent kept. A name is the function, plus the few options it was used with
+    # when they come from a fixed list (sort=newest, since=24h, fmt=atom...). Counted in memory, written every minute.
+
+    USAGE_AREAS = [("Search", ("search", "check_page")), ("Your index", ("my_", "pin", "set_languages", "account_page",
+                   "forget_settings", "login", "github_callback", "logout")), ("Feeds", ("news_feed", "projects_feed",
+                   "sites_feed", "health_feed")), ("API", ("api_",)), ("Pages", ("",))]
+    USAGE_OPTIONS = ("sort", "since", "kind", "fmt", "per")      # request values kept when they are a short word
+    USAGE_SKIP = ("static", "favicon", "admin_", "project_flags", "project_verdict")
+    BOT_WORDS = ("bot", "crawl", "spider", "slurp", "curl", "wget", "python-requests", "httpclient", "headless")
+    usage = {"counts": {}, "flushed": 0.0}
+    usage_lock = threading.Lock()
+
+    def usage_name():
+        """What this request did, as a name the admin page can count: never who did it."""
+        endpoint = request.endpoint or ""
+        if not endpoint or endpoint.startswith(USAGE_SKIP) or request.method not in ("GET", "POST"):
+            return None
+        parts = [endpoint]
+        for key in USAGE_OPTIONS:
+            value = str(request.values.get(key) or (request.view_args or {}).get(key) or "")
+            if value and len(value) <= 12 and value.isalnum():
+                parts.append(f"{key}={value.lower()}")
+        if endpoint in ("news_page", "projects_page", "sites_page", "web_page", "news_feed") and request.args.get("q"):
+            parts.append("with words")
+        if g.get("usage_note"):
+            parts.append(g.usage_note)
+        agent = (request.headers.get("User-Agent") or "").lower()
+        if endpoint not in ("news_feed", "projects_feed", "sites_feed", "health_feed") and (
+                not agent or any(w in agent for w in BOT_WORDS)):
+            return "(robots and scripts)"            # crawlers: one number, not mixed with what people use
+        return " · ".join(parts)
+
+    def flush_usage(force=False):
+        now = time.monotonic()
+        with usage_lock:
+            if not usage["counts"] or (not force and now - usage["flushed"] < 60):
+                return
+            counts, usage["counts"], usage["flushed"] = usage["counts"], {}, now
+        try:
+            c = db.connect(app.config["DB"])
+            try:
+                db.add_usage(c, counts)
+            finally:
+                c.close()
+        except sqlite3.Error as exc:                  # a lost minute of counts is not worth an error page
+            app.logger.warning("usage counts not written: %s", exc)
+
+    @app.after_request
+    def count_usage(response):
+        if response.status_code < 400:
+            name = usage_name()
+            if name:
+                key = (datetime.now(timezone.utc).date().isoformat(), name[:120])
+                with usage_lock:
+                    usage["counts"][key] = usage["counts"].get(key, 0) + 1
+                flush_usage()
+        return response
+
+    app.flush_usage = flush_usage                     # for the tests, and for whoever needs the counts now
+    atexit.register(lambda: flush_usage(force=True))  # a restart (each deploy) keeps the last minute
 
     @app.teardown_appcontext
     def close(_exc):
@@ -536,7 +604,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
     PIN_KINDS = {"src": "source", "pf": "platform", "site": "site", "proj": "project", "wait": "addition"}
     TEXT_LISTS = {"watch": (15, 60), "mute": (30, 40)}   # followed topics, muted words: (how many, how long)
     PREF_LISTS = list(PIN_KINDS) + ["nolang"] + list(TEXT_LISTS) + ["closed"]   # nolang: languages the visitor hid;
-    TIPS = ("intro",)                                                             # closed: tips they closed
+    TIPS = ("intro", "privacy")                                                   # closed: tips they closed
     PREF_TIMES = ("seen", "last")      # seen: the digest shows what came after it; last: the visitor's last request to /my
     PER_SOURCE_CHOICES = (0, 10, 25, 50, 100, 500)   # "per": links per source in the digest; 0 = a few, 500 = all
     PIN_COOKIE, PIN_MAX, COOKIE_MAX = "amigadex", 40, 3800
@@ -935,7 +1003,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         p = prefs()
         if tip not in p["closed"]:
             p["closed"].append(tip)
-        return with_prefs(redirect(url_for("my_page")), p)
+        return with_prefs(back(url_for("my_page")), p)
 
     def by_day(rows):
         days = []
@@ -1069,6 +1137,8 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         news_rows, news_total = search_news(q, limit=8, by_date=newest) if q else ([], 0)
         proj_rows, proj_total = search_projects(q, sort={"newest": "recent", "stars": "stars"}.get(sort, ""), limit=8) if q else ([], 0)
         web_rows, web_total = search_pages(q, limit=8, newest=newest) if q else ([], 0)
+        if q and not (news_total or proj_total or web_total):
+            g.usage_note = "no result"                 # how often a search finds nothing; never what was searched
         return render_template("search.html", q=q, news=news_rows, news_total=news_total, by_meaning=g.get("by_meaning"),
                                projects=proj_rows, projects_total=proj_total, web=web_rows, web_total=web_total,
                                sort=sort, sorts=SEARCH_SORTS)
@@ -1267,6 +1337,8 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
             key = {"recent": "pushed", "stars": "stars", "new": "created"}[sort]
             results = sorted(results, key=lambda r: r["project"][key] or "" if key != "stars" else r["project"][key] or 0, reverse=True)
         words = similarity.query_terms(request.values.get("name", ""), text, request.values.get("keywords", ""))
+        if results is not None:
+            g.usage_note = "found something" if results else "no result"
         return render_template("check.html", text=text, results=results, form=request.values, sort=sort, sorts=CHECK_SORTS,
                                keywords_only=0 < len(words) <= similarity.SHORT_QUERY,
                                strong=g.get("check_strong", 0.35), vectors=len(matrix("project")) > 0)
@@ -1325,6 +1397,10 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         return app.response_class(body, content_type="application/atom+xml; charset=utf-8",
                                   headers={"Cache-Control": "public, max-age=600"})
 
+    @app.route("/privacy")
+    def privacy_page():
+        return render_template("privacy.html")
+
     @app.route("/sources")
     def sources_page():
         log = conn().execute(
@@ -1372,7 +1448,49 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         return render_template("admin.html", pending=pending, runs=runs, actions=actions, stats=stats, runnable=RUNNABLE,
                                errors=db.recent_errors(conn(), 10), method=db.get_meta(conn(), "overlaps_method", "tfidf"),
                                vectors_on=embeddings.available(), suspects=suspects, memory=scheduler.memory(),
-                               health=health())
+                               health=health(), usage=usage_report())
+
+    USAGE_LABELS = {
+        "home": "home page", "news_page": "news page", "projects_page": "projects page", "project_page": "a project",
+        "sites_page": "community web", "site_page": "a site", "web_page": "web pages search", "overlaps_page": "overlaps",
+        "sources_page": "sources", "feeds_page": "feeds page", "bot_page": "about the crawler", "submit_page": "submit",
+        "privacy_page": "privacy", "search": "search", "check_page": "check your idea", "my_page": "your index",
+        "my_watch": "follow / unfollow a topic", "my_mute": "mute / unmute a word", "my_read": "mark all as read",
+        "my_per": "links per source", "my_add": "add a source by hand", "my_close": "close a tip", "pin": "pin / unpin",
+        "set_languages": "language filter", "account_page": "account page", "forget_settings": "delete settings",
+        "login": "sign in", "github_callback": "sign in done", "logout": "sign out", "news_feed": "news feed",
+        "projects_feed": "projects feed", "sites_feed": "sites feed", "health_feed": "health feed",
+        "api_check": "API check", "api_news": "API news", "api_projects": "API projects", "api_similar": "API similar",
+        "api_sites": "API sites", "api_status": "API status", "api_web": "API web", "api_run": "API run (crawl)"}
+
+    def usage_report(days=30):
+        """What the admin page shows: per function, today / 7 / 30 days, by area; people per day; robots apart."""
+        flush_usage(force=True)
+        today = datetime.now(timezone.utc).date()
+        first = (today - timedelta(days=days - 1)).isoformat()
+        week = (today - timedelta(days=6)).isoformat()
+        rows = conn().execute(
+            """SELECT name, SUM(CASE WHEN day = :today THEN count ELSE 0 END) AS today,
+                      SUM(CASE WHEN day >= :week THEN count ELSE 0 END) AS week, SUM(count) AS month
+               FROM usage WHERE day >= :first GROUP BY name ORDER BY month DESC, name""",
+            {"today": today.isoformat(), "week": week, "first": first}).fetchall()
+        robots = next((r["month"] for r in rows if r["name"] == "(robots and scripts)"), 0)
+        areas = {area: [] for area, _ in USAGE_AREAS}
+        for r in rows:
+            if r["name"] == "(robots and scripts)":
+                continue
+            endpoint, _, options = r["name"].partition(" · ")
+            area = next(a for a, prefixes in USAGE_AREAS if endpoint.startswith(prefixes) or "" in prefixes)
+            label = USAGE_LABELS.get(endpoint, endpoint.replace("_", " "))
+            areas[area].append({"label": label, "options": options, "today": r["today"], "week": r["week"], "month": r["month"]})
+        per_day = dict(conn().execute(
+            "SELECT day, SUM(count) FROM usage WHERE day >= ? AND name != '(robots and scripts)' GROUP BY day", (first,)))
+        daily = [{"day": d, "n": per_day.get(d, 0)} for d in
+                 ((today - timedelta(days=i)).isoformat() for i in range(days - 1, -1, -1))]
+        return {"areas": [(a, items, sum(i["month"] for i in items)) for a, items in areas.items() if items],
+                "daily": daily, "peak": max([x["n"] for x in daily] + [1]), "robots": robots,
+                "total": sum(x["n"] for x in daily),
+                "accounts": conn().execute("SELECT COUNT(*) FROM user_prefs").fetchone()[0]}
 
     @app.route("/admin/run/<command>", methods=["POST"])
     @auth.admin_required
