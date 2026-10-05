@@ -128,9 +128,8 @@
   <section class="panel" id="reading">
     <h2>Reading</h2>
     <p class="hint">{% if window %}Everything from the {{ {'24h': 'last 24 hours', '7d': 'last 7 days', '30d': 'last 30 days'}[window] }},
-      read or not: <span class="unread">●</span> marks what is unread (newer than {{ unread_since | when }}).
-      {% else %}Unread: what came after <strong>{{ unread_since | when }}</strong>, when you last clicked “Mark all as read”
-      (or a week before your first visit). Coming back does not change it; “Mark all as read” does.{% endif %}</p>
+      read or not. <span class="unread">●</span> = unread, since {{ unread_since | when }}.
+      {% else %}Everything since <strong>{{ unread_since | when }}</strong>. Only “Mark all as read” moves this date.{% endif %}</p>
     <form method="post" action="{{ url_for('my_per') }}" class="per-source" data-keep-scroll>
       <input type="hidden" name="back" value="{{ request.full_path.rstrip('?') }}">
       <label for="per">Links per source</label>
@@ -140,12 +139,11 @@
       <noscript><button class="small alt">Set</button></noscript>
     </form>
     <ul class="plain reading-links">
-      <li><a href="{{ feed_url }}" title="News, forum threads and releases from your pins, without your muted words">Atom feed</a>
-        <span class="desc">of this page, for a feed reader</span></li>
+      <li><a href="{{ feed_url }}" title="News, forum threads and releases from your pins, without your muted words">Atom feed</a> of this page</li>
     </ul>
-    <p class="hint account-note">{% if user %}Your settings are saved with your GitHub account <strong>{{ user.login }}</strong>: the same on
-      every browser where you sign in.{% else %}Your settings are kept in a cookie on this browser, nothing on the server.
-      {% if auth_enabled %}<a href="{{ url_for('login', next='/my') }}">Sign in with GitHub</a> to find them on every browser.{% endif %}{% endif %}</p>
+    <p class="hint account-note">{% if user %}Settings saved with your GitHub account <strong>{{ user.login }}</strong>, on every browser.
+      {% else %}Settings kept in a cookie on this browser only.{% if auth_enabled %} <a href="{{ url_for('login', next='/my') }}">Sign in with GitHub</a>
+      to have them everywhere.{% endif %}{% endif %}</p>
   </section>
   <section class="panel" id="follow">
     <h2>Follow a topic</h2>
