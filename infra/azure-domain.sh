@@ -37,8 +37,12 @@ echo "$domain added to $app."
 
 # The managed certificate is made asynchronously: `ssl create` may answer before it exists (an empty "accepted"),
 # so the certificate is looked up by name until it shows, then bound. Safe to run again at any point.
+# Read through the REST API: some CLI versions fail to parse `az webapp config ssl list` and return nothing.
+sub=$(az account show --query id -o tsv)
 cert_of() {
-    az webapp config ssl list -g "$rg" --query "[?subjectName=='$domain'].thumbprint | [0]" -o tsv 2>/dev/null
+    az rest --method get \
+        --url "/subscriptions/$sub/resourceGroups/$rg/providers/Microsoft.Web/certificates?api-version=2023-12-01" \
+        --query "value[?properties.subjectName=='$domain'].properties.thumbprint | [0]" -o tsv 2>/dev/null
 }
 thumb=$(cert_of)
 if [ -z "$thumb" ]; then
