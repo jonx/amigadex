@@ -6,7 +6,8 @@
   <span class="subscribe">subscribe: <a href="{{ url_for('sites_feed', fmt='atom', kind=args.get('kind', ''), platform=args.get('platform', '')) }}">Atom</a> · <a href="{{ url_for('sites_feed', fmt='rss', kind=args.get('kind', ''), platform=args.get('platform', '')) }}">RSS</a></span></h1>
 <p class="lead">Every Amiga website the crawler has found by following links from forums, news sites and project
 homepages. Nobody submits or curates these; sites are ranked by how many other community sites link to them.
-Looking for a hand-picked selection instead? See <a href="https://amiga.directory/" rel="noopener">Amiga.directory</a>.</p>
+Looking for a hand-picked selection instead? See <a href="https://amiga.directory/" rel="noopener">Amiga.directory</a>.
+A site you know is missing, or shows few pages? <a href="{{ url_for('bot_page') }}#pace">Where is the rest?</a></p>
 <p><a class="button" href="{{ url_for('web_page') }}">Search inside all these pages</a></p>
 <form class="filters">
   <input name="q" value="{{ args.get('q', '') }}" placeholder="Filter by name or address">

@@ -37,3 +37,10 @@ def test_badge_opensearch_and_cors(filled, monkeypatch):
     assert c.get("/api/news?kind=releases").headers["Access-Control-Allow-Origin"] == "*"
     assert "Access-Control-Allow-Origin" not in c.get("/my").headers
     assert "Badge for your README" in c.get(f"/projects/{filled.execute('SELECT id FROM projects LIMIT 1').fetchone()[0]}").data.decode()
+
+
+def test_where_is_the_rest(filled, monkeypatch):
+    c = client_for(filled, monkeypatch)
+    assert 'href="/bot#pace">Where is the rest?' in c.get("/news").data.decode()      # in every page's footer
+    page = c.get("/bot").data.decode()
+    assert 'id="pace"' in page and "pages per visit" in page and "Submit it" in page

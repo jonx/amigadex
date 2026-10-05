@@ -1302,7 +1302,17 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
 
     @app.route("/bot")
     def bot_page():
-        return render_template("bot.html")
+        """About the crawler, and why the index fills up slowly ("Where is the rest?"), with today's numbers."""
+        cfg = load_sources().get("sites", {})
+        n = conn().execute("""SELECT (SELECT COUNT(*) FROM sites WHERE status = 'active') AS active,
+                                     (SELECT COUNT(*) FROM sites WHERE status = 'candidate') AS waiting,
+                                     (SELECT COUNT(*) FROM sites WHERE status = 'active' AND pages = 0) AS unread,
+                                     (SELECT COUNT(*) FROM pages) AS pages""").fetchone()
+        pace = dict(n) | {"max_pages": int(cfg.get("max_pages", 40)), "delay": float(cfg.get("delay", 2.0)),
+                          "recrawl_days": int(cfg.get("recrawl_days", 7)), "sites_per_run": int(cfg.get("sites_per_run", 40)),
+                          "minutes": int(cfg.get("minutes_per_run", 45)), "hours": scheduler.hours_from_env() or 3}
+        pace["hours"] = int(pace["hours"]) if pace["hours"] == int(pace["hours"]) else pace["hours"]
+        return render_template("bot.html", pace=pace)
 
     @app.route("/news")
     def news_page():

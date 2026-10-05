@@ -13,6 +13,25 @@ websites searchable in one place and sends every visitor back to the original si
   <li>It only downloads HTML pages: never archives, disk images or media.</li>
   <li>It keeps the page title and the first 20,000 characters of text, to build search results that link to you.</li>
 </ul>
+<h2 id="pace">Where is the rest?</h2>
+<p>Amigadex does not have every page of every Amiga site yet, on purpose: it reads the web slowly, so that small
+  sites on small servers never notice it. Today it knows {{ '{:,}'.format(pace.active) }} sites and has
+  {{ '{:,}'.format(pace.pages) }} of their pages{% if pace.waiting %}; {{ '{:,}'.format(pace.waiting) }} sites found by following
+  links are waiting for a first look{% endif %}{% if pace.unread %}, and {{ '{:,}'.format(pace.unread) }} kept sites have no page read
+  yet ("indexing to come"){% endif %}.</p>
+<ul>
+  <li>Each site gets at most {{ pace.max_pages }} pages per visit (more for the big forums), one every
+    {{ pace.delay | int if pace.delay == pace.delay | int else pace.delay }} seconds or slower if its <code>robots.txt</code>
+    asks, and a visit again after {{ pace.recrawl_days }} days, newest pages first.</li>
+  <li>Each run visits {{ pace.sites_per_run }} sites and stops after {{ pace.minutes }} minutes, every
+    {{ pace.hours }} hours: the index fills up week after week, not in a day.</li>
+  <li>Sites found by following links are checked first, and only kept when their pages talk about the Amiga.</li>
+  <li>News, forum threads and releases do not wait for this: they come from the sites' feeds at every run. Some
+    forums, the English Amiga Board for one, only open their feeds to robots; Amigadex reads those and nothing more.</li>
+  <li>Sites that ask robots to stay away are never read.</li>
+</ul>
+<p>Missing a site, or want one read sooner? <a href="{{ url_for('submit_page') }}">Submit it</a>: a submitted site gets
+  its first look at the next run. The state of every source is on <a href="{{ url_for('sources_page') }}">Sources</a>.</p>
 <h2>Opting out</h2>
 <p>To keep your site out of the index, add this to your <code>robots.txt</code>:</p>
 <pre>User-agent: AmigadexBot
