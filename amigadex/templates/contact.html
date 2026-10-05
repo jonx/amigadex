@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Contact · Amigadex{% endblock %}
+{% block body %}
+<article class="detail contact">
+<h1>Contact</h1>
+{% if sent %}
+<p class="notice ok-notice"><strong>Thanks, your message is on its way.</strong> It is read by the people who run Amigadex;
+  if you left an address, the answer comes there.</p>
+<p><a href="{{ url_for('home') }}">Back to Amigadex</a></p>
+{% else %}
+<p class="lead">A question, an idea, something broken, a source to add? Write here. Leave an address only if you want an
+  answer.</p>
+<p class="hint">For a site, a repository or a feed that is missing, <a href="{{ url_for('submit_page') }}">submit it</a>:
+  it is checked and indexed at the next refresh, no need to wait for us.</p>
+{% if error %}<p class="fail">{{ error }}</p>{% endif %}
+<form method="post" class="check contact-form">
+  <label>About
+    <select name="topic">{% for k, label in topics.items() %}<option value="{{ k }}" {{ 'selected' if (form.get('topic') or topic) == k }}>{{ label }}</option>{% endfor %}</select></label>
+  <label>Message<textarea name="message" rows="8" required minlength="10" maxlength="5000"
+    placeholder="What would you like to tell us?">{{ form.get('message', '') }}</textarea></label>
+  <div class="two">
+    <label>Your name (optional)<input name="name" value="{{ form.get('name', '') }}" maxlength="80" autocomplete="name"></label>
+    <label>Where to answer you (optional)<input name="reply_to" type="email" value="{{ form.get('reply_to', '') }}" maxlength="200"
+      placeholder="you@example.org" autocomplete="email"></label>
+  </div>
+  <input type="hidden" name="page" value="{{ form.get('page') or page }}">
+  <label class="hp" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label>
+  <button>Send</button>
+</form>
+<p class="hint">Kept: your message, the page you came from, and the name and address you give, nothing else
+  (<a href="{{ url_for('privacy_page') }}">privacy</a>). Messages are deleted once answered or no longer needed.</p>
+{% endif %}
+</article>
+{% endblock %}

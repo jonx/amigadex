@@ -22,7 +22,7 @@ Amigadex is a search engine for the Amiga world (Flask + SQLite), deployed on Az
 - Moving to another host (`AMIGADEX_PUBLIC_URL`) carries the cookie along (`/move-settings`, signed); never
   redirect a visitor who has the cookie without it.
 - Schema changes are additive (`db._migrate`): add columns and tables, never drop or rename what holds user data.
-- `user_prefs`, `submissions` and `usage` are written by the web process; the crawl copies the working database back to
+- `user_prefs`, `submissions`, `messages` and `usage` are written by the web process; the crawl copies the working database back to
   the store (`db.sync_back`). Anything that rebuilds or replaces the database must keep those tables.
 
 ## Privacy

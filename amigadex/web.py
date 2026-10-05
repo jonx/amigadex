@@ -3,6 +3,7 @@
 import atexit
 import base64
 import json
+import hmac
 import math
 import os
 import sqlite3
@@ -16,7 +17,7 @@ from flask import Flask, abort, g, jsonify, make_response, redirect, render_temp
 from markupsafe import Markup, escape
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import (DEFAULT_DB, auth, capacity, db, embeddings, feeds, load_sources, oidc, scheduler, similarity, submit, tagging,
+from . import (DEFAULT_DB, auth, capacity, contact, db, embeddings, feeds, load_sources, oidc, scheduler, similarity, submit, tagging,
                tokens_from_env)
 
 PAGE = 25
@@ -330,7 +331,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
     @app.context_processor
     def globals_():
         return {"PLATFORM_LABELS": PLATFORM_LABELS, "CATEGORIES": [c for c, _ in tagging.CATEGORIES] + ["other"],
-                "public_base": public_base}
+                "public_base": public_base, "new_messages": lambda: contact.count_new(conn()) if auth.is_admin() else 0}
 
     # ------------------------------------------------------------ queries
 
@@ -1258,6 +1259,29 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
                 error = str(exc)
         return render_template("submit.html", form=form, error=error, added=added, rows=submit.recent(conn()))
 
+    @app.route("/contact", methods=["GET", "POST"])
+    def contact_page():
+        """Write to the people behind Amigadex: the message waits on the admin page."""
+        error, form = None, request.form if request.method == "POST" else {}
+        if request.method == "POST":
+            if form.get("website"):                      # the hidden field catches simple bots: pretend all went well
+                return redirect(url_for("contact_page", sent=1))
+            try:
+                contact.add(conn(), form, request.headers.get("X-Forwarded-For", request.remote_addr or "").split(",")[0].strip())
+                persist_soon()
+                return redirect(url_for("contact_page", sent=1))
+            except contact.ContactError as exc:
+                error = str(exc)
+        return render_template("contact.html", form=form, error=error, sent=request.args.get("sent"), topics=contact.TOPICS,
+                               topic=request.args.get("topic", ""), page=came_from())
+
+    def came_from():
+        """The page of this site the visitor wrote from (a bug report needs it); a referrer elsewhere is not kept."""
+        ref = urlsplit(request.referrer or "")
+        if ref.netloc != request.host or ref.path == url_for("contact_page"):
+            return ""
+        return ref.path + (f"?{ref.query}" if ref.query else "")
+
     @app.route("/account")
     def account_page():
         if not auth.current_user():
@@ -1576,13 +1600,15 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         return render_template("admin.html", pending=pending, runs=runs, actions=actions, stats=stats, runnable=RUNNABLE,
                                errors=db.recent_errors(conn(), 10), method=db.get_meta(conn(), "overlaps_method", "tfidf"),
                                vectors_on=embeddings.available(), suspects=suspects, memory=scheduler.memory(),
-                               health=health(), usage=usage_report(), size=size_report())
+                               health=health(), usage=usage_report(), size=size_report(),
+                               messages=contact.listing(conn()), new_count=contact.count_new(conn()), topics=contact.TOPICS,
+                               messages_feed=public_base() + url_for("admin_messages_feed", key=contact.feed_key(app.config["SECRET_KEY"])))
 
     USAGE_LABELS = {
         "home": "home page", "news_page": "news page", "projects_page": "projects page", "project_page": "a project",
         "sites_page": "community web", "site_page": "a site", "web_page": "web pages search", "overlaps_page": "overlaps",
         "sources_page": "sources", "feeds_page": "feeds page", "bot_page": "about the crawler", "submit_page": "submit",
-        "privacy_page": "privacy", "search": "search", "check_page": "check your idea", "my_page": "your index",
+        "privacy_page": "privacy", "contact_page": "contact form", "search": "search", "check_page": "check your idea", "my_page": "your index",
         "my_watch": "follow / unfollow a topic", "my_mute": "mute / unmute a word", "my_read": "mark all as read",
         "my_per": "links per source", "my_add": "add a source by hand", "my_close": "close a tip", "pin": "pin / unpin",
         "set_languages": "language filter", "account_page": "account page", "forget_settings": "delete settings",
@@ -1627,6 +1653,29 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
                 "daily": daily, "peak": max([x["n"] for x in daily] + [1]), "robots": robots,
                 "total": sum(x["n"] for x in daily),
                 "accounts": conn().execute("SELECT COUNT(*) FROM user_prefs").fetchone()[0]}
+
+    @app.route("/admin/messages/<int:mid>/<action>", methods=["POST"])
+    @auth.admin_required
+    def admin_message(mid, action):
+        if action not in ("read", "new", "archived", "delete"):
+            abort(404)
+        contact.set_status(conn(), mid, action)
+        persist_soon()
+        return back(url_for("admin_page") + "#messages")
+
+    @app.route("/admin/messages.atom")
+    def admin_messages_feed():
+        """The messages as a private Atom feed: the address carries a key derived from the site's secret."""
+        if not hmac.compare_digest(request.args.get("key", ""), contact.feed_key(app.config["SECRET_KEY"])):
+            abort(404)
+        base = public_base()
+        entries = [{"id": f"{base}/admin#message-{m['id']}", "title": f"{contact.TOPICS.get(m['topic'], m['topic'])}: "
+                    f"{m['body'][:80]}", "link": f"{base}{url_for('admin_page')}#message-{m['id']}", "updated": m["at"],
+                    "author": m["name"] or "someone", "summary": m["body"] + (f"\n\nAnswer to: {m['reply_to']}" if m["reply_to"] else "")}
+                   for m in contact.listing(conn(), limit=50)]
+        body = feeds.atom("Amigadex: messages", f"{base}{url_for('admin_page')}", request.url, entries, "Messages sent from /contact.")
+        return app.response_class(body, content_type="application/atom+xml; charset=utf-8",
+                                  headers={"Cache-Control": "private, no-store", "X-Robots-Tag": "noindex"})
 
     @app.route("/admin/run/<command>", methods=["POST"])
     @auth.admin_required

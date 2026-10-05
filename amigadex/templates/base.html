@@ -40,7 +40,7 @@
   <div class="account">
     {% if user %}
       <a href="{{ url_for('account_page') }}" title="Signed in with GitHub: the settings of your index are saved with your account">{{ user.login }}</a>
-      {% if user.admin %}· <a href="{{ url_for('admin_page') }}">Admin</a>{% endif %}
+      {% if user.admin %}· <a href="{{ url_for('admin_page') }}">Admin</a>{% set n = new_messages() %}{% if n %} <a class="badge" href="{{ url_for('admin_page') }}#messages" title="{{ n }} new message{{ 's' if n > 1 }}">{{ n }}</a>{% endif %}{% endif %}
       <form method="post" action="{{ url_for('logout') }}" class="inline"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="link">sign out</button></form>
     {% elif auth_enabled %}
       <a class="signin" href="{{ url_for('login', next=request.path) }}">Sign in with GitHub</a>
@@ -68,7 +68,8 @@
   <a href="{{ url_for('submit_page') }}">Submit a site, repo or feed</a> ·
   <a href="{{ url_for('sources_page') }}">Sources and crawl status</a> ·
   <a href="{{ url_for('bot_page') }}">About the crawler, opting out</a> ·
-  <a href="{{ url_for('privacy_page') }}">Privacy: nothing about you is tracked</a>
+  <a href="{{ url_for('privacy_page') }}">Privacy: nothing about you is tracked</a> ·
+  <a href="{{ url_for('contact_page') }}">Contact</a>
   {% set r = refresh_info() %}{% if r %}<br><span class="refresh">{% if r.news_every %}News and forums {{ r.news_every }}{% if r.news_age is not none %}, last read
     {{ r.news_age | duration }} ago{% endif %}. Everything else{% else %}Refresh{% endif %} every {{ r.hours | int if r.hours == r.hours | int else r.hours }} hours,
     {% if r.running %}refreshing now{% elif r.next %}next in {{ r.next | duration }}{% else %}next in a few minutes{% endif %}.</span>{% endif %}

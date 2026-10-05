@@ -48,6 +48,32 @@
 
 {{ health_summary(health, full=False) }}
 
+<section id="messages">
+  <h2>Messages <span class="count">{{ new_count }} new</span></h2>
+  <p class="hint">From the <a href="{{ url_for('contact_page') }}">contact form</a>. To hear about new ones, follow
+    <a href="{{ messages_feed }}">this private feed</a> in a feed reader (its address is the key: do not share it).</p>
+  {% for m in messages %}
+  <div class="message {{ m.status }}" id="message-{{ m.id }}">
+    <div class="message-head">
+      <strong>{{ topics.get(m.topic, m.topic) }}</strong>
+      <span class="desc">{{ m.at | ago_precise }}{% if m.name %} · {{ m.name }}{% endif %}{% if m.page %} · from <a href="{{ m.page }}">{{ m.page | truncate(60) }}</a>{% endif %}</span>
+      {% if m.status == 'new' %}<span class="tag lead-tag">new</span>{% endif %}
+    </div>
+    <p class="message-body">{{ m.body }}</p>
+    <div class="message-actions">
+      {% if m.reply_to %}<a class="button small" href="mailto:{{ m.reply_to }}?subject={{ ('Re: your message to Amigadex') | urlencode }}">Answer {{ m.reply_to }}</a>
+      {% else %}<span class="desc">No address left: no answer possible.</span>{% endif %}
+      {% for action, label in (('read', 'Mark read') if m.status == 'new' else ('new', 'Mark unread'), ('archived', 'Archive'), ('delete', 'Delete')) %}
+      <form method="post" action="{{ url_for('admin_message', mid=m.id, action=action) }}" class="inline"
+            {% if action == 'delete' %}onsubmit="return confirm('Delete this message for good?')"{% endif %}>
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="back" value="{{ url_for('admin_page') }}#messages">
+        <button class="small alt">{{ label }}</button></form>
+      {% endfor %}
+    </div>
+  </div>
+  {% else %}<p class="empty">No message.</p>{% endfor %}
+</section>
+
 {% if size %}
 <section id="size">
   <h2>Index size and capacity</h2>

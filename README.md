@@ -162,6 +162,17 @@ Errors of the crawl and of the site are kept with their traceback and shown
 at the bottom of `/sources`, so nobody needs the container log to see what
 broke. The container log has them too.
 
+## Contact
+
+`/contact` (linked from every page's footer) takes a message, a topic, and, if
+the visitor wants an answer, a name and an address. Messages land on the admin
+page (Messages: answer by mail, mark read, archive, delete); an admin sees a
+badge with the number of new ones next to "Admin", and can follow them in a
+feed reader through a private Atom feed whose address carries a key derived
+from the site's secret. A hidden field drops simple bots, five messages an
+hour per sender, and the scrambled address behind that limit is erased after
+the hour, as for `/submit`.
+
 ## Own domain
 
 Everything is ready for a domain of its own; nothing changes until it is

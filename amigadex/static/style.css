@@ -294,3 +294,18 @@ td.fail, td.ok { overflow-wrap: anywhere; }
 .readme-badge pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 table.links td:first-child { overflow-wrap: anywhere; }
 table.links code { background: none; padding: 0; }
+
+/* Contact form and the messages on the admin page */
+.contact-form textarea { width: 100%; resize: vertical; }
+.contact-form .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 600px) { .contact-form .two { grid-template-columns: 1fr; } }
+.ok-notice { border-color: var(--ok); }
+.message { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; margin: 10px 0; }
+.message.new { border-left: 4px solid var(--orange); }
+.message.archived { opacity: .65; }
+.message-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.message-body { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0; }
+.message-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.badge { display: inline-block; min-width: 1.4em; padding: 0 6px; border-radius: 999px; background: var(--orange); color: #111 !important;
+         font-size: .8rem; font-weight: 700; text-align: center; text-decoration: none; }
+.message-actions .button { font-size: .85rem; padding: 4px 12px; font-weight: 600; }

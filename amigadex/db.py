@@ -252,6 +252,19 @@ CREATE TABLE IF NOT EXISTS usage (
     PRIMARY KEY (day, name)
 );
 
+-- Messages from /contact. ip_hash only serves the hourly limit and is erased after the hour (contact.py).
+CREATE TABLE IF NOT EXISTS messages (
+    id       INTEGER PRIMARY KEY,
+    at       TEXT NOT NULL,
+    topic    TEXT NOT NULL DEFAULT 'other',
+    name     TEXT NOT NULL DEFAULT '',
+    reply_to TEXT NOT NULL DEFAULT '',
+    body     TEXT NOT NULL,
+    page     TEXT NOT NULL DEFAULT '',
+    status   TEXT NOT NULL DEFAULT 'new',
+    ip_hash  TEXT NOT NULL DEFAULT ''
+);
+
 -- One row per day: how big the index is, the disk and the memory it takes (capacity.py, for the admin forecast).
 CREATE TABLE IF NOT EXISTS capacity (
     day           TEXT PRIMARY KEY,
@@ -366,7 +379,7 @@ def set_meta(conn, key, value):
 # the triggers as rows are inserted.
 BASE_TABLES = ["news", "projects", "overlaps", "sites", "pages", "site_links", "rejected", "crawl_log",
                "submissions", "feeds", "embeddings", "meta", "errors", "admin_log", "verdicts", "project_flags",
-               "user_prefs", "usage", "capacity"]
+               "user_prefs", "usage", "capacity", "messages"]
 
 
 def quick_check(path):
