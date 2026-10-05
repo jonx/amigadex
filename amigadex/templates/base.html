@@ -62,14 +62,14 @@
 {% endif %}
 <footer>
   Amigadex indexes public news feeds, open source forges and community websites. Every result links to the original site.
-  <a href="{{ url_for('bot_page') }}#pace">Where is the rest?</a><br>
+  <a class="accent-link" href="{{ url_for('bot_page') }}#pace">Where is the rest?</a><br>
   <a href="{{ url_for('feeds_page') }}">Feeds</a> ·
   <a href="{{ url_for('embed_page') }}">Link to us, embed</a> ·
   <a href="{{ url_for('submit_page') }}">Submit a site, repo or feed</a> ·
   <a href="{{ url_for('sources_page') }}">Sources and crawl status</a> ·
   <a href="{{ url_for('bot_page') }}">About the crawler, opting out</a> ·
   <a href="{{ url_for('privacy_page') }}">Privacy: nothing about you is tracked</a> ·
-  <a href="{{ url_for('contact_page') }}">Contact</a>
+  <a class="accent-link" href="{{ url_for('contact_page') }}">Contact</a>
   {% set r = refresh_info() %}{% if r %}<br><span class="refresh">{% if r.news_every %}News and forums {{ r.news_every }}{% if r.news_age is not none %}, last read
     {{ r.news_age | duration }} ago{% endif %}. Everything else{% else %}Refresh{% endif %} every {{ r.hours | int if r.hours == r.hours | int else r.hours }} hours,
     {% if r.running %}refreshing now{% elif r.next %}next in {{ r.next | duration }}{% else %}next in a few minutes{% endif %}.</span>{% endif %}

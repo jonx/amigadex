@@ -2,11 +2,12 @@
 :root {
   --bg: #f4f5f7; --panel: #ffffff; --text: #1d2330; --muted: #5b6475; --line: #dde1e8;
   --blue: #0055aa; --blue-dark: #003f80; --orange: #ff8800; --ok: #1a7f37; --fail: #b42318;
+  --orange-text: #b35500;   /* the orange for text on the light page: 4.6:1, readable */
   --radius: 6px;
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #11151c; --panel: #1a202a; --text: #e6e9ef; --muted: #9aa3b2; --line: #2a3240;
-          --blue: #4d8fdb; --blue-dark: #0b2f57; --ok: #56c271; --fail: #ff7b72; }
+          --blue: #4d8fdb; --blue-dark: #0b2f57; --ok: #56c271; --fail: #ff7b72; --orange-text: #ff9a2e; }
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text);
@@ -309,3 +310,5 @@ table.links code { background: none; padding: 0; }
 .badge { display: inline-block; min-width: 1.4em; padding: 0 6px; border-radius: 999px; background: var(--orange); color: #111 !important;
          font-size: .8rem; font-weight: 700; text-align: center; text-decoration: none; }
 .message-actions .button { font-size: .85rem; padding: 4px 12px; font-weight: 600; }
+
+a.accent-link { color: var(--orange-text); font-weight: 600; }

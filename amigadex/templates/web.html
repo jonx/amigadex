@@ -4,7 +4,7 @@
 {% block body %}
 <h1>Search the community web</h1>
 <p class="lead">Full-text search inside the pages of Amiga forums, wikis, archives and personal homepages. The crawler
-reads them slowly, a few pages per site each week: <a href="{{ url_for('bot_page') }}#pace">where is the rest?</a></p>
+reads them slowly, a few pages per site each week: <a class="accent-link" href="{{ url_for('bot_page') }}#pace">where is the rest?</a></p>
 <form class="filters" action="{{ url_for('web_page') }}">
   <input name="q" value="{{ q }}" placeholder="e.g. exfat, SCSI termination, Blizzard 1260 jumper" autofocus>
   <button>Search</button>
