@@ -25,7 +25,7 @@ import time
 
 import requests
 
-from . import (DEFAULT_DB, DEFAULT_SOURCES, ROOT, db, embeddings, load_sources, news, repos, similarity, sites, submit,
+from . import (DEFAULT_DB, DEFAULT_SOURCES, ROOT, capacity, db, embeddings, load_sources, news, repos, similarity, sites, submit,
                tokens_from_env)
 
 
@@ -233,6 +233,10 @@ def main(argv=None):
         if args.command == "update":
             conn.commit()
             db.daily_backup(args.db, log=lambda m: print(m, flush=True))
+            try:
+                capacity.record(conn, args.db)       # today's sizes, for the admin forecast
+            except Exception as exc:
+                db.log_error(conn, "capacity", exc)
         conn.close()
     return 0
 

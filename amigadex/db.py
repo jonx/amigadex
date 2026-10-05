@@ -252,6 +252,14 @@ CREATE TABLE IF NOT EXISTS usage (
     PRIMARY KEY (day, name)
 );
 
+-- One row per day: how big the index is, the disk and the memory it takes (capacity.py, for the admin forecast).
+CREATE TABLE IF NOT EXISTS capacity (
+    day           TEXT PRIMARY KEY,
+    db_bytes      INTEGER, backups_bytes INTEGER, disk_used INTEGER, disk_total INTEGER,
+    mem_peak_mb   INTEGER, mem_limit_mb  INTEGER,
+    news INTEGER, projects INTEGER, pages INTEGER, sites INTEGER, vectors INTEGER
+);
+
 CREATE TABLE IF NOT EXISTS user_prefs (
     login   TEXT PRIMARY KEY,          -- GitHub login, lower case
     data    TEXT NOT NULL,
@@ -358,7 +366,7 @@ def set_meta(conn, key, value):
 # the triggers as rows are inserted.
 BASE_TABLES = ["news", "projects", "overlaps", "sites", "pages", "site_links", "rejected", "crawl_log",
                "submissions", "feeds", "embeddings", "meta", "errors", "admin_log", "verdicts", "project_flags",
-               "user_prefs", "usage"]
+               "user_prefs", "usage", "capacity"]
 
 
 def quick_check(path):

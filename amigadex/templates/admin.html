@@ -1,6 +1,32 @@
 {% extends "base.html" %}
 {% from "_macros.html" import health_summary %}
 {% block title %}Admin · Amigadex{% endblock %}
+{% macro capacity_chart(c, title, what) -%}
+<figure class="capacity">
+  <figcaption><strong>{{ title }}</strong>
+    {% set f = c.forecast if c else None %}
+    {% if not c %}<span class="hint">No measure yet.</span>
+    {% elif not c.limit %}<span class="hint">The limit of this disk is not known: set AMIGADEX_DISK_LIMIT_GB to get a forecast.</span>
+    {% elif not f %}<span class="hint">Forecast after three days of measures; {{ c.points | length }} so far.</span>
+    {% elif f.days is none %}<span class="ok">Not growing over the last month.</span>
+    {% else %}<span class="{{ 'fail' if f.days < 60 else '' }}">+{{ '%.1f' | format(f.per_day) }} {{ c.unit }} a day: {{ what }}
+      {% if f.days <= 365 %}around <strong>{{ f.date | day }}</strong> (in {{ f.days }} days){% else %}in more than a year at this pace{% endif %}.</span>{% endif %}
+  </figcaption>
+  {% if c %}
+  <svg viewBox="0 0 {{ c.w }} {{ c.h }}" role="img" aria-label="{{ title }}: measures and trend, limit {{ c.limit or 'unknown' }} {{ c.unit }}">
+    {% for yy, label in c.y_labels %}<line class="grid" x1="{{ c.left }}" x2="{{ c.right }}" y1="{{ yy }}" y2="{{ yy }}"/>
+      <text class="axis" x="{{ c.left - 6 }}" y="{{ yy + 4 }}" text-anchor="end">{{ label }}</text>{% endfor %}
+    {% for xx, label in c.x_labels %}<text class="axis" x="{{ xx }}" y="{{ c.h - 6 }}" text-anchor="{{ 'start' if loop.first else ('end' if loop.last else 'middle') }}">{{ label }}</text>{% endfor %}
+    {% if c.limit_y is not none %}<line class="limit" x1="{{ c.left }}" x2="{{ c.right }}" y1="{{ c.limit_y }}" y2="{{ c.limit_y }}"/>
+      <text class="limit-label" x="{{ c.right }}" y="{{ c.limit_y - 5 }}" text-anchor="end">limit {{ '%.1f' | format(c.limit) if c.limit < 20 else c.limit | int }} {{ c.unit }}</text>{% endif %}
+    {% if c.trend %}<line class="trend" x1="{{ c.trend.x1 }}" y1="{{ c.trend.y1 }}" x2="{{ c.trend.x2 }}" y2="{{ c.trend.y2 }}"/>{% endif %}
+    <polyline class="measured" points="{% for p in c.points %}{{ p.x }},{{ p.y }} {% endfor %}"/>
+    {% for p in c.points %}<g class="pt"><circle class="hit" cx="{{ p.x }}" cy="{{ p.y }}" r="10"/><circle cx="{{ p.x }}" cy="{{ p.y }}" r="4"/><title>{{ p.label }}</title></g>{% endfor %}
+  </svg>
+  {% endif %}
+</figure>
+{%- endmacro %}
+
 {% block body %}
 <h1>Admin</h1>
 <p class="lead">Signed in as {{ user.login }}. Everything here is also written to the admin log below.</p>
@@ -21,6 +47,28 @@
 </section>
 
 {{ health_summary(health, full=False) }}
+
+{% if size %}
+<section id="size">
+  <h2>Index size and capacity</h2>
+  <p>Database {{ size.now.db_bytes | filesizeformat }}{% if size.now.backups_bytes %}, daily backups {{ size.now.backups_bytes | filesizeformat }}{% endif %} ·
+     {{ '{:,}'.format(size.now.news) }} news · {{ '{:,}'.format(size.now.projects) }} projects · {{ '{:,}'.format(size.now.sites) }} sites,
+     {{ '{:,}'.format(size.now.pages) }} pages · {{ '{:,}'.format(size.now.vectors) }} vectors</p>
+  <div class="capacity-grid">
+    {{ capacity_chart(size.disk, 'Disk, whole /home share' if size.disk_whole else 'Disk: database and backups', 'the disk is full') }}
+    {{ capacity_chart(size.memory, 'Memory while a crawl runs (site + crawl)', 'the crawl runs out of memory') }}
+  </div>
+  <p class="hint">Measured once a day ({{ size.days }} day{{ 's' if size.days != 1 }} so far{% if size.disk_whole %}; the days before come from the backups{% endif %}).
+    The dashed line extends the trend of the last month, a straight line through the measures, to the limit
+    (dashed red): treat it as an order of magnitude, it gets better with a few weeks of measures. The memory limit is
+    what the machine has free for Amigadex today, the other apps of the plan holding the rest
+    (AMIGADEX_MEMORY_LIMIT_MB and AMIGADEX_DISK_LIMIT_GB set them by hand).</p>
+  {% if size.tables %}
+  <details><summary>Biggest tables</summary>
+    <table><tbody>{% for name, n in size.tables %}<tr><td>{{ name }}</td><td class="num">{{ n | filesizeformat }}</td></tr>{% endfor %}</tbody></table>
+  </details>{% endif %}
+</section>
+{% endif %}
 
 <section id="usage">
   <h2>Usage <span class="count">{{ usage.total }} in 30 days</span></h2>

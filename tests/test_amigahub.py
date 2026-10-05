@@ -41,6 +41,7 @@ def test_resumed_update_skips_fresh_phases(tmp_path, capsys, monkeypatch):
     assert "[news] ran" in out and "[repos] ran" in out and "[sites] ran" in out and "[overlaps]" in out
     c = db.connect(db_path)
     assert db.get_meta(c, "phase:sites") and db.get_meta(c, "phase:overlaps")
+    assert c.execute("SELECT COUNT(*) FROM capacity").fetchone()[0] == 1      # today's sizes, for the admin forecast
     db.set_meta(c, "phase:sites", "2000-01-01T00:00:00+00:00")           # long ago: due again
     c.commit(); c.close()
     assert main(["update", "--db", db_path]) == 0

@@ -1,0 +1,54 @@
+"""Index size and capacity: daily measures, and when the trend meets the disk or memory limit."""
+
+import gzip
+from datetime import date, timedelta
+
+from amigadex import capacity, db
+from test_auth import sign_in, site  # noqa: F401
+
+
+TODAY = date(2026, 10, 5)
+
+
+def test_forecast_meets_the_limit_on_the_trend():
+    pts = [(TODAY - timedelta(days=i), 5.0 - 0.1 * i) for i in range(10)]        # 0.1 a day, 5.0 today
+    fc = capacity.forecast(pts, 10.0, TODAY)
+    assert round(fc["per_day"], 3) == 0.1 and fc["days"] == 50 and fc["date"] == "2026-11-24"
+    flat = [(TODAY - timedelta(days=i), 5.0 + (i % 2) * 0.01) for i in range(10)]
+    assert capacity.forecast([(d, 5.0) for d, _ in flat], 10.0, TODAY)["days"] is None     # not growing
+    assert capacity.forecast(pts[:2], 10.0, TODAY) is None                                # too few days
+    assert capacity.forecast(pts, None, TODAY) is None                                    # no known limit
+
+
+def test_chart_draws_measures_trend_and_limit():
+    pts = [(TODAY - timedelta(days=i), 5.0 - 0.1 * i) for i in range(10)]
+    c = capacity.chart(pts, 10.0, "GB", TODAY)
+    assert len(c["points"]) == 10 and c["limit_y"] is not None and c["trend"]
+    assert c["trend"]["y2"] == c["limit_y"]                     # the dashed line stops where it meets the limit
+    assert all(c["left"] <= p["x"] <= c["right"] for p in c["points"])
+    assert capacity.chart([], 10.0, "GB", TODAY) is None
+
+
+def test_backups_tell_the_database_size_of_past_days(tmp_path):
+    store = str(tmp_path / "amigadex.db")
+    folder = tmp_path / "amigadex.db.backups"
+    folder.mkdir()
+    (folder / "amigadex-2026-10-03.db.gz").write_bytes(gzip.compress(b"x" * 12345))
+    assert capacity.backup_sizes(store) == {"2026-10-03": 12345}
+
+
+def test_admin_shows_size_and_forecast(site, monkeypatch):  # noqa: F811
+    c, conn, _ = site
+    monkeypatch.setenv("AMIGADEX_DISK_LIMIT_GB", "10")
+    monkeypatch.setenv("AMIGADEX_MEMORY_LIMIT_MB", "1700")
+    today = date.today()
+    for i in range(1, 15):
+        conn.execute("INSERT INTO capacity (day, db_bytes, disk_used, disk_total, mem_peak_mb) VALUES (?, ?, ?, ?, ?)",
+                     ((today - timedelta(days=i)).isoformat(), 1, (4 - 0.05 * i) * capacity.GB, 10 * capacity.GB, 900 - 5 * i))
+    conn.commit()
+    sign_in(c)
+    page = c.get("/admin").data.decode()
+    assert 'id="size"' in page and "Index size and capacity" in page
+    assert "limit 10.0 GB" in page and "limit 1700 MB" in page and "<polyline" in page
+    row = conn.execute("SELECT * FROM capacity WHERE day = ?", (today.isoformat(),)).fetchone()
+    assert row["news"] > 0 and row["disk_total"] == 10 * capacity.GB          # today measured on the way

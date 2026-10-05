@@ -16,7 +16,7 @@ from flask import Flask, abort, g, jsonify, make_response, redirect, render_temp
 from markupsafe import Markup, escape
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import (DEFAULT_DB, auth, db, embeddings, feeds, load_sources, oidc, scheduler, similarity, submit, tagging,
+from . import (DEFAULT_DB, auth, capacity, db, embeddings, feeds, load_sources, oidc, scheduler, similarity, submit, tagging,
                tokens_from_env)
 
 PAGE = 25
@@ -1448,7 +1448,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         return render_template("admin.html", pending=pending, runs=runs, actions=actions, stats=stats, runnable=RUNNABLE,
                                errors=db.recent_errors(conn(), 10), method=db.get_meta(conn(), "overlaps_method", "tfidf"),
                                vectors_on=embeddings.available(), suspects=suspects, memory=scheduler.memory(),
-                               health=health(), usage=usage_report())
+                               health=health(), usage=usage_report(), size=size_report())
 
     USAGE_LABELS = {
         "home": "home page", "news_page": "news page", "projects_page": "projects page", "project_page": "a project",
@@ -1462,6 +1462,13 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         "projects_feed": "projects feed", "sites_feed": "sites feed", "health_feed": "health feed",
         "api_check": "API check", "api_news": "API news", "api_projects": "API projects", "api_similar": "API similar",
         "api_sites": "API sites", "api_status": "API status", "api_web": "API web", "api_run": "API run (crawl)"}
+
+    def size_report():
+        try:
+            return capacity.report(conn(), app.config["STORE"])
+        except Exception as exc:                       # the forecast must not take the admin page down
+            db.log_error(conn(), "capacity report", exc, log=lambda m: app.logger.error(m))
+            return None
 
     def usage_report(days=30):
         """What the admin page shows: per function, today / 7 / 30 days, by area; people per day; robots apart."""

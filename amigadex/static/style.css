@@ -254,3 +254,18 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 @media (max-width: 600px) { .privacy-note { left: 16px; right: 16px; max-width: none; } }
 .scroll-x { overflow-x: auto; }
 td.fail, td.ok { overflow-wrap: anywhere; }
+
+/* Admin capacity: measures (solid), the trend extended (dashed), the limit (dashed red). */
+.capacity-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.capacity { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; }
+.capacity figcaption { display: flex; flex-direction: column; gap: 2px; font-size: .92rem; margin-bottom: 6px; }
+.capacity svg { width: 100%; height: auto; display: block; overflow: visible; }
+.capacity .grid { stroke: var(--line); stroke-width: 1; }
+.capacity .axis { fill: var(--muted); font-size: 13px; }
+.capacity .limit { stroke: var(--fail); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.capacity .limit-label { fill: var(--fail); font-size: 13px; }
+.capacity .trend { stroke: var(--blue); stroke-width: 2; stroke-dasharray: 5 5; opacity: .7; }
+.capacity .measured { fill: none; stroke: var(--blue); stroke-width: 2; stroke-linejoin: round; }
+.capacity .pt circle { fill: var(--blue); stroke: var(--panel); stroke-width: 2; }
+.capacity .pt circle.hit { fill: transparent; stroke: none; }
+.capacity .pt:hover circle:not(.hit) { r: 6; }

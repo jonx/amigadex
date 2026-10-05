@@ -160,6 +160,19 @@ Errors of the crawl and of the site are kept with their traceback and shown
 at the bottom of `/sources`, so nobody needs the container log to see what
 broke. The container log has them too.
 
+## Index size and capacity
+
+The admin page also shows how big the index is (database, backups, rows,
+biggest tables) and two curves: the disk (the whole `/home` share when its
+size is known) and the memory a crawl needs (site process + crawl process).
+Sizes are measured once a day, after a crawl and when the page is opened
+(table `capacity`); the daily backups give the database size of the days
+before. A straight line through the last month of measures, extended to the
+limit, says roughly when the disk is full or the crawl runs out of memory.
+The memory limit is what the machine has free for Amigadex today (the other
+apps of the plan share the 1.75 GB of B1); `AMIGADEX_MEMORY_LIMIT_MB` and
+`AMIGADEX_DISK_LIMIT_GB` set the limits by hand.
+
 ## Usage counts and privacy
 
 The admin page shows how often each function of the site is used: today,
