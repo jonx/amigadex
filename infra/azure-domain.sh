@@ -33,8 +33,29 @@ if ! az webapp config hostname add -g "$rg" --webapp-name "$app" --hostname "$do
     echo "Azure cannot verify $domain yet: create the records above, wait for DNS, then run this again."
     exit 1
 fi
-echo "$domain added to $app. Creating the managed certificate (a few minutes)..."
-thumb=$(az webapp config ssl create -g "$rg" -n "$app" --hostname "$domain" --query thumbprint -o tsv)
+echo "$domain added to $app."
+
+# The managed certificate is made asynchronously: `ssl create` may answer before it exists (an empty "accepted"),
+# so the certificate is looked up by name until it shows, then bound. Safe to run again at any point.
+cert_of() {
+    az webapp config ssl list -g "$rg" --query "[?subjectName=='$domain'].thumbprint | [0]" -o tsv 2>/dev/null
+}
+thumb=$(cert_of)
+if [ -z "$thumb" ]; then
+    echo "Creating the managed certificate (a few minutes)..."
+    az webapp config ssl create -g "$rg" -n "$app" --hostname "$domain" -o none 2>/dev/null || true
+    for i in $(seq 1 40); do
+        thumb=$(cert_of)
+        [ -n "$thumb" ] && break
+        sleep 15
+    done
+fi
+if [ -z "$thumb" ]; then
+    echo "No certificate for $domain after 10 minutes. Azure may still be making it: run this again in a while,"
+    echo "or look in the portal (App Service > Certificates > Managed certificates)."
+    exit 1
+fi
+echo "Certificate $thumb found, binding it to $domain..."
 az webapp config ssl bind -g "$rg" -n "$app" --certificate-thumbprint "$thumb" --ssl-type SNI -o none
 az webapp update -g "$rg" -n "$app" --https-only true -o none
 
