@@ -153,6 +153,7 @@ put in the GitHub repository (the publish profile as the secret
 | `SCM_DO_BUILD_DURING_DEPLOYMENT` | `true` | Oryx builds the virtualenv on deploy |
 | `WEBSITES_ENABLE_APP_SERVICE_STORAGE` | `true` | mounts the persistent `/home` share that holds the database |
 | `AMIGADEX_CRAWL_HOURS` | `3` | crawl interval of the in-process scheduler; unset or `0` disables it |
+| `AMIGADEX_NEWS_MINUTES` | `60` (default) | news, forums and releases are read this often, next to the long crawl and with their own lock; feeds that have not changed answer 304 (ETag / Last-Modified) |
 | `AMIGADEX_PUBLIC_URL` | unset | the own domain, once it answers (`https://amigadex.org`): see "Own domain" |
 | `GITHUB_TOKEN` | optional | read-only token, 30 searches a minute instead of 10 |
 | `OPENAI_API_KEY` | optional | turns on search by meaning; a few cents for the whole index, then only new or changed items. `AMIGADEX_EMBED_MAX_PER_RUN` (6000) caps one crawl |

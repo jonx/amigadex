@@ -115,7 +115,7 @@ def phase_age(conn, name):
 
 
 @contextlib.contextmanager
-def crawl_lock(db_path):
+def crawl_lock(db_path, name="crawl"):
     """One crawl at a time per database: a long site crawl must not overlap the next cron run.
 
     Yields True when the lock was taken, False when another crawl holds it.
@@ -124,7 +124,7 @@ def crawl_lock(db_path):
     A lock that cannot be taken for any reason other than "busy" is an error.
     """
     key = hashlib.sha1(os.path.abspath(db_path).encode()).hexdigest()[:12]
-    lock_path = os.path.join(tempfile.gettempdir(), f"amigadex-{key}.lock")
+    lock_path = os.path.join(tempfile.gettempdir(), f"amigadex-{key}.lock" if name == "crawl" else f"amigadex-{key}-{name}.lock")
     with open(lock_path, "w") as f:
         try:
             fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -141,6 +141,31 @@ def crawl_busy(db_path):
     """True while a crawl holds the lock of this database."""
     with crawl_lock(db_path) as mine:
         return not mine
+
+
+def news_lock(db_path):
+    """The news run has its own lock: feeds are read every hour (scheduler), next to the long crawl, never twice
+    at once. The crawl's own news phase takes it too."""
+    return crawl_lock(db_path, "news")
+
+
+def run_phase(conn, name, run, stamp):
+    """Run one phase; record when it finished (or the error), and which sources file it read."""
+    try:
+        run()
+    except Exception as exc:                  # one phase must not take the others down
+        db.log_error(conn, f"update {name}", exc)
+        if name in CONFIG_PHASES:             # tried with this file: the scheduler must not retry for ever
+            db.set_meta(conn, f"config:{name}", stamp)
+            conn.commit()
+        return False
+    db.set_meta(conn, f"phase:{name}", news.now_iso())
+    db.set_meta(conn, f"mem:{name}", peak_rss_mb())
+    if name in CONFIG_PHASES:
+        db.set_meta(conn, f"config:{name}", stamp)
+    print(f"[amigadex] {name} done, peak memory {peak_rss_mb()} MB", flush=True)
+    conn.commit()
+    return True
 
 
 def main(argv=None):
@@ -172,9 +197,9 @@ def main(argv=None):
         conn.commit()
         similarity.compute_overlaps(conn)
         return 0
-    with crawl_lock(args.db) as mine:
+    with (news_lock(args.db) if args.command == "news" else crawl_lock(args.db)) as mine:
         if not mine:
-            print(f"[amigadex] another crawl is still running on {args.db}; skipping this run")
+            print(f"[amigadex] another {'news run' if args.command == 'news' else 'crawl'} is still running on {args.db}; skipping this run")
             return 0
         news_sources = cfg.get("news", []) + submit.feed_sources(conn)
         last_sync = [time.monotonic()]
@@ -212,20 +237,14 @@ def main(argv=None):
             if fresh and same_config and not waiting and phase_age(conn, name) < fresh * 3600:
                 print(f"[amigadex] {name}: done {phase_age(conn, name) / 3600:.1f} h ago, skipped (resumed run)")
                 continue
-            try:
-                run()
-            except Exception as exc:                  # one phase must not take the others down
-                db.log_error(conn, f"update {name}", exc)
-                if name in CONFIG_PHASES:             # tried with this file: the scheduler must not retry for ever
-                    db.set_meta(conn, f"config:{name}", stamp)
-                    conn.commit()
+            if name == "news" and args.command != "news":
+                with news_lock(args.db) as free:     # the hourly news run may be at it right now
+                    if free:
+                        run_phase(conn, name, run, stamp)
+                    else:
+                        print("[amigadex] news: the hourly news run is reading the feeds, skipped", flush=True)
             else:
-                db.set_meta(conn, f"phase:{name}", news.now_iso())
-                db.set_meta(conn, f"mem:{name}", peak_rss_mb())
-                if name in CONFIG_PHASES:
-                    db.set_meta(conn, f"config:{name}", stamp)
-                print(f"[amigadex] {name} done, peak memory {peak_rss_mb()} MB", flush=True)
-                conn.commit()
+                run_phase(conn, name, run, stamp)
             # Written back after every phase, so a restart in the middle of a long crawl loses one phase, not the run.
             if db.sync_back(args.db):
                 print(f"[db] working copy written back to {args.db} after {name}", flush=True)

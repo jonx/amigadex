@@ -491,3 +491,43 @@ def test_a_trusted_organisation_brings_its_ports_and_leaves_its_mirrors(conn):
     pid = conn.execute("SELECT id FROM projects WHERE full_name = 'AmigaPorts/SDL'").fetchone()[0]
     page = app.test_client().get(f"/projects/{pid}").data.decode()
     assert "Port of" in page and "libsdl-org/SDL" in page and "42 commits of its own" in page
+
+
+def test_unchanged_feeds_cost_a_304(conn):
+    """Feeds are read every hour: the second read sends the ETag back, and a 304 changes nothing."""
+    body = (FIXTURES / "news.rss").read_bytes()
+
+    class Conditional:
+        def __init__(self):
+            self.headers, self.sent = {}, []
+
+        def get(self, url, timeout=None, headers=None):
+            self.sent.append(headers or {})
+            if (headers or {}).get("If-None-Match") == '"v1"':
+                return FakeResponse(304)
+            return FakeResponse(200, body, headers={"ETag": '"v1"'})
+
+    s = Conditional()
+    src = [{"name": "Sample", "feed": "https://sample/rss"}]
+    assert news.crawl(conn, src, session=s, log=lambda *_: None) == 3
+    assert news.crawl(conn, src, session=s, log=lambda *_: None) == 0
+    assert s.sent == [{}, {"If-None-Match": '"v1"'}]
+    last = conn.execute("SELECT ok, message FROM crawl_log ORDER BY id DESC LIMIT 1").fetchone()
+    assert last["ok"] == 1 and last["message"] == "not changed since the last read"
+
+
+def test_news_runs_next_to_the_crawl_never_twice(tmp_path, capsys, monkeypatch):
+    from amigadex.__main__ import crawl_lock, main, news_lock
+    db_path = str(tmp_path / "t.db")
+    monkeypatch.setattr(news, "crawl", lambda *a, **k: print("[news] ran"))
+    with crawl_lock(db_path):                                       # a long crawl holds its lock...
+        assert main(["news", "--db", db_path]) == 0
+        assert "[news] ran" in capsys.readouterr().out             # ...the hourly news run still reads the feeds
+    with news_lock(db_path):                                        # the news run is at it...
+        assert main(["news", "--db", db_path]) == 0
+        assert "another news run is still running" in capsys.readouterr().out
+        monkeypatch.setattr(repos, "crawl", lambda *a, **k: None)
+        monkeypatch.setattr(sites, "crawl", lambda *a, **k: None)
+        assert main(["update", "--db", db_path]) == 0               # ...and the crawl skips its own news phase
+        out = capsys.readouterr().out
+        assert "the hourly news run is reading the feeds, skipped" in out and "[news] ran" not in out

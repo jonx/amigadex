@@ -672,8 +672,16 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
             return None
         if "refresh_info" not in g:
             from .__main__ import crawl_busy
+            minutes = scheduler.news_minutes_from_env()
+            news_done = db.get_meta(conn(), "phase:news")
+            try:
+                news_age = int((datetime.now(timezone.utc) - datetime.fromisoformat(news_done)).total_seconds() // 60)
+            except (TypeError, ValueError):
+                news_age = None
             g.refresh_info = {"hours": hours, "running": crawl_busy(app.config["STORE"]),
-                              "last": db.get_meta(conn(), "phase:overlaps"), "next": next_refresh_minutes()}
+                              "last": db.get_meta(conn(), "phase:overlaps"), "next": next_refresh_minutes(),
+                              "news_every": ("every hour" if minutes == 60 else f"every {minutes:g} minutes") if minutes > 0 else "",
+                              "news_age": news_age}
         return g.refresh_info
 
     @app.template_filter("duration")

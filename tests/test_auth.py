@@ -16,11 +16,11 @@ class FakeOAuth:
     def post(self, url, data=None, headers=None, timeout=None):
         self.calls.append(("post", url, data))
         assert data["code"] == "the-code" and data["client_secret"] == "sekret"
-        return FakeResponse(200, json.dumps({"access_token": "tok"}))
+        return FakeResponse(200, json.dumps({"access_token": "gho_fake_access_token"}))
 
     def get(self, url, headers=None, timeout=None):
         self.calls.append(("get", url, headers))
-        assert headers["Authorization"] == "Bearer tok"
+        assert headers["Authorization"] == "Bearer gho_fake_access_token"
         return FakeResponse(200, json.dumps({"login": self.login, "id": 42}))
 
 
@@ -57,7 +57,7 @@ def test_sign_in_with_github(site):
     assert b"admin page" in c.get("/account").data
     assert [k for k, *_ in oauth.calls] == ["post", "get"]
     with c.session_transaction() as s:
-        assert "tok" not in json.dumps(s)                            # the token is never kept
+        assert "gho_fake_access_token" not in json.dumps(s)          # the token is never kept
     c.post("/logout", data={"csrf": "x"})
     assert b"Sign in with GitHub" in c.get("/").data
 

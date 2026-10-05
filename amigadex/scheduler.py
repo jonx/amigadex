@@ -9,7 +9,9 @@ The database records when the last complete crawl finished (the overlaps
 phase), so a restart or a deploy does not trigger a fresh crawl, a crawl cut
 short by a restart is resumed a minute after the app comes back, and a
 crawl that fails is tried again ten minutes later, doing only the phases
-that are left. A deploy that changes config/sources.toml is followed by a
+that are left. News is lighter and more pressing: a second thread reads the
+feeds every AMIGADEX_NEWS_MINUTES (60), next to the long crawl, with its own
+lock, so new threads and articles never wait hours for a full pass. A deploy that changes config/sources.toml is followed by a
 crawl of the phases that read it, so a new source does not wait hours. The crawl lock in __main__ still guards against two runs at
 once (a manual run from SSH, say).
 """
@@ -166,16 +168,58 @@ def _loop(db_path, hours, first_delay):
             time.sleep(RETRY_AFTER_FAILURE)
 
 
+def news_age(db_path):
+    """Seconds since the news phase last finished (in a full crawl or alone); infinite when it never did."""
+    from . import db
+    try:
+        conn = db.connect(db.working_copy(db_path))
+        try:
+            done = db.get_meta(conn, "phase:news")
+        finally:
+            conn.close()
+        if done:
+            from datetime import datetime
+            return time.time() - datetime.fromisoformat(done).timestamp()
+    except Exception:
+        pass
+    return float("inf")
+
+
+def _news_loop(db_path, minutes, first_delay):
+    time.sleep(first_delay)
+    while True:
+        if news_age(db_path) >= minutes * 60:
+            try:
+                print("[scheduler] news run starting", flush=True)
+                result = subprocess.run([sys.executable, "-m", "amigadex", "news", "--db", db_path],
+                                        cwd=str(ROOT), check=False)
+                print(f"[scheduler] news run finished with exit code {result.returncode}", flush=True)
+            except Exception as e:  # never let the thread die
+                print(f"[scheduler] news run could not start: {e}", flush=True)
+        time.sleep(300)
+
+
 def start(db_path, hours, first_delay=60):
-    """Start the crawl thread once per process. hours <= 0 disables it."""
+    """Start the crawl thread, and the news thread, once per process. hours <= 0 disables both."""
     global _started
     if _started or hours <= 0:
         return False
     _started = True
     threading.Thread(target=_loop, args=(db_path, hours, first_delay),
                      name="amigadex-crawl", daemon=True).start()
-    print(f"[scheduler] crawling every {hours} h, db={db_path}", flush=True)
+    minutes = news_minutes_from_env()
+    if minutes > 0:
+        threading.Thread(target=_news_loop, args=(db_path, minutes, first_delay + 120),
+                         name="amigadex-news", daemon=True).start()
+    print(f"[scheduler] crawling every {hours} h, news every {minutes} min, db={db_path}", flush=True)
     return True
+
+
+def news_minutes_from_env():
+    try:
+        return float(os.environ.get("AMIGADEX_NEWS_MINUTES", "60"))
+    except ValueError:
+        return 60.0
 
 
 def hours_from_env():

@@ -69,7 +69,8 @@
   <a href="{{ url_for('sources_page') }}">Sources and crawl status</a> ·
   <a href="{{ url_for('bot_page') }}">About the crawler, opting out</a> ·
   <a href="{{ url_for('privacy_page') }}">Privacy: nothing about you is tracked</a>
-  {% set r = refresh_info() %}{% if r %}<br><span class="refresh">Refresh every {{ r.hours | int if r.hours == r.hours | int else r.hours }} hours,
+  {% set r = refresh_info() %}{% if r %}<br><span class="refresh">{% if r.news_every %}News and forums {{ r.news_every }}{% if r.news_age is not none %}, last read
+    {{ r.news_age | duration }} ago{% endif %}. Everything else{% else %}Refresh{% endif %} every {{ r.hours | int if r.hours == r.hours | int else r.hours }} hours,
     {% if r.running %}refreshing now{% elif r.next %}next in {{ r.next | duration }}{% else %}next in a few minutes{% endif %}.</span>{% endif %}
 </footer>
 <script>

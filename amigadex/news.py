@@ -233,16 +233,41 @@ def tidy_discussions(conn):
     return len(gone)
 
 
-def _more_feeds(session, src, sleep):
+def _get(conn, session, url):
+    """GET a feed; None when it has not changed since the last read. The ETag and Last-Modified of each feed are kept,
+    so polling every hour costs a site a "304 Not Modified" when nothing is new. Commits first: never hold the
+    database across a network request."""
+    if conn.in_transaction:
+        conn.commit()
+    key = f"http:{url}"[:400]
+    etag, _, modified = (db.get_meta(conn, key) or "").partition("\n")
+    headers = {k: v for k, v in (("If-None-Match", etag), ("If-Modified-Since", modified)) if v}
+    r = session.get(url, timeout=30, **({"headers": headers} if headers else {}))
+    if r.status_code == 304:
+        return None
+    r.raise_for_status()
+    seen = f"{r.headers.get('ETag', '')}\n{r.headers.get('Last-Modified', '')}"
+    if seen.strip():
+        db.set_meta(conn, key, seen)
+        conn.commit()
+    return r
+
+
+def _more_feeds(session, src, sleep, conn=None):
     """A source can read several feeds as one: `feed_template` with "{id}" and `feed_ids` (EAB gives one feed per
     forum, 15 items each, and no feed for all of them). Returns (rows, how many feeds failed)."""
     rows, failed = [], 0
     for fid in src.get("feed_ids", []):
         sleep(src.get("feed_delay", 0.5))                       # one small request at a time
         try:
-            r = session.get(src["feed_template"].format(id=fid), timeout=30)
-            r.raise_for_status()
-            rows += parse_feed(r.content, src)
+            url = src["feed_template"].format(id=fid)
+            if conn is None:
+                r = session.get(url, timeout=30)
+                r.raise_for_status()
+            else:
+                r = _get(conn, session, url)
+            if r is not None:
+                rows += parse_feed(r.content, src)
         except Exception:
             failed += 1
     return rows, failed
@@ -270,14 +295,14 @@ def crawl(conn, sources, session=None, log=print, sleep=time.sleep):
             continue
         started = now_iso()
         try:
-            resp = session.get(src["feed"], timeout=30)
-            resp.raise_for_status()
-            rows = parse_feed(resp.content, src)
-            extra, failed = _more_feeds(session, src, sleep)
+            resp = _get(conn, session, src["feed"])
+            rows = parse_feed(resp.content, src) if resp is not None else []
+            extra, failed = _more_feeds(session, src, sleep, conn)
             rows = _merge_threads(rows + extra) if src.get("kind") == "discussions" else rows + extra
             new = store(conn, rows)
             total += new
-            msg = f"{len(rows)} items, {new} new" + (f" ({failed} of its feeds failed)" if failed else "")
+            msg = (f"{len(rows)} items, {new} new" if rows or resp is not None else "not changed since the last read") + (
+                f" ({failed} of its feeds failed)" if failed else "")
             ok = True
         except Exception as exc:  # one broken site must not stop the crawl
             msg, ok, new = f"{type(exc).__name__}: {exc}", False, 0
