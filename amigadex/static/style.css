@@ -164,7 +164,6 @@ button.alt:hover { background: var(--orange); color: #111; }
 #reading .per-source { display: flex; align-items: center; gap: 8px; margin: 4px 0 10px; }
 #reading .reading-links { margin: 0 0 10px; }
 #reading .reading-links li { padding: 3px 0; }
-#reading .jump { color: var(--muted); }
 #reading .account-note { margin: 0; padding-top: 10px; border-top: 1px solid var(--line); }
 .per-source { display: inline-flex; align-items: center; gap: 6px; }
 .per-source select { padding: 3px 6px; font-size: .9rem; width: auto; }
