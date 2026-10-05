@@ -160,6 +160,18 @@ Errors of the crawl and of the site are kept with their traceback and shown
 at the bottom of `/sources`, so nobody needs the container log to see what
 broke. The container log has them too.
 
+## Linking to Amigadex, embedding it
+
+`/embed` lists what other sites can use, none of it with a key or a cookie:
+a link, a badge (`/badge.svg`, `?style=listed` for a project's README; each
+project page gives its Markdown), a search box (a plain form to `/search`),
+the browser's search bar (`/opensearch.xml`), a news widget to frame
+(`/embed/news?kind=&platform=&source=&q=&n=&theme=`, built live on the page),
+the feeds and the JSON API. The widget, the badge, the feeds and `/api/*`
+answer with `Access-Control-Allow-Origin: *`; only the widget may be framed
+(`frame-ancestors *`), every other page sends `X-Frame-Options: SAMEORIGIN`.
+`/api/news` now takes `kind=` and ignores the caller's cookie.
+
 ## Index size and capacity
 
 The admin page also shows how big the index is (database, backups, rows,

@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block title %}Link to Amigadex, or put it on your site · Amigadex{% endblock %}
+{% block body %}
+<article class="detail embed-page">
+<h1>Link to Amigadex, or put it on your site</h1>
+<p class="lead">Amigadex is free to link to and to reuse: no key, no sign-up, no cookie. Pick what suits your site or
+  your forum. Everything below sends readers to the original sites; please keep it that way.</p>
+
+<nav class="toc">
+  <a href="#link">A link</a> · <a href="#badge">A badge</a> · <a href="#searchbox">A search box</a> ·
+  <a href="#browser">The browser's search bar</a> · <a href="#widget">A news widget</a> · <a href="#feeds">Feeds</a> ·
+  <a href="#api">JSON API</a> · <a href="#deep">Links to a search or a page</a>
+</nav>
+
+{% macro snippet(id, code) -%}
+<div class="snippet"><pre id="{{ id }}">{{ code }}</pre><button class="small alt copy" data-copy="{{ id }}" type="button">Copy</button></div>
+{%- endmacro %}
+
+<section id="link">
+  <h2>A link</h2>
+  <p>The simplest: a line in your links page, your signature or your sidebar.</p>
+  {{ snippet('code-link', '<a href="' ~ base ~ '/">Amigadex: search Amiga news, projects and sites</a>') }}
+</section>
+
+<section id="badge">
+  <h2>A badge</h2>
+  <p class="preview"><a href="{{ base }}/"><img src="{{ url_for('badge') }}" alt="Amigadex: search the Amiga world"></a>
+    &nbsp; <img src="{{ url_for('badge', style='listed') }}" alt="Listed on Amigadex"></p>
+  <p>For a website:</p>
+  {{ snippet('code-badge', '<a href="' ~ base ~ '/"><img src="' ~ base ~ '/badge.svg" alt="Amigadex: search the Amiga world"></a>') }}
+  <p>For a project's README on GitHub, GitLab or Codeberg, pointing at its page on Amigadex (the address is on the
+    project's page, under “Badge for your README”):</p>
+  {{ snippet('code-badge-md', '[![Listed on Amigadex](' ~ base ~ '/badge.svg?style=listed)](' ~ base ~ '/projects/123)') }}
+</section>
+
+<section id="searchbox">
+  <h2>A search box</h2>
+  <p>A form on your page that searches Amigadex. No script: it opens the results here.</p>
+  <form class="preview search-demo" action="{{ url_for('search') }}" method="get" target="_blank">
+    <input name="q" placeholder="Search the Amiga world" aria-label="Search Amigadex"><button>Search</button></form>
+  {{ snippet('code-search', '<form action="' ~ base ~ '/search" method="get">\n  <input name="q" placeholder="Search the Amiga world">\n  <button>Search Amigadex</button>\n</form>') }}
+  <p class="hint">To search one kind only, point the form at <code>/news</code>, <code>/projects</code> or
+    <code>/web</code> (the community pages) instead of <code>/search</code>.</p>
+</section>
+
+<section id="browser">
+  <h2>The browser's search bar</h2>
+  <p>Amigadex describes itself to browsers (<a href="{{ url_for('opensearch') }}">OpenSearch</a>): in Firefox, right-click the
+    address bar on this page and choose “Add Amigadex”; in Chrome and Edge, it shows up in Settings → Search engine →
+    Manage search engines once you have searched here. Then type your words in the address bar.</p>
+</section>
+
+<section id="widget">
+  <h2>A news widget</h2>
+  <p>The latest news, forum threads or releases, in a frame on your page. Links open the original site. It sets no
+    cookie and runs no script; it follows the reader's light or dark mode unless you choose one.</p>
+  <form class="widget-builder" id="builder">
+    <label>Show <select name="kind">{% for k, label in kinds.items() %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></label>
+    <label>Platform <select name="platform"><option value="">all</option>{% for k, label in platforms.items() %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></label>
+    <label>Items <select name="n">{% for n in (5, 10, 15, 20, 30) %}<option {{ 'selected' if n == 10 }}>{{ n }}</option>{% endfor %}</select></label>
+    <label>Theme <select name="theme"><option value="">reader's choice</option><option value="light">light</option><option value="dark">dark</option></select></label>
+    <label>Words <input name="q" placeholder="optional, e.g. pistorm" size="14"></label>
+  </form>
+  <div class="widget-preview">
+    <iframe id="widget-frame" src="{{ url_for('embed_news', n=10) }}" title="Amigadex news widget" loading="lazy"></iframe>
+    <div class="widget-code">
+      {{ snippet('code-widget', '<iframe src="' ~ base ~ '/embed/news?n=10" title="Amiga news from Amigadex"\n        width="360" height="460" style="border:1px solid #ccc;border-radius:6px"></iframe>') }}
+      <p class="hint">Also: <code>source=</code> one site as named on the news page, <code>language=</code> en, de, fr,
+        pl, cs, and <code>title=</code> your own heading. The list refreshes every fifteen minutes.</p>
+    </div>
+  </div>
+</section>
+
+<section id="feeds">
+  <h2>Feeds</h2>
+  <p>Every list on Amigadex is also an Atom and RSS feed, with the same filters, for a forum sidebar, a feed reader or
+    a bot: see <a href="{{ url_for('feeds_page') }}">Feeds</a>.</p>
+  {{ snippet('code-feed', base ~ '/news.atom?platform=aros\n' ~ base ~ '/news.rss?kind=releases') }}
+</section>
+
+<section id="api">
+  <h2>JSON API</h2>
+  <p>Read-only, no key, callable from a page on any site (CORS). Each returns <code>total</code> and
+    <code>items</code>, 20 per page (<code>page=2</code>...).</p>
+  <table class="links"><tbody>
+    <tr><td><code>/api/news?q=&amp;platform=&amp;source=&amp;kind=</code></td><td>news; kind: news, discussions, releases or all</td></tr>
+    <tr><td><code>/api/projects?q=&amp;platform=&amp;category=&amp;sort=</code></td><td>open source projects</td></tr>
+    <tr><td><code>/api/projects/&lt;id&gt;/similar</code></td><td>the projects close to one</td></tr>
+    <tr><td><code>/api/sites?q=&amp;kind=&amp;platform=</code></td><td>community websites</td></tr>
+    <tr><td><code>/api/web?q=</code></td><td>pages of the community sites</td></tr>
+    <tr><td><code>/api/check?description=</code></td><td>projects close to an idea</td></tr>
+    <tr><td><code>/api/status</code></td><td>when the index was last refreshed</td></tr>
+  </tbody></table>
+  <p class="hint">All on <code>{{ base }}</code>.</p>
+  <p class="hint">Be gentle: cache what you fetch, a few requests a minute is plenty. Nothing in the answers is
+    Amigadex's own text: titles and summaries belong to their sites, which the links credit.</p>
+</section>
+
+<section id="deep">
+  <h2>Links to a search or a page</h2>
+  <table class="links"><tbody>
+    <tr><td><a href="{{ url_for('search', q='mui') }}"><code>/search?q=mui</code></a></td><td>everything about a word</td></tr>
+    <tr><td><a href="{{ url_for('check_page', q='mod player') }}"><code>/check?q=mod+player</code></a></td><td>does a project like this exist?</td></tr>
+    <tr><td><a href="{{ url_for('news_page', platform='morphos') }}"><code>/news?platform=morphos</code></a></td><td>the news of one platform</td></tr>
+    <tr><td><a href="{{ url_for('news_page', kind='discussions') }}"><code>/news?kind=discussions</code></a></td><td>the latest forum threads</td></tr>
+    <tr><td><a href="{{ url_for('projects_page', q='sdl', sort='recent') }}"><code>/projects?q=sdl&amp;sort=recent</code></a></td><td>projects about a word, recently active first</td></tr>
+    <tr><td><code>/projects/&lt;id&gt;</code></td><td>one project, with the projects close to it</td></tr>
+  </tbody></table>
+  <p class="hint">All on <code>{{ base }}</code>.</p>
+</section>
+</article>
+
+<script>
+(function () {
+  document.querySelectorAll("button.copy").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var text = document.getElementById(b.dataset.copy).textContent;
+      var done = function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1500); };
+      if (navigator.clipboard) navigator.clipboard.writeText(text).then(done); else done();
+    });
+  });
+  var form = document.getElementById("builder"), frame = document.getElementById("widget-frame");
+  var code = document.getElementById("code-widget"), base = {{ base | tojson }};
+  function update() {
+    var p = new URLSearchParams();
+    new FormData(form).forEach(function (v, k) { if (v && !(k === "kind" && v === "news")) p.set(k, v); });
+    var path = "/embed/news?" + p.toString();
+    frame.src = path;
+    code.textContent = '<iframe src="' + base + path + '" title="Amiga news from Amigadex"\n        width="360" height="460" style="border:1px solid #ccc;border-radius:6px"></iframe>';
+  }
+  form.addEventListener("change", update);
+  form.addEventListener("input", function (e) { if (e.target.name === "q") { clearTimeout(form.t); form.t = setTimeout(update, 500); } });
+  form.addEventListener("submit", function (e) { e.preventDefault(); update(); });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,39 @@
+"""Other sites linking to Amigadex or embedding it: the page, the widget, the badge, OpenSearch, CORS."""
+
+from conftest import FakeResponse  # noqa: F401
+from test_my import client_for
+
+
+def test_embed_page_lists_every_way(filled, monkeypatch):
+    c = client_for(filled, monkeypatch)
+    page = c.get("/embed").data.decode()
+    for part in ('id="link"', 'id="badge"', 'id="searchbox"', 'id="browser"', 'id="widget"', 'id="feeds"', 'id="api"'):
+        assert part in page
+    assert "/embed/news?n=10" in page and "badge.svg?style=listed" in page
+    assert 'href="/embed"' in c.get("/").data.decode()                       # linked from every page's footer
+
+
+def test_news_widget_can_be_framed_and_sets_no_cookie(filled, monkeypatch):
+    c = client_for(filled, monkeypatch)
+    r = c.get("/embed/news?kind=releases&n=2&theme=dark")
+    body = r.data.decode()
+    assert r.status_code == 200 and r.headers["Content-Security-Policy"] == "frame-ancestors *"
+    assert "X-Frame-Options" not in r.headers and "Set-Cookie" not in r.headers
+    assert r.headers["Access-Control-Allow-Origin"] == "*"
+    assert 'data-theme="dark"' in body and '<base target="_blank">' in body and body.count("<li>") <= 2
+    assert "privacy-note" not in body and "<script" not in body
+    assert c.get("/embed/news?n=999").status_code == 200                      # clamped, not an error
+    assert c.get("/news").headers["X-Frame-Options"] == "SAMEORIGIN"           # the rest of the site is not framed
+
+
+def test_badge_opensearch_and_cors(filled, monkeypatch):
+    c = client_for(filled, monkeypatch)
+    r = c.get("/badge.svg?style=listed")
+    assert r.content_type.startswith("image/svg+xml") and "listed" in r.data.decode()
+    assert "search the Amiga world" in c.get("/badge.svg?style=<script>").data.decode()   # only the two styles
+    o = c.get("/opensearch.xml")
+    assert o.content_type.startswith("application/opensearchdescription+xml") and "/search?q={searchTerms}" in o.data.decode()
+    assert 'rel="search"' in c.get("/").data.decode()
+    assert c.get("/api/news?kind=releases").headers["Access-Control-Allow-Origin"] == "*"
+    assert "Access-Control-Allow-Origin" not in c.get("/my").headers
+    assert "Badge for your README" in c.get(f"/projects/{filled.execute('SELECT id FROM projects LIMIT 1').fetchone()[0]}").data.decode()

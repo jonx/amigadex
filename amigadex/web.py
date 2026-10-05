@@ -92,7 +92,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
     # when they come from a fixed list (sort=newest, since=24h, fmt=atom...). Counted in memory, written every minute.
 
     USAGE_AREAS = [("Search", ("search", "check_page")), ("Your index", ("my_", "pin", "set_languages", "account_page",
-                   "forget_settings", "login", "github_callback", "logout")), ("Feeds", ("news_feed", "projects_feed",
+                   "forget_settings", "login", "github_callback", "logout")), ("Other sites", ("embed_news", "badge", "opensearch")), ("Feeds", ("news_feed", "projects_feed",
                    "sites_feed", "health_feed")), ("API", ("api_",)), ("Pages", ("",))]
     USAGE_OPTIONS = ("sort", "since", "kind", "fmt", "per")      # request values kept when they are a short word
     USAGE_SKIP = ("static", "favicon", "admin_", "project_flags", "project_verdict")
@@ -115,7 +115,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         if g.get("usage_note"):
             parts.append(g.usage_note)
         agent = (request.headers.get("User-Agent") or "").lower()
-        if endpoint not in ("news_feed", "projects_feed", "sites_feed", "health_feed") and (
+        if endpoint not in ("news_feed", "projects_feed", "sites_feed", "health_feed", "badge", "embed_news") and (
                 not agent or any(w in agent for w in BOT_WORDS)):
             return "(robots and scripts)"            # crawlers: one number, not mixed with what people use
         return " · ".join(parts)
@@ -1237,6 +1237,69 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
     def feeds_page():
         return render_template("feeds.html", base=request.host_url.rstrip("/"))
 
+    # ------------------------------------------------------- link and embed
+    #
+    # For other sites: a page that lists the ways (links, a badge, a search box, the browser's search bar, a news
+    # widget, feeds, the JSON API), and what they need. The widget, the badge, the feeds and the API can be used from
+    # any site: they answer with CORS "*" and the widget may be framed. None of them reads or sets a cookie.
+
+    OPEN_TO_ALL = ("embed_news", "badge", "opensearch", "news_feed", "projects_feed", "sites_feed", "health_feed")
+    EMBED_KINDS = {"news": "News", "discussions": "Forum threads", "releases": "Releases", "all": "Everything"}
+
+    @app.after_request
+    def open_to_other_sites(response):
+        endpoint = request.endpoint or ""
+        if request.method in ("GET", "HEAD") and (endpoint in OPEN_TO_ALL or (endpoint.startswith("api_") and endpoint != "api_run")):
+            response.headers["Access-Control-Allow-Origin"] = "*"
+        if endpoint == "embed_news":
+            response.headers["Content-Security-Policy"] = "frame-ancestors *"
+        else:
+            response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")   # the rest of the site is not to be framed
+        return response
+
+    @app.route("/embed")
+    def embed_page():
+        return render_template("embed.html", base=request.host_url.rstrip("/"), kinds=EMBED_KINDS,
+                               platforms=PLATFORM_LABELS)
+
+    @app.route("/embed/news")
+    def embed_news():
+        """The news widget: a small page another site frames. No cookie, no script, links open the original site."""
+        a = request.args
+        kind = a.get("kind") if a.get("kind") in EMBED_KINDS else "news"
+        try:
+            n = min(max(int(a.get("n", 10)), 1), 30)
+        except ValueError:
+            n = 10
+        platform = a.get("platform", "") if a.get("platform", "") in PLATFORM_LABELS else ""
+        rows, _ = search_news(a.get("q", "").strip()[:80], platform, a.get("source", "")[:80], 1, n, kind=kind,
+                              language=a.get("language", "")[:5], by_date=True, personal=False, muted=False)
+        theme = a.get("theme") if a.get("theme") in ("light", "dark") else ""
+        page = {k: v for k, v in {"kind": kind if kind != "news" else "", "platform": platform,
+                                  "source": a.get("source", ""), "q": a.get("q", "")}.items() if v}
+        resp = make_response(render_template(
+            "embed_news.html", rows=rows, theme=theme, kind=kind, title=a.get("title", "").strip()[:60] or
+            " · ".join(x for x in (EMBED_KINDS[kind] if kind != "news" else "Amiga news", PLATFORM_LABELS.get(platform, ""),
+                                   a.get("source", "")) if x),
+            more=request.host_url.rstrip("/") + url_for("news_page", **page)))
+        resp.headers["Cache-Control"] = "public, max-age=900"
+        return resp
+
+    @app.route("/badge.svg")
+    def badge():
+        """A badge for a site or a README: "search the Amiga world" by default, "listed on" with ?style=listed."""
+        right = "listed" if request.args.get("style") == "listed" else "search the Amiga world"
+        body = render_template("badge.svg", right=right, right_w=46 if right == "listed" else 138)
+        return app.response_class(body, content_type="image/svg+xml; charset=utf-8",
+                                  headers={"Cache-Control": "public, max-age=86400"})
+
+    @app.route("/opensearch.xml")
+    def opensearch():
+        """Lets a browser add Amigadex to its search engines (the address bar then searches here)."""
+        body = render_template("opensearch.xml", base=request.host_url.rstrip("/"))
+        return app.response_class(body, content_type="application/opensearchdescription+xml; charset=utf-8",
+                                  headers={"Cache-Control": "public, max-age=86400"})
+
     @app.route("/bot")
     def bot_page():
         return render_template("bot.html")
@@ -1461,7 +1524,8 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         "login": "sign in", "github_callback": "sign in done", "logout": "sign out", "news_feed": "news feed",
         "projects_feed": "projects feed", "sites_feed": "sites feed", "health_feed": "health feed",
         "api_check": "API check", "api_news": "API news", "api_projects": "API projects", "api_similar": "API similar",
-        "api_sites": "API sites", "api_status": "API status", "api_web": "API web", "api_run": "API run (crawl)"}
+        "api_sites": "API sites", "embed_page": "link and embed page", "embed_news": "news widget on another site",
+        "badge": "badge shown on another site", "opensearch": "added to a browser's search bar", "api_status": "API status", "api_web": "API web", "api_run": "API run (crawl)"}
 
     def size_report():
         try:
@@ -1681,7 +1745,9 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
     @app.route("/api/news")
     def api_news():
         a = request.args
-        rows, total = search_news(a.get("q", ""), a.get("platform", ""), a.get("source", ""), page_arg())
+        kind = a.get("kind") if a.get("kind") in NEWS_KINDS else "news"
+        rows, total = search_news(a.get("q", ""), a.get("platform", ""), a.get("source", ""), page_arg(), kind=kind,
+                                  language=a.get("language", ""), personal=False)   # the same for every caller
         return jsonify(total=total, items=as_dicts(rows))
 
     @app.route("/api/projects")

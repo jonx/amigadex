@@ -40,6 +40,12 @@
     <button>Not an Amiga project: remove</button> <span class="hint">It stays out until its next push.</span>
   </form>
   {% endif %}
+  {% set page_url = request.host_url.rstrip('/') ~ url_for('project_page', pid=p.id) %}
+  <details class="readme-badge"><summary>Badge for your README</summary>
+    <p><img src="{{ url_for('badge', style='listed') }}" alt="Listed on Amigadex"> links to this page. Markdown:</p>
+    <pre>[![Listed on Amigadex]({{ request.host_url.rstrip('/') }}/badge.svg?style=listed)]({{ page_url }})</pre>
+    <p class="hint">More ways to link here: <a href="{{ url_for('embed_page') }}">link to us, embed</a>.</p>
+  </details>
 </article>
 
 {% if similar %}

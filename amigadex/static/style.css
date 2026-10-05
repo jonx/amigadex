@@ -269,3 +269,23 @@ td.fail, td.ok { overflow-wrap: anywhere; }
 .capacity .pt circle { fill: var(--blue); stroke: var(--panel); stroke-width: 2; }
 .capacity .pt circle.hit { fill: transparent; stroke: none; }
 .capacity .pt:hover circle:not(.hit) { r: 6; }
+
+/* Link to us, embed */
+.embed-page .toc { margin: 0 0 8px; }
+.embed-page section { margin-top: 28px; }
+.snippet { position: relative; }
+.snippet pre { white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 76px; margin: 8px 0; }
+.snippet .copy { position: absolute; top: 8px; right: 8px; }
+.preview { margin: 10px 0; }
+.search-demo { display: flex; gap: 8px; max-width: 420px; }
+.search-demo input { flex: 1; }
+.widget-builder { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 12px 0; }
+.widget-builder label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.widget-builder select, .widget-builder input { width: auto; }
+.widget-preview { display: grid; grid-template-columns: 360px 1fr; gap: 16px; align-items: start; }
+.widget-preview iframe { width: 100%; height: 460px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+@media (max-width: 760px) { .widget-preview { grid-template-columns: 1fr; } }
+.readme-badge { margin-top: 16px; }
+.readme-badge pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+table.links td:first-child { overflow-wrap: anywhere; }
+table.links code { background: none; padding: 0; }
