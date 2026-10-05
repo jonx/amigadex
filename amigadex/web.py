@@ -106,17 +106,22 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         from itsdangerous import URLSafeTimedSerializer
         return URLSafeTimedSerializer(app.config["SECRET_KEY"], salt=MOVE_SALT)
 
+    def own_url_here():
+        """The own domain, in the scheme of this request: plain HTTP stays plain HTTP, for the Amiga browsers that
+        cannot speak today's TLS (IBrowse, AWeb, Voyager, NetSurf on a 68k)."""
+        return f"{request.scheme}://{canonical_host}"
+
     @app.before_request
     def to_own_domain():
         if not canonical_host or request.host == canonical_host or request.endpoint in REDIRECT_EXEMPT:
             return None
-        target = own_url + request.full_path.rstrip("?")
+        target = own_url_here() + request.full_path.rstrip("?")
         if request.method not in ("GET", "HEAD"):
             return redirect(target, 308)              # keeps the method and the body
         raw = request.cookies.get(PIN_COOKIE, "")
         if raw and decode_prefs(raw):                 # their settings come along (302: per visitor, never cached)
             token = move_signer().dumps(raw)
-            return redirect(own_url + url_for("move_settings", d=token, next=request.full_path.rstrip("?")), 302)
+            return redirect(own_url_here() + url_for("move_settings", d=token, next=request.full_path.rstrip("?")), 302)
         return redirect(target, 301)
 
     @app.route("/move-settings")
@@ -803,8 +808,9 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
             save_prefs(user["login"], p, persist=changed)
         raw = encode_prefs(p)
         if len(raw) <= COOKIE_MAX:
+            # Secure over HTTPS; over plain HTTP (old Amiga browsers) a Secure cookie would never come back
             response.set_cookie(PIN_COOKIE, raw, max_age=365 * 86400, samesite="Lax",
-                                httponly=True, secure=app.config["SESSION_COOKIE_SECURE"])
+                                httponly=True, secure=app.config["SESSION_COOKIE_SECURE"] and request.is_secure)
         return response
 
     def fits_in_cookie(p):

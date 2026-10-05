@@ -61,7 +61,7 @@ if [ -z "$thumb" ]; then
 fi
 echo "Certificate $thumb found, binding it to $domain..."
 az webapp config ssl bind -g "$rg" -n "$app" --certificate-thumbprint "$thumb" --ssl-type SNI -o none
-az webapp update -g "$rg" -n "$app" --https-only true -o none
+# HTTPS Only stays off: Amiga browsers that cannot speak today's TLS still reach the site over plain HTTP.
 
 echo "https://$domain/ is served by $app. Last steps:"
 echo "  1. GitHub OAuth app (Settings > Developer settings > OAuth Apps): callback URL ="

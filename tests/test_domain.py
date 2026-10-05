@@ -62,3 +62,17 @@ def test_a_forged_or_foreign_move_changes_nothing(app):
     assert r.status_code == 302 and r.location.endswith("/news") and not c.get_cookie("amigadex")
     r = c.get("/move-settings?d=x&next=//evil.example/", base_url=NEW)
     assert r.location.endswith("/") and "evil" not in r.location
+
+
+def test_plain_http_stays_plain_http_for_old_amiga_browsers(app):
+    """IBrowse or AWeb on a 68k cannot do today's TLS: http is served, and redirects keep the scheme."""
+    c = app.test_client()
+    r = c.get("/news", base_url="http://amigadex.example")
+    assert r.status_code == 200                                                # the own domain, over http: served
+    r = c.get("/news", base_url="http://amigadex.azurewebsites.net")
+    assert r.status_code == 301 and r.location == "http://amigadex.example/news"
+    r = c.get("/news", base_url="http://www.amigadex.example")
+    assert r.location == "http://amigadex.example/news"
+    c.post("/pin", data={"kind": "src", "value": "Sample"}, base_url="http://amigadex.example")
+    assert "Secure" not in c.post("/pin", data={"kind": "src", "value": "Other"},
+                                  base_url="http://amigadex.example").headers.get("Set-Cookie", "")

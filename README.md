@@ -181,8 +181,8 @@ set up. Once the domain is bought:
 1. `sh infra/azure-domain.sh amigadex.org` prints the DNS records to create
    at the registrar (an A record and a TXT `asuid` record for a bare domain,
    a CNAME and a TXT for a subdomain). Run it again once DNS answers: it adds
-   the domain to the app, creates Azure's free managed certificate, binds
-   it and turns on HTTPS only.
+   the domain to the app, creates Azure's free managed certificate and binds
+   it (the portal's Custom domains > Add binding does the same).
 2. In the GitHub OAuth app, set the callback URL to
    `https://amigadex.org/auth/github/callback`.
 3. Set `AMIGADEX_PUBLIC_URL=https://amigadex.org` in the app settings.
@@ -198,6 +198,12 @@ and find their settings, which are kept on the server. Feeds, the widget,
 badges, OpenSearch and the canonical link of every page use the new address,
 and the crawler's user agent names it (`AmigadexBot/0.1 (+https://amigadex.org/bot)`).
 `POST /api/run` (the crawl workflow) and static files are not redirected.
+
+Plain HTTP stays open, on purpose: Amiga browsers (IBrowse, AWeb, Voyager,
+NetSurf on a 68k) often cannot speak today's TLS. Leave "HTTPS Only" off in
+the App Service; a redirect keeps the scheme it came with (http stays http),
+and the "Your index" cookie is marked Secure only over HTTPS, so it works over
+HTTP too. Signing in with GitHub needs HTTPS.
 
 ## Linking to Amigadex, embedding it
 
