@@ -1,0 +1,45 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+#
+# Put Amigadex on its own domain, with a free certificate managed by Azure. Run it twice, from a machine where
+# `az login` has been done:
+#
+#   sh infra/azure-domain.sh <domain> [<web app>] [<resource group>]
+#
+# 1st run: prints the DNS records to create at the registrar, and stops if Azure cannot see them yet.
+# 2nd run (once DNS answers): adds the domain to the app, creates the certificate and binds it.
+# Then set AMIGADEX_PUBLIC_URL (see the last lines it prints): only then does the old address redirect.
+set -eu
+domain=${1:?usage: sh infra/azure-domain.sh <domain> [<web app>] [<resource group>]}
+app=${2:-amigadex}
+rg=${3:-rg-aros}
+
+verify=$(az webapp show -g "$rg" -n "$app" --query customDomainVerificationId -o tsv)
+ip=$(python3 -c "import socket; print(socket.gethostbyname('$app.azurewebsites.net'))" 2>/dev/null || echo '<the IP of $app.azurewebsites.net>')
+dots=$(printf '%s' "$domain" | tr -cd '.' | wc -c)
+
+echo "DNS records for $domain:"
+if [ "$dots" -ge 2 ]; then                       # a subdomain (www.amigadex.org, amigadex.example.org): a CNAME
+    sub=${domain%%.*}
+    echo "  CNAME  $sub         $app.azurewebsites.net"
+    echo "  TXT    asuid.$sub   $verify"
+else                                             # the bare domain (amigadex.org): an A record
+    echo "  A      @             $ip"
+    echo "  TXT    asuid         $verify"
+    echo "  (and, for www.$domain, also: CNAME www $app.azurewebsites.net and TXT asuid.www $verify)"
+fi
+
+if ! az webapp config hostname add -g "$rg" --webapp-name "$app" --hostname "$domain" -o none 2>/dev/null; then
+    echo "Azure cannot verify $domain yet: create the records above, wait for DNS, then run this again."
+    exit 1
+fi
+echo "$domain added to $app. Creating the managed certificate (a few minutes)..."
+thumb=$(az webapp config ssl create -g "$rg" -n "$app" --hostname "$domain" --query thumbprint -o tsv)
+az webapp config ssl bind -g "$rg" -n "$app" --certificate-thumbprint "$thumb" --ssl-type SNI -o none
+az webapp update -g "$rg" -n "$app" --https-only true -o none
+
+echo "https://$domain/ is served by $app. Last steps:"
+echo "  1. GitHub OAuth app (Settings > Developer settings > OAuth Apps): callback URL ="
+echo "       https://$domain/auth/github/callback"
+echo "  2. az webapp config appsettings set -g $rg -n $app --settings AMIGADEX_PUBLIC_URL=https://$domain"
+echo "     From then on every other address redirects to https://$domain, and visitors' 'Your index' cookie comes along."

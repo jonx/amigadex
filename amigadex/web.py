@@ -10,7 +10,7 @@ import threading
 import time
 import zlib
 from datetime import datetime, timedelta, timezone
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from flask import Flask, abort, g, jsonify, make_response, redirect, render_template, request, session, url_for
 from markupsafe import Markup, escape
@@ -84,6 +84,52 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         except Exception:
             app.logger.exception("error while logging an error")
         return "Internal Server Error (recorded on /sources)", 500
+
+    # ------------------------------------------------------- own domain
+    #
+    # With AMIGADEX_PUBLIC_URL set (the own domain, once it answers), a request on any other host (the
+    # azurewebsites.net address, old links, feed readers) is sent there. A visitor's "Your index" lives in a cookie
+    # of the old host, which the new one cannot read: it travels with the redirect, signed and short-lived, and the
+    # new host adds it to what it has. Nothing is deleted on the old host, so nothing can be lost on the way.
+
+    own_url = (os.environ.get("AMIGADEX_PUBLIC_URL") or "").rstrip("/")
+    canonical_host = urlsplit(own_url).netloc
+    MOVE_SALT, MOVE_MAX_AGE = "amigadex-move-settings", 600
+    REDIRECT_EXEMPT = ("api_run", "static")       # GitHub posts crawl requests; Azure probes the default host
+
+    def public_base():
+        """The site's address for links that leave the page (feeds, widgets, badges): the own domain when set."""
+        return own_url if canonical_host else request.host_url.rstrip("/")
+
+    def move_signer():
+        from itsdangerous import URLSafeTimedSerializer
+        return URLSafeTimedSerializer(app.config["SECRET_KEY"], salt=MOVE_SALT)
+
+    @app.before_request
+    def to_own_domain():
+        if not canonical_host or request.host == canonical_host or request.endpoint in REDIRECT_EXEMPT:
+            return None
+        target = own_url + request.full_path.rstrip("?")
+        if request.method not in ("GET", "HEAD"):
+            return redirect(target, 308)              # keeps the method and the body
+        raw = request.cookies.get(PIN_COOKIE, "")
+        if raw and decode_prefs(raw):                 # their settings come along (302: per visitor, never cached)
+            token = move_signer().dumps(raw)
+            return redirect(own_url + url_for("move_settings", d=token, next=request.full_path.rstrip("?")), 302)
+        return redirect(target, 301)
+
+    @app.route("/move-settings")
+    def move_settings():
+        """The other end of the move: add the settings signed by the old host to this host's, then go on."""
+        from itsdangerous import BadSignature
+        nxt = request.args.get("next", "/")
+        if not nxt.startswith("/") or nxt.startswith("//") or nxt.startswith("/\\"):
+            nxt = "/"
+        try:
+            moved = clean_prefs(decode_prefs(move_signer().loads(request.args.get("d", ""), max_age=MOVE_MAX_AGE)))
+        except (BadSignature, TypeError, ValueError):
+            return redirect(nxt)                      # a forged or stale link changes nothing
+        return with_prefs(redirect(nxt), merge_prefs(prefs(), moved))
 
     # ------------------------------------------------------------- usage
     #
@@ -283,7 +329,8 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
 
     @app.context_processor
     def globals_():
-        return {"PLATFORM_LABELS": PLATFORM_LABELS, "CATEGORIES": [c for c, _ in tagging.CATEGORIES] + ["other"]}
+        return {"PLATFORM_LABELS": PLATFORM_LABELS, "CATEGORIES": [c for c, _ in tagging.CATEGORIES] + ["other"],
+                "public_base": public_base}
 
     # ------------------------------------------------------------ queries
 
@@ -1235,7 +1282,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
 
     @app.route("/feeds")
     def feeds_page():
-        return render_template("feeds.html", base=request.host_url.rstrip("/"))
+        return render_template("feeds.html", base=public_base())
 
     # ------------------------------------------------------- link and embed
     #
@@ -1259,7 +1306,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
 
     @app.route("/embed")
     def embed_page():
-        return render_template("embed.html", base=request.host_url.rstrip("/"), kinds=EMBED_KINDS,
+        return render_template("embed.html", base=public_base(), kinds=EMBED_KINDS,
                                platforms=PLATFORM_LABELS)
 
     @app.route("/embed/news")
@@ -1281,7 +1328,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
             "embed_news.html", rows=rows, theme=theme, kind=kind, title=a.get("title", "").strip()[:60] or
             " · ".join(x for x in (EMBED_KINDS[kind] if kind != "news" else "Amiga news", PLATFORM_LABELS.get(platform, ""),
                                    a.get("source", "")) if x),
-            more=request.host_url.rstrip("/") + url_for("news_page", **page)))
+            more=public_base() + url_for("news_page", **page)))
         resp.headers["Cache-Control"] = "public, max-age=900"
         return resp
 
@@ -1296,7 +1343,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
     @app.route("/opensearch.xml")
     def opensearch():
         """Lets a browser add Amigadex to its search engines (the address bar then searches here)."""
-        body = render_template("opensearch.xml", base=request.host_url.rstrip("/"))
+        body = render_template("opensearch.xml", base=public_base())
         return app.response_class(body, content_type="application/opensearchdescription+xml; charset=utf-8",
                                   headers={"Cache-Control": "public, max-age=86400"})
 
@@ -1451,7 +1498,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
     def health_feed():
         """One entry per source that keeps failing (a new one when it breaks again) and one when the crawl stalls:
         subscribe in a feed reader to hear about it without watching /sources."""
-        h, base = health(), request.host_url.rstrip("/")
+        h, base = health(), public_base()
         entries = [{"id": f"amigadex:failing:{f['kind']}:{f['source']}:{f['since']}",
                     "title": f"{f['source']} ({f['kind']}) fails: {f['streak']} runs in a row",
                     "link": f"{base}{url_for('sources_page')}#failing", "updated": f["last"],
@@ -1713,7 +1760,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
                     "summary": n["summary"], "author": n["source"],
                     "categories": [PLATFORM_LABELS.get(t, t) for t in n["platforms"].split()]} for n in rows]
         return feed_response("news", fmt, f"Amigadex news{': ' + what if what else ''}",
-                             request.host_url.rstrip("/") + url_for("news_page", **{k: v for k, v in a.items() if v}),
+                             public_base() + url_for("news_page", **{k: v for k, v in a.items() if v}),
                              entries, "Amiga news from every site, in one feed. Filter with ?q=, ?platform=, ?source=, ?mute=.")
 
     @app.route("/projects.<any(atom, rss):fmt>")
@@ -1730,7 +1777,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
                     "author": p["full_name"].split("/")[0],
                     "categories": [p["category"]] + [PLATFORM_LABELS.get(t, t) for t in p["platforms"].split()]} for p in rows]
         return feed_response("projects", fmt, f"Amigadex projects: {what}",
-                             request.host_url.rstrip("/") + url_for("projects_page", **{k: v for k, v in a.items() if v}),
+                             public_base() + url_for("projects_page", **{k: v for k, v in a.items() if v}),
                              entries, "Open source Amiga projects found on the forges. Filter with ?q=, ?platform=, ?category=, ?sort=new|recent.")
 
     @app.route("/sites.<any(atom, rss):fmt>")
@@ -1744,7 +1791,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
                     "categories": ([s["kind"]] if s["kind"] else []) + [PLATFORM_LABELS.get(t, t) for t in s["platforms"].split()]}
                    for s in rows]
         return feed_response("sites", fmt, f"Amigadex: newly found community sites{': ' + what if what else ''}",
-                             request.host_url.rstrip("/") + url_for("sites_page", sort="new", **{k: v for k, v in a.items() if v}),
+                             public_base() + url_for("sites_page", sort="new", **{k: v for k, v in a.items() if v}),
                              entries, "Amiga websites the crawler discovered, newest first. Filter with ?kind=, ?platform=.")
 
     # ----------------------------------------------------------------- API

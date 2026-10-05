@@ -24,13 +24,13 @@ from urllib.robotparser import RobotFileParser
 
 import requests
 
-from . import tagging
+from . import BOT_URL, tagging
 from .db import log_error
 from .news import now_iso
 from .repos import RELEVANT_RE
 
 BOT_NAME = "AmigadexBot"
-USER_AGENT = f"{BOT_NAME}/0.1 (+https://amigadex.com/bot)"
+USER_AGENT = f"{BOT_NAME}/0.1 (+{BOT_URL})"
 PAGE_TEXT_CHARS = 20000
 MAX_BYTES = 1_000_000
 

@@ -19,6 +19,8 @@ Amigadex is a search engine for the Amiga world (Flask + SQLite), deployed on Az
 - Signed in, they live in the `user_prefs` table **and** in `<store>.user_prefs.json`, written at every change and
   restored at startup (`db.restore_prefs_mirror`). Keep both paths when touching settings code.
 - A dated copy of the database and the settings mirror is kept daily in `<store>.backups/` (`db.daily_backup`).
+- Moving to another host (`AMIGADEX_PUBLIC_URL`) carries the cookie along (`/move-settings`, signed); never
+  redirect a visitor who has the cookie without it.
 - Schema changes are additive (`db._migrate`): add columns and tables, never drop or rename what holds user data.
 - `user_prefs`, `submissions` and `usage` are written by the web process; the crawl copies the working database back to
   the store (`db.sync_back`). Anything that rebuilds or replaces the database must keep those tables.

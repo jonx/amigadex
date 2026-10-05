@@ -28,7 +28,7 @@
 </style>
 </head>
 <body>
-<header><strong>{{ title }}</strong><a href="{{ request.host_url }}">Amigadex</a></header>
+<header><strong>{{ title }}</strong><a href="{{ public_base() }}/">Amigadex</a></header>
 <ul>
 {% for n in rows %}
   <li><a href="{{ n.url }}" rel="noopener">{{ n.title }}</a>

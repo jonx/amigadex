@@ -8,10 +8,10 @@ from datetime import datetime, timezone
 import feedparser
 import requests
 
-from . import db, tagging
+from . import BOT_URL, db, tagging
 from .db import log_error
 
-USER_AGENT = "AmigadexBot/0.1 (+https://amigadex.com/bot)"
+USER_AGENT = f"AmigadexBot/0.1 (+{BOT_URL})"
 _TAG_RE = re.compile(r"<[^>]+>")
 _WS_RE = re.compile(r"\s+")
 _BOARD_PREFIX = re.compile(r"^[^•]{1,40} • ")                    # phpBB feeds: "Board name • Title"

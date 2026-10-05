@@ -61,7 +61,8 @@ jobs:
           # A cold start extracts the build and can take over a minute: a
           # timed-out curl is one more attempt, not a failure of the step.
           for i in 1 2 3 4 5 6 7 8; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 "https://$app.azurewebsites.net/" || true)
+            # -L: once AMIGADEX_PUBLIC_URL is set, this address redirects to the own domain
+            code=$(curl -sL -o /dev/null -w '%{http_code}' --max-time 60 "https://$app.azurewebsites.net/" || true)
             [ "$code" = 200 ] && { echo "up: $code"; exit 0; }
             echo "attempt $i: $code"; sleep 20
           done

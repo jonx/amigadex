@@ -153,12 +153,39 @@ put in the GitHub repository (the publish profile as the secret
 | `SCM_DO_BUILD_DURING_DEPLOYMENT` | `true` | Oryx builds the virtualenv on deploy |
 | `WEBSITES_ENABLE_APP_SERVICE_STORAGE` | `true` | mounts the persistent `/home` share that holds the database |
 | `AMIGADEX_CRAWL_HOURS` | `3` | crawl interval of the in-process scheduler; unset or `0` disables it |
+| `AMIGADEX_PUBLIC_URL` | unset | the own domain, once it answers (`https://amigadex.org`): see "Own domain" |
 | `GITHUB_TOKEN` | optional | read-only token, 30 searches a minute instead of 10 |
 | `OPENAI_API_KEY` | optional | turns on search by meaning; a few cents for the whole index, then only new or changed items. `AMIGADEX_EMBED_MAX_PER_RUN` (6000) caps one crawl |
 
 Errors of the crawl and of the site are kept with their traceback and shown
 at the bottom of `/sources`, so nobody needs the container log to see what
 broke. The container log has them too.
+
+## Own domain
+
+Everything is ready for a domain of its own; nothing changes until it is
+set up. Once the domain is bought:
+
+1. `sh infra/azure-domain.sh amigadex.org` prints the DNS records to create
+   at the registrar (an A record and a TXT `asuid` record for a bare domain,
+   a CNAME and a TXT for a subdomain). Run it again once DNS answers: it adds
+   the domain to the app, creates Azure's free managed certificate, binds
+   it and turns on HTTPS only.
+2. In the GitHub OAuth app, set the callback URL to
+   `https://amigadex.org/auth/github/callback`.
+3. Set `AMIGADEX_PUBLIC_URL=https://amigadex.org` in the app settings.
+
+From then on, a request on any other host (the azurewebsites.net address,
+old links, feed readers, badges in READMEs) is redirected there: 301 for a
+plain GET, 308 for a form. A visitor's "Your index" lives in a cookie of the
+old host that the new one cannot read, so a visitor who has one is sent
+through `/move-settings` with it, signed with the site's secret and valid
+ten minutes; the new host adds it to whatever it already has, and nothing is
+deleted on the old one. Signed-in visitors sign in again on the new address
+and find their settings, which are kept on the server. Feeds, the widget,
+badges, OpenSearch and the canonical link of every page use the new address,
+and the crawler's user agent names it (`AmigadexBot/0.1 (+https://amigadex.org/bot)`).
+`POST /api/run` (the crawl workflow) and static files are not redirected.
 
 ## Linking to Amigadex, embedding it
 
