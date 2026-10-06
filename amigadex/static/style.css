@@ -3,11 +3,13 @@
   --bg: #f4f5f7; --panel: #ffffff; --text: #1d2330; --muted: #5b6475; --line: #dde1e8;
   --blue: #0055aa; --blue-dark: #003f80; --orange: #ff8800; --ok: #1a7f37; --fail: #b42318;
   --orange-text: #b35500;   /* the orange for text on the light page: 4.6:1, readable */
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%235b6475' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --radius: 6px;
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #11151c; --panel: #1a202a; --text: #e6e9ef; --muted: #9aa3b2; --line: #2a3240;
-          --blue: #4d8fdb; --blue-dark: #0b2f57; --ok: #56c271; --fail: #ff7b72; --orange-text: #ff9a2e; }
+          --blue: #4d8fdb; --blue-dark: #0b2f57; --ok: #56c271; --fail: #ff7b72; --orange-text: #ff9a2e;
+          --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%239aa3b2' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text);
@@ -74,8 +76,12 @@ button:hover, .button:hover { filter: brightness(1.08); text-decoration: none; }
 
 .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 16px; }
 .filters input[name=q] { flex: 1 1 200px; }
+.filters select { min-width: 0; max-width: 240px; text-overflow: ellipsis; }
 input, select, textarea { font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius);
                           background: var(--panel); color: var(--text); }
+/* A select draws its own chevron, as far from the right edge as the text is from the left one */
+select { appearance: none; -webkit-appearance: none; padding: 6px 36px 6px 12px; background-image: var(--chevron);
+         background-repeat: no-repeat; background-position: right 12px center; background-size: 12px 8px; }
 .check { display: grid; gap: 12px; max-width: 720px; margin-bottom: 24px; }
 .check label { display: grid; gap: 4px; font-weight: 600; }
 .check label input, .check textarea { font-weight: 400; }
@@ -167,7 +173,7 @@ button.alt:hover { background: var(--orange); color: #111; }
 #reading .reading-links li { padding: 3px 0; border: 0; }
 #reading .account-note { margin: 0; padding-top: 10px; border-top: 1px solid var(--line); }
 .per-source { display: inline-flex; align-items: center; gap: 6px; }
-.per-source select { padding: 3px 6px; font-size: .9rem; width: auto; }
+.per-source select { padding: 3px 28px 3px 8px; background-position: right 8px center; font-size: .9rem; width: auto; }
 .windows a.on { color: var(--text); font-weight: 600; }
 .unread { color: var(--orange); font-size: .75em; vertical-align: .1em; }
 button.small { padding: 4px 10px; font-size: .85rem; }
