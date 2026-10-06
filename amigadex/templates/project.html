@@ -11,13 +11,13 @@
     {% if p.fork_of %}<dt>Port of</dt><dd><a href="https://github.com/{{ p.fork_of }}" rel="noopener">{{ p.fork_of }}</a>,
       with {{ p.ahead }} commit{{ 's' if p.ahead != 1 }} of its own</dd>{% endif %}
     <dt>Platforms</dt><dd>{{ platform_tags(p.platforms, 'projects') or '—' }}</dd>
-    <dt>Kind</dt><dd>{{ p.category }}</dd>
+    <dt>Kind</dt><dd><a href="{{ url_for('projects_page', category=p.category) }}" title="Every {{ p.category }} project">{{ p.category }}</a></dd>
     <dt>Language</dt><dd>{{ p.language or '—' }}</dd>
     <dt>License</dt><dd>{{ p.license or '—' }}</dd>
     <dt>Stars / forks</dt><dd>{{ p.stars }} / {{ p.forks }}</dd>
     <dt>Created</dt><dd>{{ p.created | ago }}</dd>
     <dt>Last push</dt><dd>{{ p.pushed | ago }}{% if p.archived %} · archived{% endif %}</dd>
-    {% if p.topics %}<dt>Topics</dt><dd>{% for t in p.topics.split() %}<code>{{ t }}</code> {% endfor %}</dd>{% endif %}
+    {% if p.topics %}<dt>Topics</dt><dd>{% for t in p.topics.split() %}<a class="word" href="{{ url_for('search', q=t) }}" title="Everything about {{ t }}"><code>{{ t }}</code></a> {% endfor %}</dd>{% endif %}
   </dl>
   {% if relatives %}
   <section>

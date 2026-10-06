@@ -425,7 +425,7 @@ def test_news_kinds_titles_and_summaries(conn):
     news.store(conn, rows + [row])
     c = create_app(conn.execute("PRAGMA database_list").fetchone()["file"]).test_client()
     assert b"Amiga Future 182" in c.get("/news").data and b"MorphOS 3.20" not in c.get("/news").data
-    assert b"MorphOS 3.20" in c.get("/news?kind=releases").data and b"release</span>" in c.get("/news?kind=releases").data
+    assert b"MorphOS 3.20" in c.get("/news?kind=releases").data and b"release</a>" in c.get("/news?kind=releases").data
     assert b"MorphOS 3.20" in c.get("/news?kind=all").data
     import feedparser
     assert len(feedparser.parse(c.get("/news.atom?kind=releases").data).entries) == 3

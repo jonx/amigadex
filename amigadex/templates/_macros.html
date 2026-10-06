@@ -33,7 +33,7 @@
   {% if n.kind == 'discussions' %}{% set board, words = n.summary | forum_parts %}{% endif %}
   <div class="meta"><a class="source-link" href="{{ filter_url('news', 'source', n.source, n.kind) }}" title="Show only {{ n.source }}">{{ n.source }}</a>{% if board %} · {{ board }}{% endif %} {{ pin_button('src', n.source, 'source') }}
     · {{ ((n.published or n.fetched) | ago_precise) if n.kind == 'discussions' else ((n.published or n.fetched) | ago) }}
-    {%- if n.kind == 'releases' %} <span class="tag">release</span>{% elif n.kind == 'discussions' %} <span class="tag">forum</span>{% endif %} {{ platform_tags(n.platforms, 'news', n.kind) }}
+    {%- if n.kind == 'releases' %} <a class="tag" href="{{ filter_url('news', 'kind', 'releases', 'releases') }}" title="Show only releases">release</a>{% elif n.kind == 'discussions' %} <a class="tag" href="{{ filter_url('news', 'kind', 'discussions', 'discussions') }}" title="Show only forum threads">forum</a>{% endif %} {{ platform_tags(n.platforms, 'news', n.kind) }}
     {%- if user and user.admin %} · <form method="post" action="{{ url_for('admin_delete_news', nid=n.id) }}" class="inline"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="link" title="Delete this item from the index">delete</button></form>{% endif %}</div>
   {% if n.kind == 'discussions' %}{% if words %}<p class="excerpt">{{ words }}</p>{% endif %}
   {% elif n.summary %}<p>{{ n.summary | truncate(260) }}</p>{% endif %}
@@ -50,13 +50,13 @@
   </div>
   {% if p.description %}<p>{{ p.description | truncate(220) }}</p>{% endif %}
   <div class="meta">
-    ★ {{ p.stars }} · {{ p.language or 'n/a' }} · {{ p.category }} · pushed {{ p.pushed | ago }}
+    ★ {{ p.stars }} · {{ p.language or 'n/a' }} · <a class="facet" href="{{ filter_url('projects', 'category', p.category) }}" title="Show only {{ p.category }}">{{ p.category }}</a> · pushed {{ p.pushed | ago }}
     {%- if p.fork_of %} · port of {{ p.fork_of }}{% endif %}
     {% if p.archived %}· <strong>archived</strong>{% endif %}
     {% if p.overlap_count %}· <a href="{{ url_for('project_page', pid=p.id) }}#similar">{{ p.overlap_count }} similar</a>{% endif %}
     {{ platform_tags(p.platforms, 'projects') }}
   </div>
-  {% if shared %}<div class="shared">Shared: {% for w in shared %}<code>{{ w }}</code> {% endfor %}</div>{% endif %}
+  {% if shared %}<div class="shared">Shared: {% for w in shared %}<a class="word" href="{{ url_for('search', q=w) }}" title="Search for {{ w }}"><code>{{ w }}</code></a> {% endfor %}</div>{% endif %}
 </li>
 {%- endmacro %}
 
@@ -84,7 +84,7 @@
 <li class="site{% if s.status == 'dead' %} archived{% endif %}">
   <div class="head">
     <a class="title" href="{{ url_for('site_page', sid=s.id) }}">{{ s.title or s.host }}</a>
-    {% if s.kind %}<span class="forge">{{ s.kind }}</span>{% endif %} {{ pin_button('site', s.id, 'site', compact=True) }}
+    {% if s.kind %}<a class="forge facet-badge" href="{{ filter_url('sites', 'kind', s.kind) }}" title="Show only the {{ s.kind }} sites">{{ s.kind }}</a>{% endif %} {{ pin_button('site', s.id, 'site', compact=True) }}
   </div>
   <div class="url"><a href="{{ s.home }}" rel="noopener">{{ s.host }}</a></div>
   {% if s.description %}<p>{{ s.description | truncate(200) }}</p>{% endif %}

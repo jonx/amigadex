@@ -241,6 +241,14 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         query_cache[text] = vec
         return vec
 
+    @app.template_filter("num")
+    def num(value):
+        """5407 -> "5,407": counts read at a glance."""
+        try:
+            return f"{int(value):,}"
+        except (TypeError, ValueError):
+            return value
+
     @app.template_filter("ago")
     def ago(iso):
         if not iso:

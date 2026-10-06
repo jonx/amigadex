@@ -3,8 +3,12 @@
 {% block body %}
 <section class="hero">
   <h1>Everything happening in the Amiga world, in one search.</h1>
-  <p>{{ stats.news }} news items from {{ stats.sources }} sources · <a href="{{ url_for('news_page', kind='releases') }}">{{ stats.releases }} releases</a> · <a href="{{ url_for('news_page', kind='discussions') }}">{{ stats.discussions }} forum threads</a> · {{ stats.projects }} open source projects ·
-     {{ stats.sites }} community sites ({{ stats.pages }} pages) · <a href="{{ url_for('overlaps_page') }}">{{ families }} families of look-alike projects</a> ·
+  <p><a href="{{ url_for('news_page') }}">{{ stats.news | num }} news items</a> from <a href="{{ url_for('sources_page') }}">{{ stats.sources }} sources</a>
+     · <a href="{{ url_for('news_page', kind='releases') }}">{{ stats.releases | num }} releases</a>
+     · <a href="{{ url_for('news_page', kind='discussions') }}">{{ stats.discussions | num }} forum threads</a>
+     · <a href="{{ url_for('projects_page') }}">{{ stats.projects | num }} open source projects</a>
+     · <a href="{{ url_for('sites_page') }}">{{ stats.sites | num }} community sites</a> (<a href="{{ url_for('web_page') }}">{{ stats.pages | num }} pages</a>)
+     · <a href="{{ url_for('overlaps_page') }}">{{ families | num }} families of look-alike projects</a> ·
      <a class="accent-link" href="{{ url_for('bot_page') }}#pace">where is the rest?</a></p>
 </section>
 <section class="door one">

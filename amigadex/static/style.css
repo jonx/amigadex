@@ -335,3 +335,10 @@ a.tag { text-decoration: none; }
 a.tag:hover { text-decoration: underline; filter: brightness(.95); }
 a.source-link { color: inherit; text-decoration: none; border-bottom: 1px dotted currentColor; }
 a.source-link:hover { color: var(--blue); border-bottom-style: solid; }
+a.facet { color: inherit; border-bottom: 1px dotted currentColor; }
+a.facet:hover { color: var(--blue); text-decoration: none; border-bottom-style: solid; }
+a.facet-badge { text-decoration: none; }
+a.facet-badge:hover { text-decoration: underline; }
+a.word { text-decoration: none; }
+a.word code { color: var(--blue); }
+a.word:hover code { text-decoration: underline; }

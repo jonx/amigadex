@@ -61,3 +61,15 @@ def test_source_names_and_platform_badges_are_filters(filled, monkeypatch):
     home = c.get("/").data.decode()
     assert 'href="/news?source=amiga-news.de&amp;kind=news"' in home                          # elsewhere: the list, filtered
     assert 'href="/projects?platform=' in c.get("/projects").data.decode()
+
+
+def test_counts_and_keywords_lead_to_their_list(filled, monkeypatch):
+    c = client_for(filled, monkeypatch)
+    home = c.get("/").data.decode()
+    for target in ('href="/news"', 'href="/sources"', 'href="/projects"', 'href="/sites"', 'href="/web"', 'href="/overlaps"'):
+        assert target in home.split('class="hero"')[1].split("</section>")[0]
+    projects = c.get("/projects").data.decode()
+    assert 'class="facet" href="/projects?category=' in projects               # a project's kind filters the list
+    pid = filled.execute("SELECT id FROM projects WHERE topics != '' LIMIT 1").fetchone()
+    if pid:
+        assert 'class="word" href="/search?q=' in c.get(f"/projects/{pid[0]}").data.decode()
