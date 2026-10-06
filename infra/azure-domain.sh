@@ -48,15 +48,18 @@ thumb=$(cert_of)
 if [ -z "$thumb" ]; then
     echo "Creating the managed certificate (a few minutes)..."
     az webapp config ssl create -g "$rg" -n "$app" --hostname "$domain" -o none 2>/dev/null || true
-    for i in $(seq 1 40); do
+    for i in $(seq 1 12); do
         thumb=$(cert_of)
         [ -n "$thumb" ] && break
         sleep 15
     done
 fi
 if [ -z "$thumb" ]; then
-    echo "No certificate for $domain after 10 minutes. Azure may still be making it: run this again in a while,"
-    echo "or look in the portal (App Service > Certificates > Managed certificates)."
+    # Some subscriptions do not list managed certificates through the API at all (seen with amigadex.com): the
+    # portal binds them in two clicks once Azure has made them, usually within a few minutes.
+    echo "The certificate for $domain could not be read back from here. In the portal: App Service $app >"
+    echo "Custom domains > $domain > Add binding > the managed certificate for $domain, SNI SSL > Add."
+    echo "(Certificates > Managed certificates shows when it is ready.)"
     exit 1
 fi
 echo "Certificate $thumb found, binding it to $domain..."
