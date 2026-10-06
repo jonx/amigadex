@@ -28,7 +28,7 @@
     {{ pin_button('src', grp.source, 'source', back=url_for('my_page') ~ '#' ~ anchor) }}
     <a class="more" href="{{ url_for('news_page', kind=kind, source=grp.source, sort='newest') }}" title="Everything from {{ grp.source }}, newest first">{% if grp.total > grp['items']|length %}{{ grp.total - grp['items']|length }} more →{% else %}all →{% endif %}</a></h3>
   <ul class="plain digest">{% for n in grp["items"] %}
-    {% set unread = window and (n.published or n.fetched) > unread_since %}
+    {% set unread = window and (n.arrived or n.published or n.fetched) > unread_since %}
     <li>{% if unread %}<span class="unread" title="Unread: newer than your last “Mark all as read”">●</span> {% endif %}<a href="{{ n.url }}" rel="noopener">{{ n.title }}</a>
         <span class="desc">{{ ((n.published or n.fetched) | ago_precise) if kind == 'discussions' else ((n.published or n.fetched) | ago) }}{% if n.platforms %} · {{ platform_tags(n.platforms) }}{% endif %}</span></li>
   {% endfor %}</ul>

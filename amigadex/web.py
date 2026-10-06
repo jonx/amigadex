@@ -986,6 +986,15 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
     # push the quieter ones (AROSWorld, PPA) off the page. Each source says how many more it has.
     DIGEST_PER_SOURCE = {"": 6, "discussions": 8, "releases": 4}
 
+    # When an item reached the reader, for "unread" and the time windows: the moment Amigadex first saw it, or its
+    # date when that is later (a forum thread with a new reply). A site can publish an item hours after the date it
+    # carries (amiga-news.de's English feed dates a story from the German original): by its date alone it would
+    # already count as read. Items far older than their first sight (a new source's back catalogue) keep their date.
+    ARRIVED = """(CASE WHEN COALESCE(n.published, '') = '' THEN n.fetched
+                       WHEN n.published >= n.fetched THEN n.published
+                       WHEN julianday(n.fetched) - julianday(n.published) > 2 THEN n.published
+                       ELSE n.fetched END)"""
+
     def reading_window(p, now):
         """Where "unread" starts: the moment of the last "Mark all as read", and nothing else. Coming back, reloading
         or looking at "last 24 h" never moves it. Before the first "Mark all as read": the week before the first visit."""
@@ -1025,7 +1034,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         full count in `total`.
         Nothing pinned: every source, which makes a useful first page. Releases: only from pinned sources."""
         params = {"since": since, "kind": kind, "per": p.get("per") or DIGEST_PER_SOURCE.get(kind, 6)}
-        where = ["n.kind = :kind", "COALESCE(n.published, n.fetched) > :since"]
+        where = ["n.kind = :kind", f"{ARRIVED} > :since"]
         either = []
         if p["src"]:
             either.append("n.source IN (" + ",".join(f":s{i}" for i in range(len(p["src"]))) + ")")
@@ -1037,7 +1046,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
             where.append("(" + " OR ".join(either) + ")")
         where += personal_where(params)
         rows = conn().execute(
-            f"""SELECT * FROM (SELECT n.*, ROW_NUMBER() OVER (PARTITION BY n.source
+            f"""SELECT * FROM (SELECT n.*, {ARRIVED} AS arrived, ROW_NUMBER() OVER (PARTITION BY n.source
                                                              ORDER BY COALESCE(n.published, n.fetched) DESC) AS rank_in_source,
                                       COUNT(*) OVER (PARTITION BY n.source) AS source_total
                                FROM news n WHERE {' AND '.join(where)})
@@ -1084,7 +1093,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
             return {"q": q, "news": [], "n_news": 0, "projects": [], "n_projects": 0}
         params = {"q": fq, "since": since}
         where = ["n.id IN (SELECT rowid FROM news_fts WHERE news_fts MATCH :q)",
-                 "COALESCE(n.published, n.fetched) > :since"] + personal_where(params)
+                 f"{ARRIVED} > :since"] + personal_where(params)
         sql_where = " AND ".join(where)
         n_news = conn().execute(f"SELECT COUNT(*) FROM news n WHERE {sql_where}", params).fetchone()[0]
         news_rows = conn().execute(f"""SELECT n.* FROM news n WHERE {sql_where}
@@ -1140,7 +1149,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         if p["mute"]:
             params = {"since": since, "mute": mute_query(p["mute"])}
             muted_today = conn().execute(
-                """SELECT COUNT(*) FROM news n WHERE COALESCE(n.published, n.fetched) > :since
+                f"""SELECT COUNT(*) FROM news n WHERE {ARRIVED} > :since
                    AND n.id IN (SELECT rowid FROM news_fts WHERE news_fts MATCH :mute)""", params).fetchone()[0]
         feed_args = [("source", x) for x in p["src"]] + [("platform", x) for x in p["pf"]] + [("mute", x) for x in p["mute"]]
         if p["src"] and p["pf"]:
@@ -1411,13 +1420,36 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         muted = 0
         if prefs()["mute"] and not unmuted and not g.get("by_meaning"):
             muted = search_news(*query, 1, 1, kind=kind, language=a.get("language", ""), muted=False)[1] - total
-        sources = [r[0] for r in conn().execute("SELECT DISTINCT source FROM news WHERE kind = ? ORDER BY source",
+        sources = [r[0] for r in conn().execute("SELECT DISTINCT source FROM news WHERE kind = ? ORDER BY source COLLATE NOCASE",
                                                  ({"releases": "releases", "discussions": "discussions"}.get(kind, ""),))]
-        languages = [r[0] for r in conn().execute("SELECT DISTINCT language FROM news WHERE language != '' ORDER BY language")]
+        languages = sorted((r[0] for r in conn().execute("SELECT DISTINCT language FROM news WHERE language != ''")),
+                           key=lambda code: LANGUAGE_NAMES.get(code, code).lower())
         return render_template("news.html", rows=rows, total=total, page=page, pages=-(-total // PAGE),
                                sources=sources, languages=languages, args=a, by_meaning=g.get("by_meaning"), kind=kind,
                                muted=muted, unmuted=unmuted, sort="newest" if newest else "relevance",
-                               sorts={"relevance": "most relevant", "newest": "newest"})
+                               sorts={"relevance": "most relevant", "newest": "newest"},
+                               source_card=source_info(a.get("source")) if a.get("source") else None,
+                               language_names=LANGUAGE_NAMES)
+
+    def source_info(name):
+        """What a reader wants to know about one news source: where it comes from, how long Amigadex has read it,
+        what arrived lately, and the last reads of its feed (answers "did it work at 7 this morning?")."""
+        cfg = next((s for s in config_news_feeds() + submit.feed_sources(conn()) if s.get("name") == name), None)
+        stats = conn().execute(
+            f"""SELECT COUNT(*) AS items, MIN(fetched) AS first, MAX({ARRIVED}) AS last_arrived,
+                       SUM({ARRIVED} > :week) AS week FROM news n WHERE source = :name""",
+            {"name": name, "week": (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()}).fetchone()
+        if not cfg and not stats["items"]:
+            return None
+        latest = conn().execute(f"SELECT title, url, {ARRIVED} AS arrived FROM news n WHERE source = ? ORDER BY arrived DESC LIMIT 1",
+                                (name,)).fetchone()
+        runs = conn().execute("""SELECT started, ok, items, message FROM crawl_log WHERE kind = 'news' AND source = ?
+                                 ORDER BY started DESC, id DESC LIMIT 8""", (name,)).fetchall()
+        minutes = scheduler.news_minutes_from_env()
+        return {"name": name, "site": (cfg or {}).get("site", ""), "feed": (cfg or {}).get("feed", ""),
+                "language": (cfg or {}).get("language", ""), "kind": (cfg or {}).get("kind", ""),
+                "many_feeds": len((cfg or {}).get("feed_ids", [])), "stats": stats, "latest": latest, "runs": runs,
+                "every": ("every hour" if minutes == 60 else f"every {minutes:g} minutes") if minutes > 0 else ""}
 
     @app.route("/projects")
     def projects_page():

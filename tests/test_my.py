@@ -444,3 +444,37 @@ def test_links_per_source_is_a_setting(filled, monkeypatch):
     set_prefs(c, src=["Sample"])                                      # an older cookie, without the setting
     assert cookie(c).get("per") is None and threads().count("EAB thread") == 0
     assert 'value="0" selected' in c.get("/my").data.decode()
+
+
+def test_an_item_that_appears_late_is_still_unread(filled, monkeypatch):
+    """amiga-news.de's English feed dates a story from the German original, hours before it appears: what a
+    reader has not seen yet must count as unread, whatever date it carries."""
+    from datetime import datetime, timedelta, timezone
+    now = datetime.now(timezone.utc)
+    news.store(filled, [{"source": "amiga-news.de", "url": "https://amiga-news.de/late", "title": "Tetris variant: Kestrel 1.4",
+                         "published": (now - timedelta(hours=14)).isoformat(), "kind": "", "summary": "",
+                         "language": "en", "platforms": ""}])
+    filled.commit()
+    c = client_for(filled, monkeypatch)
+    set_prefs(c, seen=(now - timedelta(hours=2)).isoformat())       # marked read two hours ago, before it arrived
+    assert "Tetris variant: Kestrel 1.4" in c.get("/my").data.decode()
+    page = c.get("/my?since=24h").data.decode()
+    item = page.split("Tetris variant")[0].rsplit("<li>", 1)[1]
+    assert 'class="unread"' in item                                   # and flagged unread in a time window
+
+
+def test_news_page_tells_about_the_chosen_source(filled, monkeypatch):
+    news.store(filled, [{"source": "amiga-news.de", "url": "https://amiga-news.de/a", "title": "Lower case first",
+                         "published": "2026-10-01T10:00:00+00:00", "kind": "", "summary": "", "language": "en",
+                         "platforms": ""}])
+    filled.execute("INSERT INTO crawl_log (kind, source, started, ok, items, message) VALUES "
+                   "('news', 'amiga-news.de', '2026-10-06T05:42:00+00:00', 1, 3, '30 items, 3 new')")
+    filled.commit()
+    c = client_for(filled, monkeypatch)
+    page = c.get("/news").data.decode()
+    options = page.split('name="source"')[1].split("</select>")[0]
+    assert options.index("amiga-news.de") < options.index("Sample")    # sorted without regard to case
+    card = c.get("/news?source=amiga-news.de").data.decode().split('class="source-card"')[1].split("</section>")[0]
+    assert "In the index since" in card and "30 items, 3 new" in card
+    assert "Feed read" in card and "every hour" in card and "Lower case first" in card
+    assert 'class="source-card"' not in c.get("/news").data.decode()

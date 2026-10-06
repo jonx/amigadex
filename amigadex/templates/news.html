@@ -20,13 +20,35 @@
     {% for s in sources %}<option {{ 'selected' if args.get('source') == s }}>{{ s }}</option>{% endfor %}
   </select>
   <select name="language"><option value="">Any language</option>
-    {% for l in languages %}<option value="{{ l }}" {{ 'selected' if args.get('language') == l }}>{{ {'en': 'English', 'de': 'Deutsch', 'fr': 'Français', 'cs': 'Čeština', 'pl': 'Polski', 'it': 'Italiano', 'es': 'Español'}.get(l, l) }}</option>{% endfor %}
+    {% for l in languages %}<option value="{{ l }}" {{ 'selected' if args.get('language') == l }}>{{ language_names.get(l, l) }}</option>{% endfor %}
   </select>
   <button>Apply</button>
 </form>
-{% if args.get('platform') or args.get('source') %}<p class="hint">
-  {% if args.get('platform') %}{{ PLATFORM_LABELS.get(args.get('platform'), args.get('platform')) }}: {{ pin_button('pf', args.get('platform'), 'platform') }}{% endif %}
-  {% if args.get('source') %}{{ args.get('source') }}: {{ pin_button('src', args.get('source'), 'source') }}{% endif %}</p>{% endif %}
+{% if args.get('platform') %}<p class="hint">{{ PLATFORM_LABELS.get(args.get('platform'), args.get('platform')) }}: {{ pin_button('pf', args.get('platform'), 'platform') }}</p>{% endif %}
+{% if source_card %}{% set c = source_card %}
+<section class="source-card">
+  <div class="source-card-head">
+    <h2>{{ c.name }}</h2> {{ pin_button('src', c.name, 'source') }}
+    {% if c.site %}<a href="{{ c.site }}" rel="noopener">site ↗</a>{% endif %}
+    {% if c.feed %}<a href="{{ c.feed }}" rel="noopener nofollow">feed ↗</a>{% endif %}
+    {% if c.language %}<span class="desc">{{ language_names.get(c.language, c.language) }}</span>{% endif %}
+  </div>
+  <dl class="source-facts">
+    <dt>In the index since</dt><dd>{{ c.stats.first | day if c.stats.first else '—' }} · {{ c.stats.items }} items, {{ c.stats.week or 0 }} this week</dd>
+    <dt>Last new item</dt><dd>{% if c.latest %}{{ c.latest.arrived | ago_precise }}: <a href="{{ c.latest.url }}" rel="noopener">{{ c.latest.title | truncate(70) }}</a>{% else %}none yet{% endif %}</dd>
+    <dt>Feed read</dt><dd>{{ c.every }}{% if c.many_feeds %} ({{ c.many_feeds }} feeds, one per forum){% endif %}{% if c.runs %}, last {{ c.runs[0].started | ago_precise }}:
+      <span class="{{ 'ok' if c.runs[0].ok else 'fail' }}">{{ c.runs[0].message }}</span>{% endif %}</dd>
+  </dl>
+  {% if c.runs|length > 1 %}
+  <details><summary>Last {{ c.runs|length }} reads</summary>
+    <table class="runs"><tbody>{% for r in c.runs %}
+      <tr><td title="{{ r.started }}">{{ r.started[:16] | replace('T', ' ') }} UTC</td><td class="{{ 'ok' if r.ok else 'fail' }} error-text">{{ r.message }}</td></tr>
+    {% endfor %}</tbody></table>
+  </details>{% endif %}
+  <p class="hint">A site may put an item in its feed hours after the date it shows (a translation, a moderated post):
+    Amigadex counts it as new from the moment it appears.</p>
+</section>
+{% endif %}
 {% if kind == 'discussions' %}<p class="hint">The threads with the latest replies on the community forums, one line per thread. Amigadex shows the title
   and a few words so you know where the conversation is; the conversation itself is on the forum.</p>{% endif %}
 {% if args.get('q') %}<p class="hint">{{ follow_button(args.get('q')) }}</p>

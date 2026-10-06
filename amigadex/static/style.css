@@ -312,3 +312,14 @@ table.links code { background: none; padding: 0; }
 .message-actions .button { font-size: .85rem; padding: 4px 12px; font-weight: 600; }
 
 a.accent-link { color: var(--orange-text); font-weight: 600; }
+
+/* /news?source=: what Amigadex knows about one source */
+.source-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; margin: 4px 0 16px; }
+.source-card-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
+.source-card-head h2 { margin: 0; font-size: 1.15rem; }
+.source-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 10px 0 6px; }
+.source-facts dt { color: var(--muted); }
+.source-facts dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 600px) { .source-facts { grid-template-columns: 1fr; } .source-facts dd { margin-bottom: 6px; } }
+.source-card table.runs td { padding: 3px 8px; font-size: .9rem; }
+.source-card .hint { margin: 8px 0 0; }
