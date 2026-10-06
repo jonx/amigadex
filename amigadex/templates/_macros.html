@@ -1,5 +1,8 @@
-{% macro platform_tags(value) -%}
-  {% for p in (value or '').split() %}<span class="tag tag-{{ p }}">{{ PLATFORM_LABELS.get(p, p) }}</span>{% endfor %}
+{# Platform badges. With `link` ('news', 'projects' or 'sites') each one is a filter: a click shows that platform only
+   (on the news page, on top of the filters already chosen; a click on the active one removes it). #}
+{% macro platform_tags(value, link=None, kind='') -%}
+  {% for p in (value or '').split() %}{% if link %}<a class="tag tag-{{ p }}" href="{{ filter_url(link, 'platform', p, kind) }}"
+     title="Show only {{ PLATFORM_LABELS.get(p, p) }}">{{ PLATFORM_LABELS.get(p, p) }}</a>{% else %}<span class="tag tag-{{ p }}">{{ PLATFORM_LABELS.get(p, p) }}</span>{% endif %}{% endfor %}
 {%- endmacro %}
 
 {% macro pin_button(kind, value, what, back=None, compact=False) -%}
@@ -28,9 +31,9 @@
 <li class="news{{ ' thread' if n.kind == 'discussions' }}">
   <a class="title" href="{{ n.url }}" rel="noopener">{{ n.title }}</a>
   {% if n.kind == 'discussions' %}{% set board, words = n.summary | forum_parts %}{% endif %}
-  <div class="meta">{{ n.source }}{% if board %} · {{ board }}{% endif %} {{ pin_button('src', n.source, 'source') }}
+  <div class="meta"><a class="source-link" href="{{ filter_url('news', 'source', n.source, n.kind) }}" title="Show only {{ n.source }}">{{ n.source }}</a>{% if board %} · {{ board }}{% endif %} {{ pin_button('src', n.source, 'source') }}
     · {{ ((n.published or n.fetched) | ago_precise) if n.kind == 'discussions' else ((n.published or n.fetched) | ago) }}
-    {%- if n.kind == 'releases' %} <span class="tag">release</span>{% elif n.kind == 'discussions' %} <span class="tag">forum</span>{% endif %} {{ platform_tags(n.platforms) }}
+    {%- if n.kind == 'releases' %} <span class="tag">release</span>{% elif n.kind == 'discussions' %} <span class="tag">forum</span>{% endif %} {{ platform_tags(n.platforms, 'news', n.kind) }}
     {%- if user and user.admin %} · <form method="post" action="{{ url_for('admin_delete_news', nid=n.id) }}" class="inline"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="link" title="Delete this item from the index">delete</button></form>{% endif %}</div>
   {% if n.kind == 'discussions' %}{% if words %}<p class="excerpt">{{ words }}</p>{% endif %}
   {% elif n.summary %}<p>{{ n.summary | truncate(260) }}</p>{% endif %}
@@ -51,7 +54,7 @@
     {%- if p.fork_of %} · port of {{ p.fork_of }}{% endif %}
     {% if p.archived %}· <strong>archived</strong>{% endif %}
     {% if p.overlap_count %}· <a href="{{ url_for('project_page', pid=p.id) }}#similar">{{ p.overlap_count }} similar</a>{% endif %}
-    {{ platform_tags(p.platforms) }}
+    {{ platform_tags(p.platforms, 'projects') }}
   </div>
   {% if shared %}<div class="shared">Shared: {% for w in shared %}<code>{{ w }}</code> {% endfor %}</div>{% endif %}
 </li>
@@ -88,7 +91,7 @@
   <div class="meta">
     {% if s.pages %}{{ s.pages }} page{{ 's' if s.pages != 1 }} indexed{% elif not s.last_crawled %}indexing to come{% else %}no page indexed{% endif %}{% if s.inbound %} · linked from {{ s.inbound }} site{{ 's' if s.inbound > 1 }}{% endif %}
     · {% if s.status == 'dead' %}<strong>not answering</strong> since {{ s.last_ok | ago or 'ever' }}{% else %}seen {{ s.last_ok | ago }}{% endif %}
-    {{ platform_tags(s.platforms) }}
+    {{ platform_tags(s.platforms, 'sites') }}
   </div>
 </li>
 {%- endmacro %}

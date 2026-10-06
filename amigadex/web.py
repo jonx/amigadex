@@ -333,9 +333,28 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         """FTS snippets come from crawled pages: escape them, then turn the match markers into <mark>."""
         return Markup(str(escape(text or "")).replace("\x02", "<mark>").replace("\x03", "</mark>"))
 
+    FILTER_PAGES = {"news": "news_page", "projects": "projects_page", "sites": "sites_page"}
+
+    def filter_url(page, key, value, kind=""):
+        """A badge or a source name as a filter. On its own list page it adds to the filters already chosen (a click
+        on the active one removes it); elsewhere it opens that list filtered, for the item's kind of news."""
+        endpoint = FILTER_PAGES[page]
+        if request.endpoint == endpoint:
+            args = {k: v for k, v in request.args.items() if k != "page" and v}
+            if args.get(key) == value:
+                args.pop(key)
+            else:
+                args[key] = value
+        else:
+            args = {key: value}
+            if page == "news":
+                args["kind"] = {"releases": "releases", "discussions": "discussions"}.get(kind or "", "news")
+        return url_for(endpoint, **args)
+
     @app.context_processor
     def globals_():
         return {"PLATFORM_LABELS": PLATFORM_LABELS, "CATEGORIES": [c for c, _ in tagging.CATEGORIES] + ["other"],
+                "filter_url": filter_url,
                 "public_base": public_base, "new_messages": lambda: contact.count_new(conn()) if auth.is_admin() else 0}
 
     # ------------------------------------------------------------ queries

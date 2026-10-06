@@ -323,3 +323,9 @@ a.accent-link { color: var(--orange-text); font-weight: 600; }
 @media (max-width: 600px) { .source-facts { grid-template-columns: 1fr; } .source-facts dd { margin-bottom: 6px; } }
 .source-card table.runs td { padding: 3px 8px; font-size: .9rem; }
 .source-card .hint { margin: 8px 0 0; }
+
+/* Source names and platform badges are filters */
+a.tag { text-decoration: none; }
+a.tag:hover { text-decoration: underline; filter: brightness(.95); }
+a.source-link { color: inherit; text-decoration: none; border-bottom: 1px dotted currentColor; }
+a.source-link:hover { color: var(--blue); border-bottom-style: solid; }

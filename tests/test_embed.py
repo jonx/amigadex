@@ -44,3 +44,20 @@ def test_where_is_the_rest(filled, monkeypatch):
     assert 'href="/bot#pace">Where is the rest?' in c.get("/news").data.decode()      # in every page's footer
     page = c.get("/bot").data.decode()
     assert 'id="pace"' in page and "pages per visit" in page and "Submit it" in page
+
+
+def test_source_names_and_platform_badges_are_filters(filled, monkeypatch):
+    from amigadex import news as _news
+    _news.store(filled, [{"source": "amiga-news.de", "url": "https://amiga-news.de/x", "title": "AmiVision 1.0",
+                          "published": "2026-10-05T16:00:00+00:00", "kind": "", "summary": "", "language": "en",
+                          "platforms": "amigaos3"}])
+    filled.commit()
+    c = client_for(filled, monkeypatch)
+    page = c.get("/news?kind=news&language=en&page=1").data.decode()
+    assert 'href="/news?kind=news&amp;language=en&amp;source=amiga-news.de"' in page        # added to the filters
+    assert 'href="/news?kind=news&amp;language=en&amp;platform=amigaos3"' in page
+    page = c.get("/news?kind=news&platform=amigaos3").data.decode()
+    assert 'href="/news?kind=news"' in page                                                    # the active one: removed
+    home = c.get("/").data.decode()
+    assert 'href="/news?source=amiga-news.de&amp;kind=news"' in home                          # elsewhere: the list, filtered
+    assert 'href="/projects?platform=' in c.get("/projects").data.decode()

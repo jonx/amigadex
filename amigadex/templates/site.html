@@ -8,7 +8,7 @@
   <p><a class="button" href="{{ site.home }}" rel="noopener">Visit {{ site.host }}</a> {{ pin_button('site', site.id, 'site') }}</p>
   <dl>
     <dt>Status</dt><dd>{% if site.status == 'dead' %}<strong>Not answering</strong>, last seen {{ site.last_ok | ago or 'never' }}{% if site.last_error %} ({{ site.last_error }}){% endif %}{% else %}Online, checked {{ site.last_ok | ago }}{% endif %}</dd>
-    <dt>Platforms</dt><dd>{{ platform_tags(site.platforms) or '—' }}</dd>
+    <dt>Platforms</dt><dd>{{ platform_tags(site.platforms, 'sites') or '—' }}</dd>
     <dt>Pages indexed</dt><dd>{% if site.pages %}{{ site.pages }}{% elif not site.last_crawled %}None yet: the crawler has not visited this site, it comes with a later refresh{% else %}None{% endif %}</dd>
     <dt>Found</dt><dd>{{ site.first_seen | ago }},
       {% if via %}through a link on <a href="{{ url_for('site_page', sid=via.id) }}">{{ via.title or via.host }}</a>

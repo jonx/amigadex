@@ -35,7 +35,7 @@
     <li>
       <a class="title" href="{{ n.url }}" rel="noopener">{{ n.title }}</a>
       <div class="meta"><a href="{{ url_for('news_page', kind='discussions', source=n.source) }}">{{ n.source | replace(' forum', '') }}</a>{% if board %} · {{ board }}{% endif %}
-        · {{ (n.published or n.fetched) | ago_precise }} {{ platform_tags(n.platforms) }}</div>
+        · {{ (n.published or n.fetched) | ago_precise }} {{ platform_tags(n.platforms, 'news', n.kind) }}</div>
       {% if words %}<p class="excerpt">{{ words }}</p>{% endif %}
     </li>
   {% endfor %}</ul>

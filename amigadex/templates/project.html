@@ -10,7 +10,7 @@
   <dl>
     {% if p.fork_of %}<dt>Port of</dt><dd><a href="https://github.com/{{ p.fork_of }}" rel="noopener">{{ p.fork_of }}</a>,
       with {{ p.ahead }} commit{{ 's' if p.ahead != 1 }} of its own</dd>{% endif %}
-    <dt>Platforms</dt><dd>{{ platform_tags(p.platforms) or '—' }}</dd>
+    <dt>Platforms</dt><dd>{{ platform_tags(p.platforms, 'projects') or '—' }}</dd>
     <dt>Kind</dt><dd>{{ p.category }}</dd>
     <dt>Language</dt><dd>{{ p.language or '—' }}</dd>
     <dt>License</dt><dd>{{ p.license or '—' }}</dd>

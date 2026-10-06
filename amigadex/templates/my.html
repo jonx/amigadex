@@ -30,7 +30,7 @@
   <ul class="plain digest">{% for n in grp["items"] %}
     {% set unread = window and (n.arrived or n.published or n.fetched) > unread_since %}
     <li>{% if unread %}<span class="unread" title="Unread: newer than your last “Mark all as read”">●</span> {% endif %}<a href="{{ n.url }}" rel="noopener">{{ n.title }}</a>
-        <span class="desc">{{ ((n.published or n.fetched) | ago_precise) if kind == 'discussions' else ((n.published or n.fetched) | ago) }}{% if n.platforms %} · {{ platform_tags(n.platforms) }}{% endif %}</span></li>
+        <span class="desc">{{ ((n.published or n.fetched) | ago_precise) if kind == 'discussions' else ((n.published or n.fetched) | ago) }}{% if n.platforms %} · {{ platform_tags(n.platforms, 'news', n.kind) }}{% endif %}</span></li>
   {% endfor %}</ul>
 </div>
 {% endfor %}
