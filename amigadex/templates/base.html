@@ -75,6 +75,16 @@
     {% if r.running %}refreshing now{% elif r.next %}next in {{ r.next | duration }}{% else %}next in a few minutes{% endif %}.</span>{% endif %}
 </footer>
 <script>
+  // A link to another site (a news item, a forum thread, a repository) opens in a new tab: the reader keeps their
+  // place on Amigadex. Links within the site, mail links and downloads stay as they are.
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest && e.target.closest("a[href]");
+    if (!a || a.target || !/^https?:$/.test(a.protocol) || a.host === location.host) return;
+    a.target = "_blank";
+    if (!/\bnoopener\b/.test(a.rel)) a.rel = (a.rel + " noopener").trim();
+  });
+</script>
+<script>
   // A link marked data-keep-scroll (the sort links) opens its page where the reader was, not at the top.
   (function () {
     var KEY = "amigadex-keep-scroll";
