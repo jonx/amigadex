@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS news (
     published   TEXT,               -- ISO 8601, UTC
     fetched     TEXT NOT NULL,
     platforms   TEXT NOT NULL DEFAULT '',  -- space-separated tags
-    kind        TEXT NOT NULL DEFAULT '',  -- '' for news, 'releases' for upload feeds (Aminet, WHDLoad...)
+    kind        TEXT NOT NULL DEFAULT '',  -- '' for news, 'blogs', 'discussions', 'releases' for upload feeds (Aminet...)
     weight      REAL NOT NULL DEFAULT 1    -- the source's importance (config), lifts the item in search and digests
 );
 CREATE INDEX IF NOT EXISTS news_published ON news(published DESC);
@@ -340,6 +340,9 @@ def _migrate(conn):
         conn.commit()
     if "weight" not in cols:
         conn.execute("ALTER TABLE news ADD COLUMN weight REAL NOT NULL DEFAULT 1")
+        conn.commit()
+    if "image" not in cols:         # the picture of a blog post, shown on /blogs
+        conn.execute("ALTER TABLE news ADD COLUMN image TEXT NOT NULL DEFAULT ''")
         conn.commit()
 
 

@@ -33,7 +33,7 @@
   {% if n.kind == 'discussions' %}{% set board, words = n.summary | forum_parts %}{% endif %}
   <div class="meta"><a class="source-link" href="{{ filter_url('news', 'source', n.source, n.kind) }}" title="Show only {{ n.source }}">{{ n.source }}</a>{% if board %} · {{ board }}{% endif %} {{ pin_button('src', n.source, 'source') }}
     · {{ ((n.published or n.fetched) | ago_precise) if n.kind == 'discussions' else ((n.published or n.fetched) | ago) }}
-    {%- if n.kind == 'releases' %} <a class="tag" href="{{ filter_url('news', 'kind', 'releases', 'releases') }}" title="Show only releases">release</a>{% elif n.kind == 'discussions' %} <a class="tag" href="{{ filter_url('news', 'kind', 'discussions', 'discussions') }}" title="Show only forum threads">forum</a>{% endif %} {{ platform_tags(n.platforms, 'news', n.kind) }}
+    {%- if n.kind == 'releases' %} <a class="tag" href="{{ filter_url('news', 'kind', 'releases', 'releases') }}" title="Show only releases">release</a>{% elif n.kind == 'discussions' %} <a class="tag" href="{{ filter_url('news', 'kind', 'discussions', 'discussions') }}" title="Show only forum threads">forum</a>{% elif n.kind == 'blogs' %} <a class="tag" href="{{ url_for('blogs_page') }}" title="All blog posts">blog</a>{% endif %} {{ platform_tags(n.platforms, 'news', n.kind) }}
     {%- if user and user.admin %} · <form method="post" action="{{ url_for('admin_delete_news', nid=n.id) }}" class="inline"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="link" title="Delete this item from the index">delete</button></form>{% endif %}</div>
   {% if n.kind == 'discussions' %}{% if words %}<p class="excerpt">{{ words }}</p>{% endif %}
   {% elif n.summary %}<p>{{ n.summary | truncate(260) }}</p>{% endif %}

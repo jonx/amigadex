@@ -3,12 +3,13 @@
 {% block title %}News · Amigadex{% endblock %}
 {% block feeds %}<link rel="alternate" type="application/atom+xml" title="Amigadex news{% if args.get('q') or args.get('platform') or args.get('source') %} (this filter){% endif %}" href="{{ url_for('news_feed', fmt='atom', **args) }}">{% endblock %}
 {% block body %}
-<h1>{{ {'releases': 'Releases', 'discussions': 'Discussions'}.get(kind, 'News') }} <span class="count">{{ total }}</span>
+<h1>{{ {'releases': 'Releases', 'discussions': 'Discussions', 'blogs': 'Blog posts'}.get(kind, 'News') }} <span class="count">{{ total }}</span>
   <span class="subscribe">subscribe: <a href="{{ url_for('news_feed', fmt='atom', **args) }}">Atom</a> · <a href="{{ url_for('news_feed', fmt='rss', **args) }}">RSS</a>{% if args.get('q') or args.get('platform') or args.get('source') %} (this filter){% endif %}</span></h1>
 <form class="filters">
   <input name="q" value="{{ args.get('q', '') }}" placeholder="Filter news">
   <select name="kind" aria-label="Kind">
     <option value="news" {{ 'selected' if kind == 'news' }}>News</option>
+    <option value="blogs" {{ 'selected' if kind == 'blogs' }}>Blog posts</option>
     <option value="releases" {{ 'selected' if kind == 'releases' }}>Releases</option>
     <option value="discussions" {{ 'selected' if kind == 'discussions' }}>Forum threads</option>
     <option value="all" {{ 'selected' if kind == 'all' }}>Everything</option>

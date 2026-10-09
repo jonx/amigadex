@@ -359,7 +359,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         else:
             args = {key: value}
             if page == "news":
-                args["kind"] = {"releases": "releases", "discussions": "discussions"}.get(kind or "", "news")
+                args["kind"] = {"releases": "releases", "discussions": "discussions", "blogs": "blogs"}.get(kind or "", "news")
         return url_for(endpoint, **args)
 
     @app.context_processor
@@ -376,7 +376,9 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         except ValueError:
             return 1
 
-    NEWS_KINDS = {"news": "n.kind = ''", "releases": "n.kind = 'releases'", "discussions": "n.kind = 'discussions'", "all": None}
+    NEWS_KINDS = {"news": "n.kind = ''", "releases": "n.kind = 'releases'", "discussions": "n.kind = 'discussions'",
+                  "blogs": "n.kind = 'blogs'", "all": None,
+                  "reading": "n.kind IN ('', 'blogs')"}       # the site search: news and blog posts
 
     def search_news(q="", platform="", source="", page=1, limit=PAGE, kind="news", language="", by_date=False,
                     personal=True, muted=True, mute=(), either=False):
@@ -1138,14 +1140,14 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
 
     def sources_by_kind():
         """Every source, grouped as the digest shows them: news sites, forums, release feeds."""
-        groups = {"": [], "discussions": [], "releases": []}
+        groups = {"": [], "blogs": [], "discussions": [], "releases": []}
         known = set()
         for name, kind in conn().execute("SELECT source, MIN(kind) FROM news GROUP BY source ORDER BY source COLLATE NOCASE"):
             groups.get(kind, groups[""]).append(name)
             known.add(name)
         # a pin must always be visible, to be removable: a source added by hand may have no item of its own yet
         waiting = [x for x in prefs()["src"] if x not in known]
-        return [("News sites", groups[""]), ("Forums", groups["discussions"]), ("Releases", groups["releases"]),
+        return [("News sites", groups[""]), ("Blogs", groups["blogs"]), ("Forums", groups["discussions"]), ("Releases", groups["releases"]),
                 ("Pinned, nothing indexed under this name yet", waiting)]
 
     @app.route("/my")
@@ -1235,7 +1237,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         q = request.args.get("q", "").strip()
         sort = request.args.get("sort") if request.args.get("sort") in SEARCH_SORTS else "relevance"
         newest = sort == "newest"
-        news_rows, news_total = search_news(q, limit=8, by_date=newest) if q else ([], 0)
+        news_rows, news_total = search_news(q, limit=8, by_date=newest, kind="reading") if q else ([], 0)
         proj_rows, proj_total = search_projects(q, sort={"newest": "recent", "stars": "stars"}.get(sort, ""), limit=8) if q else ([], 0)
         web_rows, web_total = search_pages(q, limit=8, newest=newest) if q else ([], 0)
         if q and not (news_total or proj_total or web_total):
@@ -1386,7 +1388,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
     # any site: they answer with CORS "*" and the widget may be framed. None of them reads or sets a cookie.
 
     OPEN_TO_ALL = ("embed_news", "badge", "opensearch", "news_feed", "projects_feed", "sites_feed", "health_feed")
-    EMBED_KINDS = {"news": "News", "discussions": "Forum threads", "releases": "Releases", "all": "Everything"}
+    EMBED_KINDS = {"news": "News", "blogs": "Blog posts", "discussions": "Forum threads", "releases": "Releases", "all": "Everything"}
 
     @app.after_request
     def open_to_other_sites(response):
@@ -1483,7 +1485,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         if prefs()["mute"] and not unmuted and not g.get("by_meaning"):
             muted = search_news(*query, 1, 1, kind=kind, language=a.get("language", ""), muted=False)[1] - total
         sources = [r[0] for r in conn().execute("SELECT DISTINCT source FROM news WHERE kind = ? ORDER BY source COLLATE NOCASE",
-                                                 ({"releases": "releases", "discussions": "discussions"}.get(kind, ""),))]
+                                                 ({"releases": "releases", "discussions": "discussions", "blogs": "blogs"}.get(kind, ""),))]
         languages = sorted((r[0] for r in conn().execute("SELECT DISTINCT language FROM news WHERE language != ''")),
                            key=lambda code: LANGUAGE_NAMES.get(code, code).lower())
         return render_template("news.html", rows=rows, total=total, page=page, pages=-(-total // PAGE),
@@ -1492,6 +1494,20 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
                                sorts={"relevance": "most relevant", "newest": "newest"},
                                source_card=source_info(a.get("source")) if a.get("source") else None,
                                language_names=LANGUAGE_NAMES)
+
+    @app.route("/blogs")
+    def blogs_page():
+        """Blog posts as a blog reader shows them: a picture, the title, the first lines, a link to the post."""
+        a = request.args
+        page = page_arg()
+        rows, total = search_news(a.get("q", "").strip(), "", a.get("source", ""), page, kind="blogs", by_date=True)
+        blogs = conn().execute(
+            """SELECT source, COUNT(*) AS n, MAX(COALESCE(published, fetched)) AS last FROM news WHERE kind = 'blogs'
+               GROUP BY source ORDER BY source COLLATE NOCASE""").fetchall()
+        sites = {s["name"]: s.get("site", "") for s in config_news_feeds() if s.get("kind") == "blogs"}
+        return render_template("blogs.html", rows=rows, total=total, page=page, pages=-(-total // PAGE),
+                               args={k: v for k, v in a.items() if k in ("q", "source")},
+                               blogs=blogs, sites=sites)
 
     def source_info(name):
         """What a reader wants to know about one news source: where it comes from, how long Amigadex has read it,
@@ -1912,7 +1928,8 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         rows, _ = search_news(q, platform, source, 1, FEED_ITEMS, kind=kind, language=a.get("language", ""), personal=False,
                               mute=a.getlist("mute"), either=a.get("either") == "1")
         what = describe([f"“{q}”" if q else "", ", ".join(PLATFORM_LABELS.get(x, x) for x in platform), ", ".join(source), a.get("language", ""),
-                         {"releases": "releases", "discussions": "discussions", "all": "news, releases and discussions"}.get(kind, "")])
+                         {"releases": "releases", "discussions": "discussions", "blogs": "blog posts",
+                          "all": "news, blog posts, releases and discussions"}.get(kind, "")])
         entries = [{"id": n["url"], "title": n["title"], "link": n["url"], "updated": n["published"] or n["fetched"],
                     "summary": n["summary"], "author": n["source"],
                     "categories": [PLATFORM_LABELS.get(t, t) for t in n["platforms"].split()]} for n in rows]

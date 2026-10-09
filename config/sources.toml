@@ -251,6 +251,39 @@ feed = "https://www.reddit.com/r/amiga/.rss"
 language = "en"
 enabled = false   # community posts rather than news; decide if you want them
 
+# ---------------------------------------------------------------- blogs
+# kind = "blogs": shown on /blogs (a picture and the first lines of each post) and in the site search, not in the
+# news list. Checked on 2026-10-09. Tried without success that day: AmigaLove, Lemon Amiga, Vintage is the New Old
+# (403 to bots), blog.amigaos.net and amigagamedev.com (TLS errors), AmigaKit, Apollo, kas1e (no feed).
+
+[[news]]
+name = "Amiga France"
+site = "https://www.amigafrance.com/"
+feed = "https://www.amigafrance.com/feed"
+language = "fr"
+kind = "blogs"
+
+[[news]]
+name = "Retro32"
+site = "https://retro32.com/"
+feed = "https://retro32.com/feed"
+language = "en"
+kind = "blogs"
+
+[[news]]
+name = "Amiga Graphics Archive"
+site = "https://amiga.lychesis.net/"
+feed = "https://amiga.lychesis.net/rss.xml"
+language = "en"
+kind = "blogs"
+
+[[news]]
+name = "Everything Amiga"
+site = "https://www.everythingamiga.com/"
+feed = "https://www.everythingamiga.com/feed"
+language = "en"
+kind = "blogs"   # quiet since 2023, its posts stay worth finding
+
 
 
 # ---------------------------------------------------------------- community web

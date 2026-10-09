@@ -18,7 +18,7 @@
   <button class="x" title="{{ what }} “{{ word }}”" aria-label="{{ what }} {{ word }}">×</button></form></span>
 {%- endmacro %}
 
-{% macro kind_label(n) -%}{{ {'discussions': 'forum', 'releases': 'release'}.get(n.kind, 'news') }}{%- endmacro %}
+{% macro kind_label(n) -%}{{ {'discussions': 'forum', 'releases': 'release', 'blogs': 'blog'}.get(n.kind, 'news') }}{%- endmacro %}
 
 {% macro source_list(groups, kind) -%}
 {% for grp in groups %}

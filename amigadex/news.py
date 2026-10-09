@@ -4,6 +4,7 @@ import html
 import re
 import time
 from datetime import datetime, timezone
+from urllib.parse import urljoin
 
 import feedparser
 import requests
@@ -100,6 +101,59 @@ def feed_title(content):
     return (feedparser.parse(content).feed or {}).get("title", "") or ""
 
 
+_IMG_RE = re.compile(r"""<img\b[^>]*?\bsrc\s*=\s*["']([^"']+)["']""", re.I)
+# WordPress adds "The post <title> appeared first on <blog>." to every summary: it says nothing
+_APPEARED_FIRST = re.compile(r"\s*(The post|L['’]article|Der Beitrag) .{1,400}? (appeared first on|est apparu en premier sur|erschien zuerst auf) [^.]{1,100}\s*\.?\s*$")
+_BLOGGER_THUMB = re.compile(r"/s72(-[\w-]*)?/(?=[^/]+$)")
+_NOT_A_PICTURE = re.compile(r"feedburner|feeds\.wordpress|pixel|gravatar|emoji|smilies|/icons?/|1x1|spacer|\.gif$", re.I)
+
+
+def entry_image(entry, base=""):
+    """The picture a blog reader would show for an entry: its media thumbnail or content, an image enclosure, or the
+    first picture of its text. Only http(s) addresses; tracking pixels, smileys and avatars are skipped."""
+    found = [m.get("url") for m in entry.get("media_thumbnail") or []]
+    found += [m.get("url") for m in entry.get("media_content") or []
+              if (m.get("medium") == "image" or (m.get("type") or "").startswith("image/") or
+                  re.search(r"\.(jpe?g|png|webp)(\?|$)", m.get("url") or "", re.I))]
+    found += [e.get("href") for e in entry.get("enclosures") or [] if (e.get("type") or "").startswith("image/")]
+    for text in [c.get("value", "") for c in entry.get("content") or []] + [entry.get("summary") or ""]:
+        found += _IMG_RE.findall(text)
+    for url in found:
+        url = urljoin(base, html.unescape((url or "").strip()))
+        if url.startswith(("http://", "https://")) and len(url) < 1000 and not _NOT_A_PICTURE.search(url):
+            return _BLOGGER_THUMB.sub("/s640/", url)       # Blogger feeds give a 72-pixel thumbnail
+    return ""
+
+
+_OG_IMAGE_RE = re.compile(r"""<meta\b[^>]*?(?:property|name)\s*=\s*["'](?:og:image|twitter:image)["'][^>]*>""", re.I)
+_CONTENT_RE = re.compile(r"""\bcontent\s*=\s*["']([^"']+)["']""", re.I)
+PAGE_IMAGES_PER_RUN = 10      # posts whose page is read for a picture, per blog and per crawl
+
+
+def page_image(page, base):
+    """The picture a page offers to link previews (og:image, twitter:image), or ""."""
+    for tag in _OG_IMAGE_RE.findall(page[:300_000]):
+        m = _CONTENT_RE.search(tag)
+        url = urljoin(base, html.unescape(m.group(1).strip())) if m else ""
+        if url.startswith(("http://", "https://")) and not _NOT_A_PICTURE.search(url):
+            return url
+    return ""
+
+
+def _page_images(conn, session, rows, sleep):
+    """A blog feed without pictures: read the page of each new post once, for the picture it shows in link previews."""
+    missing = [r for r in rows if not r.get("image")
+               and conn.execute("SELECT 1 FROM news WHERE url = ?", (r["url"],)).fetchone() is None]
+    for r in missing[:PAGE_IMAGES_PER_RUN]:
+        try:
+            resp = session.get(r["url"], timeout=20)
+            if resp.status_code == 200:
+                r["image"] = page_image(resp.text, r["url"])
+        except Exception:                           # no picture is fine: the page shows the blog's initial
+            pass
+        sleep(1)
+
+
 def parse_feed(content, source):
     """Parse feed bytes into news rows. `source` is one [[news]] entry from the config.
 
@@ -124,7 +178,7 @@ def parse_feed(content, source):
         title = _BOARD_PREFIX.sub("", clean_text(entry.get("title"), 300))
         if not url or not title:
             continue
-        summary = clean_text(entry.get("summary") or entry.get("description"))
+        summary = _APPEARED_FIRST.sub("", clean_text(entry.get("summary") or entry.get("description")))
         if len(summary) < MIN_SUMMARY or _EMPTY_SUMMARY.match(summary) or summary.lower() == title.lower():
             summary = ""                                  # says nothing the title does not
         if source.get("kind") == "discussions":
@@ -158,6 +212,7 @@ def parse_feed(content, source):
             "platforms": " ".join(sorted(tags)),
             "kind": source.get("kind", ""),
             "weight": float(source.get("weight", 1)),
+            "image": entry_image(entry, url.strip()) if source.get("kind") not in ("discussions", "releases") else "",
         })
     return rows
 
@@ -190,14 +245,14 @@ def store(conn, rows):
         # A thread with a new reply counts as new again: it is what a reader of forums wants to see.
         new += existing is None or (r.get("kind") == "discussions" and (r.get("published") or "") > (existing[0] or ""))
         conn.execute(
-            """INSERT INTO news (url, title, summary, source, language, published, fetched, platforms, kind, weight)
-               VALUES (:url, :title, :summary, :source, :language, :published, :fetched, :platforms, :kind, :weight)
+            """INSERT INTO news (url, title, summary, source, language, published, fetched, platforms, kind, weight, image)
+               VALUES (:url, :title, :summary, :source, :language, :published, :fetched, :platforms, :kind, :weight, :image)
                ON CONFLICT(url) DO UPDATE SET
                  title=excluded.title, summary=excluded.summary, platforms=excluded.platforms, kind=excluded.kind,
-                 weight=excluded.weight,
+                 weight=excluded.weight, image=CASE WHEN excluded.image != '' THEN excluded.image ELSE news.image END,
                  published=CASE WHEN excluded.kind = 'discussions' THEN MAX(COALESCE(news.published, ''), COALESCE(excluded.published, ''))
                                 ELSE COALESCE(news.published, excluded.published) END""",
-            {"kind": "", "weight": 1.0, **r, "fetched": fetched},
+            {"kind": "", "weight": 1.0, "image": "", **r, "fetched": fetched},
         )
     conn.commit()
     return new
@@ -299,6 +354,8 @@ def crawl(conn, sources, session=None, log=print, sleep=time.sleep):
             rows = parse_feed(resp.content, src) if resp is not None else []
             extra, failed = _more_feeds(session, src, sleep, conn)
             rows = _merge_threads(rows + extra) if src.get("kind") == "discussions" else rows + extra
+            if src.get("kind") == "blogs":
+                _page_images(conn, session, rows, sleep)
             new = store(conn, rows)
             total += new
             msg = (f"{len(rows)} items, {new} new" if rows or resp is not None else "not changed since the last read") + (

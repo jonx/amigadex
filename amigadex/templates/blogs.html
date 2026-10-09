@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "_macros.html" import pager, pin_button, platform_tags with context %}
+{% block title %}Amiga blogs · Amigadex{% endblock %}
+{% block feeds %}<link rel="alternate" type="application/atom+xml" title="Amiga blogs on Amigadex" href="{{ url_for('news_feed', fmt='atom', kind='blogs') }}">{% endblock %}
+{% block body %}
+<h1>Blogs <span class="count">{{ total | num }}</span>
+  <span class="subscribe">subscribe: <a href="{{ url_for('news_feed', fmt='atom', kind='blogs', **args) }}">Atom</a> · <a href="{{ url_for('news_feed', fmt='rss', kind='blogs', **args) }}">RSS</a></span></h1>
+<p class="lead">The latest posts of blogs about the Amiga and its descendants, newest first. Each one opens on its blog.</p>
+<form class="filters">
+  <input name="q" value="{{ args.get('q', '') }}" placeholder="Filter blog posts">
+  <select name="source" aria-label="Blog"><option value="">All blogs</option>
+    {% for b in blogs %}<option {{ 'selected' if args.get('source') == b.source }}>{{ b.source }}</option>{% endfor %}
+  </select>
+  <button>Apply</button>
+</form>
+<div class="blog-layout">
+<ol class="blog-list">
+  {% for n in rows %}
+  <li class="blog-post">
+    <a class="blog-pic{{ ' none' if not n.image }}" href="{{ n.url }}" rel="noopener" tabindex="-1" aria-hidden="true">
+      {%- if n.image %}<img src="{{ n.image }}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add('none');this.remove()">{% endif -%}
+      <span>{{ n.source[:1] }}</span></a>
+    <div class="blog-text">
+      <a class="title" href="{{ n.url }}" rel="noopener">{{ n.title }}</a>
+      <div class="meta"><a class="source-link" href="{{ url_for('blogs_page', source=n.source) }}" title="Show only {{ n.source }}">{{ n.source }}</a> {{ pin_button('src', n.source, 'source') }}
+        · {{ (n.published or n.fetched) | ago }} {{ platform_tags(n.platforms, 'news', n.kind) }}</div>
+      {% if n.summary %}<p>{{ n.summary | truncate(320) }}</p>{% endif %}
+    </div>
+  </li>
+  {% else %}
+  <li class="empty">No blog post {{ 'matches' if args.get('q') else 'yet' }}.</li>
+  {% endfor %}
+</ol>
+<aside class="blog-roll">
+  <h2>The blogs</h2>
+  <ul>{% for b in blogs %}
+    <li><a href="{{ url_for('blogs_page', source=b.source) }}">{{ b.source }}</a>{% if sites.get(b.source) %} <a href="{{ sites[b.source] }}" rel="noopener" title="The blog itself">↗</a>{% endif %}
+      <span class="desc">{{ b.n | num }} posts, last {{ b.last | ago }}</span></li>
+  {% endfor %}</ul>
+  <p class="hint">You write about the Amiga? <a href="{{ url_for('contact_page') }}">Tell us</a> where your feed is.</p>
+</aside>
+</div>
+{{ pager(page, pages, args) }}
+{% endblock %}
