@@ -6,7 +6,7 @@
 {%- endmacro %}
 
 {% macro pin_button(kind, value, what, back=None, compact=False) -%}
-<form method="post" action="{{ url_for('pin') }}" class="inline pin"{% if not back %} data-keep-scroll{% endif %}>
+<form method="post" action="{{ url_for('pin') }}" class="inline pin" data-keep-scroll>
   <input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="value" value="{{ value }}">
   <input type="hidden" name="back" value="{{ back or (request.full_path if request.query_string else request.path) }}">
   {% if compact %}<button class="star {{ 'on' if pinned(kind, value) }}" aria-pressed="{{ 'true' if pinned(kind, value) else 'false' }}"

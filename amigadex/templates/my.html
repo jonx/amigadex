@@ -4,7 +4,7 @@
 {% block feeds %}<link rel="alternate" type="application/atom+xml" title="Your index on Amigadex" href="{{ feed_url }}">{% endblock %}
 
 {% macro chip(kind, value, label) -%}
-<form method="post" action="{{ url_for('pin') }}" class="inline">
+<form method="post" action="{{ url_for('pin') }}" class="inline" data-keep-scroll>
   <input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="value" value="{{ value }}">
   <input type="hidden" name="back" value="{{ url_for('my_page') }}#sources">
   <button class="chip {{ 'on' if pinned(kind, value) }}" aria-pressed="{{ 'true' if pinned(kind, value) else 'false' }}"
@@ -13,7 +13,7 @@
 {%- endmacro %}
 
 {% macro word_chip(action, anchor, word, what) -%}
-<span class="chip on">{{ word }}<form method="post" action="{{ action }}" class="inline">
+<span class="chip on">{{ word }}<form method="post" action="{{ action }}" class="inline" data-keep-scroll>
   <input type="hidden" name="remove" value="{{ word }}"><input type="hidden" name="back" value="{{ url_for('my_page') }}{{ anchor }}">
   <button class="x" title="{{ what }} “{{ word }}”" aria-label="{{ what }} {{ word }}">×</button></form></span>
 {%- endmacro %}
@@ -176,7 +176,7 @@
   <section class="panel" id="follow">
     <h2>Follow a topic</h2>
     <p class="hint">Words to look for in news, forum threads, releases and projects. What is new about each one shows on this page.</p>
-    <form method="post" action="{{ url_for('my_watch') }}" class="mini-form">
+    <form method="post" action="{{ url_for('my_watch') }}" class="mini-form" data-keep-scroll>
       <input type="hidden" name="back" value="{{ url_for('my_page') }}#topics">
       <input name="q" placeholder="PiStorm, MUI, exFAT…" required minlength="2" maxlength="60" aria-label="Topic to follow">
       <button>Follow</button>
@@ -188,7 +188,7 @@
     <h2>Mute words</h2>
     <p class="hint">News, forum threads and releases with these words are hidden everywhere on the site.
       “emul” also hides “emulator”.{% if muted_today %} <strong>{{ muted_today }}</strong> hidden since {{ since | when }}.{% endif %}</p>
-    <form method="post" action="{{ url_for('my_mute') }}" class="mini-form">
+    <form method="post" action="{{ url_for('my_mute') }}" class="mini-form" data-keep-scroll>
       <input type="hidden" name="back" value="{{ url_for('my_page') }}#muted">
       <input name="q" placeholder="A word or a few" required minlength="2" maxlength="40" aria-label="Word to mute">
       <button>Mute</button>

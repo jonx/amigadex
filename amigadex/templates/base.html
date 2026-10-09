@@ -97,12 +97,25 @@
       if (saved && saved.to === location.pathname + location.search && Date.now() - saved.at < 30000) {
         if ("scrollRestoration" in history) history.scrollRestoration = "manual";
         window.scrollTo(0, saved.y);
+        // what was clicked stays where it was on the screen, even when what is above it grew or shrank
+        // (the same pin can be on the page twice: the one nearest to where it was)
+        var same = null, best = Infinity, was = saved.y + saved.top;
+        Array.prototype.forEach.call(document.querySelectorAll("form[data-keep-scroll]"), function (f) {
+          var d = Math.abs(f.getBoundingClientRect().top + window.scrollY - was);
+          if (saved.key && formKey(f) === saved.key && d < best) { same = f; best = d; }
+        });
+        if (same) window.scrollBy(0, same.getBoundingClientRect().top - saved.top);
       }
     } catch (e) { /* no storage: the page simply opens at the top */ }
-    function remember(target) {
+    function formKey(f) {
+      return f.getAttribute("action") + "|" + Array.prototype.map.call(
+        f.querySelectorAll("input[type=hidden]:not([name=back]):not([name=csrf])"), function (i) { return i.name + "=" + i.value; }).join("&");
+    }
+    function remember(target, form) {
       var url = new URL(target, location.href);
       try {
-        sessionStorage.setItem(KEY, JSON.stringify({ to: url.pathname + url.search, y: window.scrollY, at: Date.now() }));
+        sessionStorage.setItem(KEY, JSON.stringify({ to: url.pathname + url.search, y: window.scrollY, at: Date.now(),
+                                                     key: form ? formKey(form) : "", top: form ? form.getBoundingClientRect().top : 0 }));
       } catch (e2) { /* ignore */ }
     }
     document.addEventListener("click", function (e) {
@@ -115,7 +128,9 @@
       var f = e.target;
       if (!f.hasAttribute || !f.hasAttribute("data-keep-scroll")) return;
       var back = f.querySelector("input[name=back]");
-      remember(back ? back.value : location.href);
+      // without script the "#section" of "back" brings the reader near what they clicked; with it, exactly there
+      if (back && back.value.indexOf("#") >= 0) back.value = back.value.split("#")[0];
+      remember(back ? back.value : location.href, f);
     });
   })();
   // The language popup closes on a click anywhere else, or on Escape.
