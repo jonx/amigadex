@@ -5,7 +5,7 @@
 {% block body %}
 <h1>Blogs <span class="count">{{ total | num }}</span>
   <span class="subscribe">subscribe: <a href="{{ url_for('news_feed', fmt='atom', kind='blogs', **args) }}">Atom</a> · <a href="{{ url_for('news_feed', fmt='rss', kind='blogs', **args) }}">RSS</a></span></h1>
-<p class="lead">The latest posts of blogs about the Amiga and its descendants, newest first. Each one opens on its blog.</p>
+<p class="lead">The latest posts of blogs about the Amiga, its descendants and the wider Commodore world, newest first. Each one opens on its blog.</p>
 <form class="filters">
   <input name="q" value="{{ args.get('q', '') }}" placeholder="Filter blog posts">
   <select name="source" aria-label="Blog"><option value="">All blogs</option>

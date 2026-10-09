@@ -254,7 +254,7 @@ enabled = false   # community posts rather than news; decide if you want them
 # ---------------------------------------------------------------- blogs
 # kind = "blogs": shown on /blogs (a picture and the first lines of each post) and in the site search, not in the
 # news list. Checked on 2026-10-09. Tried without success that day: AmigaLove, Lemon Amiga, Vintage is the New Old
-# (403 to bots), blog.amigaos.net and amigagamedev.com (TLS errors), AmigaKit, Apollo, kas1e (no feed).
+# (403 to bots), Lemon64 and 8-Bit Show and Tell (403), blog.amigaos.net, c64.com and thec64.com and amigagamedev.com (TLS errors), AmigaKit, Apollo, kas1e (no feed).
 
 [[news]]
 name = "Amiga France"
@@ -283,6 +283,36 @@ site = "https://www.everythingamiga.com/"
 feed = "https://www.everythingamiga.com/feed"
 language = "en"
 kind = "blogs"   # quiet since 2023, its posts stay worth finding
+
+# The wider Commodore world: the new Commodore company, the C64 and the 8-bit scene, Commodore history.
+
+[[news]]
+name = "Commodore"
+site = "https://commodore.net/"
+feed = "https://commodore.net/feed"
+language = "en"
+kind = "blogs"   # the new Commodore company: its products, events and the Amiga games it publishes
+
+[[news]]
+name = "Retro Commodore"
+site = "https://www.retro-commodore.eu/"
+feed = "https://www.retro-commodore.eu/feed"
+language = "en"
+kind = "blogs"
+
+[[news]]
+name = "pagetable.com"
+site = "https://www.pagetable.com/"
+feed = "https://www.pagetable.com/?feed=rss2"
+language = "en"
+kind = "blogs"   # Michael Steil: Commodore history, ROMs, manuals
+
+[[news]]
+name = "Byte Cellar"
+site = "https://www.bytecellar.com/"
+feed = "https://www.bytecellar.com/feed"
+language = "en"
+kind = "blogs"
 
 
 
