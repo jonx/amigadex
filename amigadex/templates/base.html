@@ -13,7 +13,9 @@
 </head>
 <body>
 <header class="bar">
+  <label class="burger" for="menu-toggle" title="Menu" aria-label="Menu"><span></span><span></span><span></span></label>
   <a class="logo" href="{{ url_for('home') }}"><span class="tick"></span>Amigadex</a>
+  <input type="checkbox" id="menu-toggle" class="menu-toggle" aria-hidden="true" tabindex="-1">
   <nav>
     <a href="{{ url_for('news_page') }}">News</a>
     <a href="{{ url_for('blogs_page') }}">Blogs</a>
@@ -29,7 +31,7 @@
   {% set langs = languages_present() %}{% set hidden = hidden_languages() %}
   {% if langs %}
   <details class="langs">
-    <summary title="Languages shown on the site">🌐 {% for code, name in langs if code not in hidden %}{{ code | upper }}{{ ' ' if not loop.last }}{% endfor %}</summary>
+    <summary title="Languages shown on the site" aria-label="Languages">🌐<span class="lang-codes"> {% for code, name in langs if code not in hidden %}{{ code | upper }}{{ ' ' if not loop.last }}{% endfor %}</span></summary>
     <form method="post" action="{{ url_for('set_languages') }}" class="langs-form">
       <input type="hidden" name="back" value="{{ request.full_path if request.query_string else request.path }}">
       <p class="hint">Untick a language to hide its news, releases and discussions everywhere on the site. Kept in a cookie on this browser.</p>

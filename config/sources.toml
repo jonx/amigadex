@@ -284,6 +284,20 @@ feed = "https://www.everythingamiga.com/feed"
 language = "en"
 kind = "blogs"   # quiet since 2023, its posts stay worth finding
 
+[[news]]
+name = "Amiga.technology"
+site = "https://www.amiga.technology/"
+feed = "https://www.amiga.technology/rss.xml"
+language = "en"
+kind = "blogs"   # Stefan Reinauer: Amiga hardware, repairs, upgrades
+
+[[news]]
+name = "datagubbe"
+site = "https://www.datagubbe.se/"
+feed = "https://datagubbe.se/atom.xml"
+language = "en"
+kind = "blogs"   # essays on computing, often the Amiga
+
 # The wider Commodore world: the new Commodore company, the C64 and the 8-bit scene, Commodore history.
 
 [[news]]

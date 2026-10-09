@@ -367,3 +367,21 @@ a.word:hover code { text-decoration: underline; }
   .blog-pic { flex-basis: auto; width: 100%; height: 160px; }
   .blog-pic.none { display: none; }
 }
+
+/* Narrow screens: the logo's square turns into a menu button, white and orange like the logo; the languages keep
+   only their globe. Without CSS (old Amiga browsers), the menu is simply shown. */
+.menu-toggle, .burger { display: none; }
+.burger { flex-direction: column; justify-content: center; gap: 4px; width: 26px; height: 26px; cursor: pointer; margin-right: -4px; }
+.burger span { display: block; height: 3px; border-radius: 2px; background: #fff; }
+.burger span:nth-child(2) { background: var(--orange); }
+.burger span:nth-child(3) { background: var(--orange); width: 70%; }
+@media (max-width: 1240px) { .lang-codes { display: none; } }
+@media (max-width: 1100px) {
+  .burger { display: flex; }
+  .logo .tick { display: none; }
+  .bar nav { display: none; order: 10; flex: 1 1 100%; flex-direction: column; gap: 0; border-top: 1px solid rgba(255,255,255,.25); }
+  .bar nav a { padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,.12); }
+  .menu-toggle:checked ~ nav { display: flex; }
+  .bar .search { min-width: 0; flex-basis: 0; }
+  .bar { gap: 12px 16px; }
+}

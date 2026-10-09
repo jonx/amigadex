@@ -1016,7 +1016,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
     WINDOWS = {"24h": timedelta(hours=24), "7d": timedelta(days=7), "30d": timedelta(days=30)}
     # The digest shows a few items per source, never a few items in all: a busy forum (EAB reads 43 boards) must not
     # push the quieter ones (AROSWorld, PPA) off the page. Each source says how many more it has.
-    DIGEST_PER_SOURCE = {"": 6, "discussions": 8, "releases": 4}
+    DIGEST_PER_SOURCE = {"": 6, "blogs": 4, "discussions": 8, "releases": 4}
 
     # When an item reached the reader, for "unread" and the time windows: the moment Amigadex first saw it, or its
     # date when that is later (a forum thread with a new reply). A site can publish an item hours after the date it
@@ -1161,6 +1161,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         since_dt = now - WINDOWS[window] if window in WINDOWS else unread_dt    # a time window ignores "read"
         since, unread_since = since_dt.isoformat(), unread_dt.isoformat()
         news_groups, n_news = digest_news(p, since, "")
+        blog_groups, n_blogs = digest_news(p, since, "blogs")
         thread_groups, n_threads = digest_news(p, since, "discussions")
         release_groups, n_releases = digest_news(p, since, "releases")
         topics = [topic_digest(q, since) for q in p["watch"]]
@@ -1188,7 +1189,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
             feed_args.append(("either", "1"))
         resp = make_response(render_template(
             "my.html", p=p, since=since, unread_since=unread_since, window=window, news_groups=news_groups, n_news=n_news,
-            thread_groups=thread_groups, n_threads=n_threads, release_groups=release_groups, n_releases=n_releases,
+            blog_groups=blog_groups, n_blogs=n_blogs, thread_groups=thread_groups, n_threads=n_threads, release_groups=release_groups, n_releases=n_releases,
             topics=topics, sites=sites_rows, projects=projects_rows, groups=sources_by_kind(), muted_today=muted_today,
             feed_url=url_for("news_feed", fmt="atom") + "?" + urlencode([("kind", "all")] + feed_args),
             additions=added_now, error=request.args.get("error"), added=request.args.get("added"),

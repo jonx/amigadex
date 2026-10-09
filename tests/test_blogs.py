@@ -55,3 +55,14 @@ def test_a_post_without_picture_takes_its_link_preview(conn):
     assert sum("blog.example/a1200" in u for u, _ in session.calls) == 0       # a post with a picture: page not read
     news.crawl(conn, [src], session=session, log=lambda *_: None, sleep=lambda *_: None)
     assert sum("blog.example/text" in u for u, _ in session.calls) == 1       # read once, not at every crawl
+
+
+def test_blogs_in_your_index(filled, monkeypatch):
+    blog_crawl(filled)
+    filled.execute("UPDATE news SET fetched = ? WHERE kind = 'blogs'", (news.now_iso(),))
+    filled.commit()
+    c = client_for(filled, monkeypatch)
+    page = c.get("/my").data.decode()
+    assert 'id="blogs"' in page and "Restoring a dusty A1200" in page and "/blogs?source=A+blog" in page
+    c.post("/my/read")
+    assert "Restoring a dusty A1200" not in c.get("/my").data.decode().split('id="blogs"')[1].split("</section>")[0]

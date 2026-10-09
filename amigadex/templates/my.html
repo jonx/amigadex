@@ -26,7 +26,7 @@
 <div class="source-group" id="{{ anchor }}">
   <h3>{{ grp.source }} <span class="count">{{ grp.total }}</span>
     {{ pin_button('src', grp.source, 'source', back=url_for('my_page') ~ '#' ~ anchor) }}
-    <a class="more" href="{{ url_for('news_page', kind=kind, source=grp.source, sort='newest') }}" title="Everything from {{ grp.source }}, newest first">{% if grp.total > grp['items']|length %}{{ grp.total - grp['items']|length }} more →{% else %}all →{% endif %}</a></h3>
+    <a class="more" href="{{ url_for('blogs_page', source=grp.source) if kind == 'blogs' else url_for('news_page', kind=kind, source=grp.source, sort='newest') }}" title="Everything from {{ grp.source }}, newest first">{% if grp.total > grp['items']|length %}{{ grp.total - grp['items']|length }} more →{% else %}all →{% endif %}</a></h3>
   <ul class="plain digest">{% for n in grp["items"] %}
     {% set unread = window and (n.arrived or n.published or n.fetched) > unread_since %}
     <li>{% if unread %}<span class="unread" title="Unread: newer than your last “Mark all as read”">●</span> {% endif %}<a href="{{ n.url }}" rel="noopener">{{ n.title }}</a>
@@ -87,6 +87,13 @@
       <a class="more" href="{{ url_for('news_page', sort='newest') }}">all news →</a></h2>
     {{ source_list(news_groups, 'news') }}
     {% if not news_groups %}<p class="empty">{{ 'Nothing unread' if not window else 'No news' }}{% if not pinned_nothing %} from your sources and platforms{% endif %} since {{ since | when }}.</p>{% endif %}
+  </section>
+
+  <section id="blogs">
+    <h2>Blogs <span class="count">{{ n_blogs }}</span>
+      <a class="more" href="{{ url_for('blogs_page') }}">all blog posts →</a></h2>
+    {{ source_list(blog_groups, 'blogs') }}
+    {% if not blog_groups %}<p class="empty">No blog post{% if not pinned_nothing %} from your blogs and platforms{% endif %} since {{ since | when }}.</p>{% endif %}
   </section>
 
   <section id="threads">
