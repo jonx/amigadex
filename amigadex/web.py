@@ -1761,9 +1761,16 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         "api_sites": "API sites", "embed_page": "link and embed page", "embed_news": "news widget on another site",
         "badge": "badge shown on another site", "opensearch": "added to a browser's search bar", "api_status": "API status", "api_web": "API web", "api_run": "API run (crawl)"}
 
+    SIZE_REPORT_MINUTES = 15       # measuring walks the backups on the file share: not at every admin page view
+
     def size_report():
+        cached = app.config.get("_size_report")
+        if cached and (datetime.now(timezone.utc) - cached[0]).total_seconds() < SIZE_REPORT_MINUTES * 60:
+            return cached[1]
         try:
-            return capacity.report(conn(), app.config["STORE"])
+            report = capacity.report(conn(), app.config["STORE"])
+            app.config["_size_report"] = (datetime.now(timezone.utc), report)
+            return report
         except Exception as exc:                       # the forecast must not take the admin page down
             db.log_error(conn(), "capacity report", exc, log=lambda m: app.logger.error(m))
             return None

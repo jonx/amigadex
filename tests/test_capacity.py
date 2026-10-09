@@ -52,3 +52,12 @@ def test_admin_shows_size_and_forecast(site, monkeypatch):  # noqa: F811
     assert "limit 10.0 GB" in page and "limit 1700 MB" in page and "<polyline" in page
     row = conn.execute("SELECT * FROM capacity WHERE day = ?", (today.isoformat(),)).fetchone()
     assert row["news"] > 0 and row["disk_total"] == 10 * capacity.GB          # today measured on the way
+
+
+def test_table_sizes_are_measured_once_a_day(conn):
+    from datetime import date
+    from amigadex import capacity, db
+    first = capacity.table_sizes(conn, date(2026, 10, 9))
+    db.set_meta(conn, "table_sizes", '{"day": "2026-10-09", "tables": [["news", 1]]}')
+    assert capacity.table_sizes(conn, date(2026, 10, 9)) == [("news", 1)]          # kept for the day
+    assert capacity.table_sizes(conn, date(2026, 10, 10)) == first or first == []  # measured again the next day

@@ -202,6 +202,23 @@ def report(conn, store):
     mem_series = [(d, r["mem_peak_mb"]) for d, r in measured.items() if r["mem_peak_mb"]]
     mem_limit = now["mem_limit_mb"]
 
+    biggest = table_sizes(conn, today)
+    return {"now": now, "tables": biggest, "days": len(measured),
+            "disk": chart(disk_series, disk_limit_b / GB if disk_limit_b else None, "GB", today),
+            "disk_whole": bool(disk_limit_b),
+            "memory": chart(mem_series, mem_limit, "MB", today)}
+
+
+def table_sizes(conn, today):
+    """The biggest tables, measured once a day: dbstat reads every page of the database, which takes long on a
+    large index (it made the admin page slow)."""
+    import json
+    try:
+        kept = json.loads(db.get_meta(conn, "table_sizes") or "{}")
+    except ValueError:
+        kept = {}
+    if kept.get("day") == today.isoformat():
+        return [tuple(t) for t in kept["tables"]]
     tables = {}
     try:
         names = {r[0]: r[1] for r in conn.execute("SELECT name, tbl_name FROM sqlite_master")}
@@ -214,8 +231,7 @@ def report(conn, store):
     except Exception:                                      # dbstat is optional in SQLite builds
         tables = {}
     biggest = sorted(tables.items(), key=lambda kv: -kv[1])[:8]
-
-    return {"now": now, "tables": biggest, "days": len(measured),
-            "disk": chart(disk_series, disk_limit_b / GB if disk_limit_b else None, "GB", today),
-            "disk_whole": bool(disk_limit_b),
-            "memory": chart(mem_series, mem_limit, "MB", today)}
+    if biggest:
+        db.set_meta(conn, "table_sizes", json.dumps({"day": today.isoformat(), "tables": biggest}))
+        conn.commit()
+    return biggest

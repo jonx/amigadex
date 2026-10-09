@@ -11,7 +11,7 @@
   <input type="hidden" name="back" value="{{ back or (request.full_path if request.query_string else request.path) }}">
   {% if compact %}<button class="star {{ 'on' if pinned(kind, value) }}" aria-pressed="{{ 'true' if pinned(kind, value) else 'false' }}"
     title="{{ 'Pinned in your index, click to unpin' if pinned(kind, value) else 'Pin this ' ~ what ~ ' in your index' }}">{{ '★' if pinned(kind, value) else '☆' }}</button>
-  {% else %}<button class="link {{ 'on' if pinned(kind, value) }}" title="{{ 'Pinned in your index, click to unpin' if pinned(kind, value) else 'Pin this ' ~ what ~ ' in your index' }}">{{ '★ ' ~ what ~ ' pinned' if pinned(kind, value) else '☆ pin ' ~ what }}</button>{% endif %}
+  {% else %}<button class="link {{ 'on' if pinned(kind, value) }}" title="{{ 'Pinned in your index, click to unpin' if pinned(kind, value) else 'Pin this ' ~ what ~ ' in your index' }}">{{ '★' if pinned(kind, value) else '☆ pin ' ~ what }}</button>{% endif %}
 </form>
 {%- endmacro %}
 
