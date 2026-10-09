@@ -20,8 +20,8 @@
   </section>
 </div>
 <section>
-  <h2>Community web <span class="count">{{ web_total }}</span>
+  <h2>Community <span class="count">{{ web_total }}</span>
     {% if web_total > web|length %}<a class="more" href="{{ url_for('web_page', q=q) }}">see all →</a>{% endif %}</h2>
-  <ul class="list">{% for r in web %}{{ page_item(r) }}{% else %}<li class="empty">No page of the community web matches.</li>{% endfor %}</ul>
+  <ul class="list">{% for r in web %}{{ page_item(r) }}{% else %}<li class="empty">No page of the community sites matches.</li>{% endfor %}</ul>
 </section>
 {% endblock %}

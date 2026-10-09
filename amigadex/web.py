@@ -19,6 +19,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 from . import (DEFAULT_DB, auth, capacity, contact, db, embeddings, feeds, load_sources, oidc, scheduler, similarity, submit, tagging,
                tokens_from_env)
+from . import news
 
 PAGE = 25
 CANDIDATES = 200          # results each ranker contributes to the hybrid fusion
@@ -317,6 +318,11 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         if minutes < 24 * 60:
             return f"{minutes // 60} h ago"
         return ago(iso)
+
+    @app.template_filter("thread_pin")
+    def thread_pin(n):
+        """What a pin of this forum thread holds (news.thread_key)."""
+        return news.thread_key(n["url"], n["title"])
 
     @app.template_filter("forum_parts")
     def forum_parts(summary):
@@ -686,7 +692,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
     # and when the visitor last read their digest. Without an account it all lives in one cookie on the browser;
     # signed in, it is saved with the account too, so every browser where they sign in shows the same.
 
-    PIN_KINDS = {"src": "source", "pf": "platform", "site": "site", "proj": "project", "wait": "addition"}
+    PIN_KINDS = {"src": "source", "pf": "platform", "site": "site", "proj": "project", "wait": "addition", "thr": "thread"}
     TEXT_LISTS = {"watch": (15, 60), "mute": (30, 40)}   # followed topics, muted words: (how many, how long)
     PREF_LISTS = list(PIN_KINDS) + ["nolang"] + list(TEXT_LISTS) + ["closed"]   # nolang: languages the visitor hid;
     TIPS = ("intro", "privacy")                                                   # closed: tips they closed
@@ -903,7 +909,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
     @app.route("/pin", methods=["POST"])
     def pin():
         kind, value = request.form.get("kind", ""), request.form.get("value", "").strip()
-        if kind not in PIN_KINDS or not value or len(value) > 200:
+        if kind not in PIN_KINDS or not value or len(value) > (500 if kind == "thr" else 200):
             abort(400)
         if kind in ("site", "proj"):
             if not value.isdigit():
@@ -1165,6 +1171,26 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         thread_groups, n_threads = digest_news(p, since, "discussions")
         release_groups, n_releases = digest_news(p, since, "releases")
         topics = [topic_digest(q, since) for q in p["watch"]]
+        threads = []
+        if p["thr"]:
+            # A pin holds the thread's key: its URL, or "title:..." for forums whose links name a post, not the thread
+            # (each new reply has another URL; the title stays).
+            found = {r["url"]: r for r in conn().execute(
+                f"SELECT n.*, {ARRIVED} AS arrived FROM news n WHERE n.url IN ({','.join('?' * len(p['thr']))})", p["thr"])}
+            for key in (k for k in p["thr"] if k.startswith("title:")):
+                for r in conn().execute(f"""SELECT n.*, {ARRIVED} AS arrived FROM news n WHERE n.kind = 'discussions'
+                                            AND n.title LIKE ? ORDER BY n.published DESC""", (f"%{key[6:]}%",)):
+                    if news.thread_key(r["url"], r["title"]) == key:
+                        found[key] = r
+                        break
+            threads = sorted(({"url": u, "row": found.get(u)} for u in p["thr"]),
+                             key=lambda t: (t["row"] is not None, t["row"]["published"] or "" if t["row"] else ""), reverse=True)
+        # A pinned blog with nothing unread still shows its latest post: blogs write rarely, and an empty section
+        # would look as if the pin did nothing.
+        shown = {grp["source"] for grp in blog_groups}
+        quiet_blogs = [r for r in (conn().execute(
+            """SELECT * FROM news WHERE kind = 'blogs' AND source = ? ORDER BY COALESCE(published, fetched) DESC LIMIT 1""",
+            (src,)).fetchone() for src in p["src"] if src not in shown) if r is not None]
         sites_rows = projects_rows = []
         if p["site"]:
             marks = ",".join("?" * len(p["site"]))
@@ -1189,7 +1215,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
             feed_args.append(("either", "1"))
         resp = make_response(render_template(
             "my.html", p=p, since=since, unread_since=unread_since, window=window, news_groups=news_groups, n_news=n_news,
-            blog_groups=blog_groups, n_blogs=n_blogs, thread_groups=thread_groups, n_threads=n_threads, release_groups=release_groups, n_releases=n_releases,
+            blog_groups=blog_groups, n_blogs=n_blogs, quiet_blogs=quiet_blogs, pinned_threads=threads, thread_groups=thread_groups, n_threads=n_threads, release_groups=release_groups, n_releases=n_releases,
             topics=topics, sites=sites_rows, projects=projects_rows, groups=sources_by_kind(), muted_today=muted_today,
             feed_url=url_for("news_feed", fmt="atom") + "?" + urlencode([("kind", "all")] + feed_args),
             additions=added_now, error=request.args.get("error"), added=request.args.get("added"),

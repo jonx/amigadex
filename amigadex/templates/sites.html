@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% from "_macros.html" import site_item, pager with context %}
-{% block title %}Community web · Amigadex{% endblock %}
+{% block title %}Community · Amigadex{% endblock %}
 {% block body %}
-<h1>The community web <span class="count">{{ total }}</span>
+<h1>The community <span class="count">{{ total }}</span>
   <span class="subscribe">subscribe: <a href="{{ url_for('sites_feed', fmt='atom', kind=args.get('kind', ''), platform=args.get('platform', '')) }}">Atom</a> · <a href="{{ url_for('sites_feed', fmt='rss', kind=args.get('kind', ''), platform=args.get('platform', '')) }}">RSS</a></span></h1>
 <p class="lead">Every Amiga website the crawler has found by following links from forums, news sites and project
 homepages. Nobody submits or curates these; sites are ranked by how many other community sites link to them.

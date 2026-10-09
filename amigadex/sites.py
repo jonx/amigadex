@@ -184,6 +184,9 @@ class PageParser(HTMLParser):
 
     def result(self):
         text = re.sub(r"\s+", " ", " ".join(self.text)).strip()
+        if CHALLENGE_RE.search(self.title):
+            # A bot check (Anubis, Cloudflare...) answered instead of the site: nothing of it is the site's own.
+            return {"title": "", "description": "", "lang": "", "text": "", "links": [], "noindex": True, "nofollow": True}
         return {"title": re.sub(r"\s+", " ", self.title).strip()[:300], "description": self.description[:500],
                 "lang": self.lang, "text": text, "links": self.links,
                 "noindex": self.noindex, "nofollow": self.nofollow}
@@ -197,6 +200,11 @@ def parse_html(html):
     except Exception:  # broken markup is common on old homepages; keep what was parsed
         pass
     return p.result()
+
+
+CHALLENGE_TITLES = ("Making sure you're not a bot", "Just a moment...", "Attention Required!", "Checking your browser",
+                    "DDoS-Guard", "Access denied")
+CHALLENGE_RE = re.compile("|".join(re.escape(t) for t in CHALLENGE_TITLES), re.I)
 
 
 def amiga_score(title, description, text):
@@ -516,8 +524,17 @@ class Crawler:
                AND julianday('now') - julianday(last_ok) > 90""")
 
 
+def forget_challenges(conn):
+    """Titles and pages recorded from a bot check's page before such pages were recognised."""
+    for (pattern,) in ((p,) for p in CHALLENGE_TITLES):
+        conn.execute("UPDATE sites SET title = '', description = '' WHERE title LIKE ?", (f"%{pattern}%",))
+        conn.execute("DELETE FROM pages WHERE title LIKE ?", (f"%{pattern}%",))
+    conn.commit()
+
+
 def crawl(conn, config, news_sources, session=None, log=print, sleep=time.sleep, checkpoint=None):
     started = now_iso()
+    forget_challenges(conn)
     try:
         Crawler(conn, config, session, log, sleep, checkpoint=checkpoint).crawl(config.get("seed", []), news_sources)
         ok, msg = True, "ok"

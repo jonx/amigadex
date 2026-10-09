@@ -39,7 +39,7 @@ def test_pins_live_in_a_cookie_only(filled, monkeypatch):
     assert r.status_code == 302 and r.location.endswith("/news")
     assert cookie(c)["src"] == ["Sample"]
     assert c.get_cookie("amigadex").value.startswith("z")                    # compressed
-    assert b"\xe2\x98\x85 pinned" in c.get("/news").data                       # the source shows as pinned on its items
+    assert b"\xe2\x98\x85 source pinned" in c.get("/news").data                       # the source shows as pinned on its items
     c.post("/pin", data={"kind": "pf", "value": "aros"})
     c.post("/pin", data={"kind": "src", "value": "Sample"})                     # toggle off
     assert cookie(c)["src"] == [] and cookie(c)["pf"] == ["aros"]

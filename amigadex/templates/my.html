@@ -25,11 +25,12 @@
 {% set anchor = kind ~ '-' ~ (grp.source | lower | replace(' ', '-') | replace('.', '-') | replace('(', '') | replace(')', '')) %}
 <div class="source-group" id="{{ anchor }}">
   <h3>{{ grp.source }} <span class="count">{{ grp.total }}</span>
-    {{ pin_button('src', grp.source, 'source', back=url_for('my_page') ~ '#' ~ anchor) }}
+    {{ pin_button('src', grp.source, 'source', back=url_for('my_page') ~ '#' ~ anchor, compact=True) }}
     <a class="more" href="{{ url_for('blogs_page', source=grp.source) if kind == 'blogs' else url_for('news_page', kind=kind, source=grp.source, sort='newest') }}" title="Everything from {{ grp.source }}, newest first">{% if grp.total > grp['items']|length %}{{ grp.total - grp['items']|length }} more →{% else %}all →{% endif %}</a></h3>
   <ul class="plain digest">{% for n in grp["items"] %}
     {% set unread = window and (n.arrived or n.published or n.fetched) > unread_since %}
     <li>{% if unread %}<span class="unread" title="Unread: newer than your last “Mark all as read”">●</span> {% endif %}<a href="{{ n.url }}" rel="noopener">{{ n.title }}</a>
+        {% if kind == 'discussions' %}{{ pin_button('thr', n | thread_pin, 'thread', back=url_for('my_page') ~ '#' ~ anchor, compact=True) }}{% endif %}
         <span class="desc">{{ ((n.published or n.fetched) | ago_precise) if kind == 'discussions' else ((n.published or n.fetched) | ago) }}{% if n.platforms %} · {{ platform_tags(n.platforms, 'news', n.kind) }}{% endif %}</span></li>
   {% endfor %}</ul>
 </div>
@@ -93,8 +94,28 @@
     <h2>Blogs <span class="count">{{ n_blogs }}</span>
       <a class="more" href="{{ url_for('blogs_page') }}">all blog posts →</a></h2>
     {{ source_list(blog_groups, 'blogs') }}
-    {% if not blog_groups %}<p class="empty">No blog post{% if not pinned_nothing %} from your blogs and platforms{% endif %} since {{ since | when }}.</p>{% endif %}
+    {% if quiet_blogs %}<ul class="plain digest quiet">{% for n in quiet_blogs %}
+      <li><strong>{{ n.source }}</strong> {{ pin_button('src', n.source, 'source', back=url_for('my_page') ~ '#blogs', compact=True) }}
+        <span class="desc">nothing new · latest:</span> <a href="{{ n.url }}" rel="noopener">{{ n.title }}</a>
+        <span class="desc">{{ (n.published or n.fetched) | ago }}</span></li>{% endfor %}</ul>{% endif %}
+    {% if not blog_groups and not quiet_blogs %}<p class="empty">No blog post{% if not pinned_nothing %} from your blogs and platforms{% endif %} since {{ since | when }}.</p>{% endif %}
   </section>
+
+  {% if pinned_threads %}
+  <section id="pinned-threads">
+    <h2>Pinned threads <span class="count">{{ pinned_threads | length }}</span></h2>
+    <ul class="plain digest">{% for t in pinned_threads %}{% set n = t.row %}
+      {% if n %}{% set board, words = n.summary | forum_parts %}
+      <li>{% if (n.arrived or n.published or n.fetched) > unread_since %}<span class="unread" title="A new reply since your last “Mark all as read”">●</span> {% endif %}<a href="{{ n.url }}" rel="noopener">{{ n.title }}</a>
+        {{ pin_button('thr', t.url, 'thread', back=url_for('my_page') ~ '#pinned-threads', compact=True) }}
+        <span class="desc">{{ n.source }}{% if board %} · {{ board }}{% endif %} · last reply {{ (n.published or n.fetched) | ago_precise }}</span></li>
+      {% else %}
+      <li><a href="{{ t.url }}" rel="noopener" class="break">{{ t.url }}</a> {{ pin_button('thr', t.url, 'thread', back=url_for('my_page') ~ '#pinned-threads', compact=True) }}
+        <span class="desc">no longer in the index (the forum feed only lists recent threads)</span></li>
+      {% endif %}
+    {% endfor %}</ul>
+  </section>
+  {% endif %}
 
   <section id="threads">
     <h2>Forum threads <span class="count">{{ n_threads }}</span>

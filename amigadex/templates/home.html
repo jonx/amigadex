@@ -59,7 +59,7 @@
 </section>
 {% endif %}
 <section>
-  <h2>Recently discovered sites <a class="more" href="{{ url_for('sites_page', sort='new') }}">the community web →</a></h2>
+  <h2>Recently discovered sites <a class="more" href="{{ url_for('sites_page', sort='new') }}">the community →</a></h2>
   <ul class="list grid">{% for s in fresh %}{{ site_item(s) }}{% else %}<li class="empty">No sites discovered yet. The index refreshes every few hours, check back soon.</li>{% endfor %}</ul>
 </section>
 {% endblock %}

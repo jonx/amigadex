@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% from "_macros.html" import page_item, pager with context %}
-{% block title %}{{ q or 'Community web' }} · Amigadex{% endblock %}
+{% block title %}{{ q or 'Community' }} · Amigadex{% endblock %}
 {% block body %}
-<h1>Search the community web</h1>
+<h1>Search the community</h1>
 <p class="lead">Full-text search inside the pages of Amiga forums, wikis, archives and personal homepages. The crawler
 reads them slowly, a few pages per site each week: <a class="accent-link" href="{{ url_for('bot_page') }}#pace">where is the rest?</a></p>
 <form class="filters" action="{{ url_for('web_page') }}">

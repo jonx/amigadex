@@ -11,7 +11,7 @@
   <input type="hidden" name="back" value="{{ back or (request.full_path if request.query_string else request.path) }}">
   {% if compact %}<button class="star {{ 'on' if pinned(kind, value) }}" aria-pressed="{{ 'true' if pinned(kind, value) else 'false' }}"
     title="{{ 'Pinned in your index, click to unpin' if pinned(kind, value) else 'Pin this ' ~ what ~ ' in your index' }}">{{ '★' if pinned(kind, value) else '☆' }}</button>
-  {% else %}<button class="link {{ 'on' if pinned(kind, value) }}" title="{{ 'Pinned in your index, click to unpin' if pinned(kind, value) else 'Pin this ' ~ what ~ ' in your index' }}">{{ '★ pinned' if pinned(kind, value) else '☆ pin ' ~ what }}</button>{% endif %}
+  {% else %}<button class="link {{ 'on' if pinned(kind, value) }}" title="{{ 'Pinned in your index, click to unpin' if pinned(kind, value) else 'Pin this ' ~ what ~ ' in your index' }}">{{ '★ ' ~ what ~ ' pinned' if pinned(kind, value) else '☆ pin ' ~ what }}</button>{% endif %}
 </form>
 {%- endmacro %}
 
@@ -31,7 +31,7 @@
 <li class="news{{ ' thread' if n.kind == 'discussions' }}">
   <a class="title" href="{{ n.url }}" rel="noopener">{{ n.title }}</a>
   {% if n.kind == 'discussions' %}{% set board, words = n.summary | forum_parts %}{% endif %}
-  <div class="meta"><a class="source-link" href="{{ filter_url('news', 'source', n.source, n.kind) }}" title="Show only {{ n.source }}">{{ n.source }}</a>{% if board %} · {{ board }}{% endif %} {{ pin_button('src', n.source, 'source') }}
+  <div class="meta"><a class="source-link" href="{{ filter_url('news', 'source', n.source, n.kind) }}" title="Show only {{ n.source }}">{{ n.source }}</a>{% if board %} · {{ board }}{% endif %} {{ pin_button('src', n.source, 'forum' if n.kind == 'discussions' else 'source') }}{% if n.kind == 'discussions' %} {{ pin_button('thr', n | thread_pin, 'thread') }}{% endif %}
     · {{ ((n.published or n.fetched) | ago_precise) if n.kind == 'discussions' else ((n.published or n.fetched) | ago) }}
     {%- if n.kind == 'releases' %} <a class="tag" href="{{ filter_url('news', 'kind', 'releases', 'releases') }}" title="Show only releases">release</a>{% elif n.kind == 'discussions' %} <a class="tag" href="{{ filter_url('news', 'kind', 'discussions', 'discussions') }}" title="Show only forum threads">forum</a>{% elif n.kind == 'blogs' %} <a class="tag" href="{{ url_for('blogs_page') }}" title="All blog posts">blog</a>{% endif %} {{ platform_tags(n.platforms, 'news', n.kind) }}
     {%- if user and user.admin %} · <form method="post" action="{{ url_for('admin_delete_news', nid=n.id) }}" class="inline"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="link" title="Delete this item from the index">delete</button></form>{% endif %}</div>
