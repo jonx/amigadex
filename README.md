@@ -252,13 +252,17 @@ missed). The same list is a feed, `/health.atom`: one entry per breakage,
 so a feed reader tells you when a site moved its feed or went down.
 `/api/status` has it too (`failing_sources`, `crawl_stalled`, `last_backup`).
 
-Once a day, after a full crawl, the whole database is copied, compressed, to
-`<store>.backups/amigadex-YYYY-MM-DD.db.gz` with the visitors' settings mirror
-beside it (`…user_prefs.json`); the last `AMIGADEX_BACKUP_DAYS` days are kept
-(14, `0` turns it off). To go back to a day: stop the app, `gunzip` the copy
-over the store (`/home/data/amigadex/amigadex.db`), delete the local working
-copy (`/tmp/amigadex/amigadex.db*`) and start it again; settings changed since
-come back from the mirror.
+Backups, in `<store>.backups/`, after a full crawl: every day the tables
+people wrote (settings, submissions, messages, usage counts, feeds added by
+hand, maintainers' verdicts and flags) as `amigadex-YYYY-MM-DD.keep.json.gz`,
+a few hundred KB, with the settings mirror beside it, kept
+`AMIGADEX_BACKUP_DAYS` days (14, `0` turns it off); and once a week the
+whole database, compacted (`VACUUM INTO`) and compressed, as
+`amigadex-YYYY-MM-DD.db.gz`, the last two kept. News, projects and pages can
+be crawled again; what people wrote cannot. To go back to a week: stop the
+app, `gunzip` the copy over the store, delete the local working copy
+(`/tmp/amigadex/amigadex.db*`) and start it again; settings changed since
+come back from the mirror, the rest of a later day from its `.keep.json.gz`.
 
 The B1 plan has one core and 1.75 GB shared with the other apps on it. Keep
 `sites_per_run` and `max_pages` in `config/sources.toml` modest, and watch the

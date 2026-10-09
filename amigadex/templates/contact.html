@@ -24,6 +24,7 @@
       placeholder="you@example.org" autocomplete="email"></label>
   </div>
   <input type="hidden" name="page" value="{{ form.get('page') or page }}">
+  <input type="hidden" name="t" value="{{ form_token }}">
   <label class="hp" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label>
   <button>Send</button>
 </form>

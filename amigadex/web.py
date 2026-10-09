@@ -148,7 +148,10 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
                    "sites_feed", "health_feed")), ("API", ("api_",)), ("Pages", ("",))]
     USAGE_OPTIONS = ("sort", "since", "kind", "fmt", "per")      # request values kept when they are a short word
     USAGE_SKIP = ("static", "favicon", "admin_", "project_flags", "project_verdict")
-    BOT_WORDS = ("bot", "crawl", "spider", "slurp", "curl", "wget", "python-requests", "httpclient", "headless")
+    BOT_WORDS = ("bot", "crawl", "spider", "slurp", "curl", "wget", "python", "httpclient", "headless", "scrapy",
+                 "go-http-client", "java/", "okhttp", "axios", "node-fetch", "libwww", "httpx", "aiohttp", "externalhit",
+                 "meta-externalagent", "preview", "monitor", "uptime", "feedfetcher", "facebook", "whatsapp", "telegram",
+                 "slack", "discord", "lighthouse", "pingdom", "check", "scan", "fetch")
     usage = {"counts": {}, "flushed": 0.0}
     usage_lock = threading.Lock()
 
@@ -1301,12 +1304,30 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
                 error = str(exc)
         return render_template("submit.html", form=form, error=error, added=added, rows=submit.recent(conn()))
 
+    def contact_form_token():
+        from itsdangerous import URLSafeTimedSerializer
+        return URLSafeTimedSerializer(app.config["SECRET_KEY"], salt="amigadex-contact").dumps(int(time.time()))
+
+    def contact_form_ok(form):
+        """Spam bots post at once, from no page, with links: a person reads the page first (4 s at least, a day at
+        most) and rarely sends more than two links."""
+        from itsdangerous import BadSignature, URLSafeTimedSerializer
+        try:
+            shown = URLSafeTimedSerializer(app.config["SECRET_KEY"], salt="amigadex-contact").loads(
+                form.get("t", ""), max_age=86400)
+        except (BadSignature, TypeError, ValueError):
+            return False
+        if time.time() - shown < 4:
+            return False
+        body = (form.get("message") or "").lower()
+        return body.count("http://") + body.count("https://") + body.count("www.") <= 2
+
     @app.route("/contact", methods=["GET", "POST"])
     def contact_page():
         """Write to the people behind Amigadex: the message waits on the admin page."""
         error, form = None, request.form if request.method == "POST" else {}
         if request.method == "POST":
-            if form.get("website"):                      # the hidden field catches simple bots: pretend all went well
+            if form.get("website") or not contact_form_ok(form):   # a bot: pretend all went well, keep nothing
                 return redirect(url_for("contact_page", sent=1))
             try:
                 contact.add(conn(), form, request.headers.get("X-Forwarded-For", request.remote_addr or "").split(",")[0].strip())
@@ -1314,7 +1335,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
                 return redirect(url_for("contact_page", sent=1))
             except contact.ContactError as exc:
                 error = str(exc)
-        return render_template("contact.html", form=form, error=error, sent=request.args.get("sent"), topics=contact.TOPICS,
+        return render_template("contact.html", form=form, error=error, form_token=contact_form_token(), sent=request.args.get("sent"), topics=contact.TOPICS,
                                topic=request.args.get("topic", ""), page=came_from())
 
     def came_from():
@@ -1412,6 +1433,20 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         right = "listed" if request.args.get("style") == "listed" else "search the Amiga world"
         body = render_template("badge.svg", right=right, right_w=46 if right == "listed" else 138)
         return app.response_class(body, content_type="image/svg+xml; charset=utf-8",
+                                  headers={"Cache-Control": "public, max-age=86400"})
+
+    @app.route("/robots.txt")
+    def robots_txt():
+        """Search engines index the pages, not every search, filter and sort a crawler can combine: those cost the
+        site work, fill the usage counts and help no one."""
+        body = "\n".join([
+            "User-agent: *",
+            "Disallow: /search", "Disallow: /check", "Disallow: /web", "Disallow: /api/", "Disallow: /my",
+            "Disallow: /admin", "Disallow: /move-settings", "Disallow: /embed/", "Disallow: /contact",
+            "Disallow: /*?*q=", "Disallow: /*?*sort=", "Disallow: /*?*page=", "Disallow: /*?*platform=",
+            "Disallow: /*?*source=", "Disallow: /*?*kind=", "Disallow: /*?*category=", "Disallow: /*?*language=",
+            ""])
+        return app.response_class(body, content_type="text/plain; charset=utf-8",
                                   headers={"Cache-Control": "public, max-age=86400"})
 
     @app.route("/opensearch.xml")

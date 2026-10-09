@@ -73,3 +73,11 @@ def test_counts_and_keywords_lead_to_their_list(filled, monkeypatch):
     pid = filled.execute("SELECT id FROM projects WHERE topics != '' LIMIT 1").fetchone()
     if pid:
         assert 'class="word" href="/search?q=' in c.get(f"/projects/{pid[0]}").data.decode()
+
+
+def test_robots_keep_crawlers_off_searches_and_filters(filled, monkeypatch):
+    c = client_for(filled, monkeypatch)
+    body = c.get("/robots.txt").data.decode()
+    for rule in ("Disallow: /search", "Disallow: /check", "Disallow: /*?*q=", "Disallow: /my", "Disallow: /*?*source="):
+        assert rule in body
+    assert "Disallow: /news\n" not in body and "Disallow: /projects\n" not in body      # the pages stay indexable

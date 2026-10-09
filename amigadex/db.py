@@ -592,6 +592,11 @@ def sync_back(path, log=print):
 
 
 BACKUP_DAYS = int(os.environ.get("AMIGADEX_BACKUP_DAYS", "14"))
+# What a crawl cannot bring back: what visitors and maintainers wrote. Copied every day, it weighs a few hundred KB.
+KEEP_TABLES = ("user_prefs", "submissions", "messages", "usage", "feeds", "admin_log", "verdicts", "project_flags",
+               "meta", "capacity")
+# The whole database (news, projects, pages: all of it could be crawled again, at length) once a week, two kept.
+FULL_EVERY_DAYS, FULL_KEEP = 7, 2
 
 
 def backup_dir(store):
@@ -599,44 +604,69 @@ def backup_dir(store):
 
 
 def daily_backup(store, keep=None, log=print, today=None):
-    """Once a day, a dated, compressed copy of the whole database (user settings included) and of the settings
-    mirror, in `<store>.backups/`; the `keep` most recent days are kept. Returns the path written, or None when
-    today's copy exists already or backups are off (AMIGADEX_BACKUP_DAYS=0).
+    """Backups in `<store>.backups/`, from the working copy (call it right after a sync_back):
 
-    The copy is the store as sync_back last wrote it, so call this right after a sync_back. A database that is
-    not a store (a local one) is copied from itself through SQLite's backup API."""
+    - every day, `<base>-<day>.keep.json.gz`: the tables people wrote (KEEP_TABLES), plus the settings mirror;
+      the `keep` most recent days are kept (AMIGADEX_BACKUP_DAYS, 14; 0 turns backups off);
+    - once a week, `<base>-<day>.db.gz`: the whole database, compacted (VACUUM INTO) and compressed; the two
+      most recent are kept. A daily full copy cost ~150 MB a day for data the crawl can rebuild.
+
+    Returns the path written today, or None when today's backup exists already or backups are off."""
     import gzip
+    import json
     keep = BACKUP_DAYS if keep is None else keep
     if keep <= 0:
         return None
-    day = (today or datetime.now(timezone.utc).date()).isoformat()
+    today = today or datetime.now(timezone.utc).date()
+    day = today.isoformat()
     folder = backup_dir(store)
     base = os.path.basename(store)
     if base.endswith(".db"):
         base = base[:-3]
-    target = os.path.join(folder, f"{base}-{day}.db.gz")
-    if os.path.exists(target):
+    small = os.path.join(folder, f"{base}-{day}.keep.json.gz")
+    if os.path.exists(small):
         return None
     local = working_copy(store)
     snapshot = f"{local}.{os.getpid()}.backup"
+    written = small
     try:
         os.makedirs(folder, exist_ok=True)
-        _snapshot(local, snapshot)
-        tmp = f"{target}.{os.getpid()}.tmp"
-        with open(snapshot, "rb") as src, gzip.open(tmp, "wb", compresslevel=6) as dst:
-            shutil.copyfileobj(src, dst, 1 << 20)
-        os.replace(tmp, target)
-        mirror = prefs_mirror_path(store)
-        if os.path.exists(mirror):
-            shutil.copyfile(mirror, os.path.join(folder, f"{base}-{day}.user_prefs.json"))
-        days = sorted({name[len(base) + 1:len(base) + 11] for name in os.listdir(folder)
-                       if name.startswith(base + "-") and name[len(base) + 1:len(base) + 11].count("-") == 2}, reverse=True)
-        for old in days[keep:]:
+        src = sqlite3.connect(local)
+        src.row_factory = sqlite3.Row
+        try:
+            have = {r[0] for r in src.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+            dump = {t: [dict(r) for r in src.execute(f"SELECT * FROM {t}")] for t in KEEP_TABLES if t in have}
+            tmp = f"{small}.{os.getpid()}.tmp"
+            with gzip.open(tmp, "wt", encoding="utf-8") as f:
+                json.dump({"day": day, "tables": dump}, f, separators=(",", ":"))
+            os.replace(tmp, small)
+            mirror = prefs_mirror_path(store)
+            if os.path.exists(mirror):
+                shutil.copyfile(mirror, os.path.join(folder, f"{base}-{day}.user_prefs.json"))
+            recent_full = [n for n, _ in list_backups(store)
+                           if n[len(base) + 1:len(base) + 11] > (today - timedelta(days=FULL_EVERY_DAYS)).isoformat()]
+            if not recent_full:
+                if os.path.exists(snapshot):
+                    os.remove(snapshot)
+                src.execute("VACUUM INTO ?", (snapshot,))       # compact: no free pages, indexes rebuilt
+                full = os.path.join(folder, f"{base}-{day}.db.gz")
+                tmp = f"{full}.{os.getpid()}.tmp"
+                with open(snapshot, "rb") as raw, gzip.open(tmp, "wb", compresslevel=6) as dst:
+                    shutil.copyfileobj(raw, dst, 1 << 20)
+                os.replace(tmp, full)
+                written = full
+        finally:
+            src.close()
+        days = sorted({n[len(base) + 1:len(base) + 11] for n in os.listdir(folder)
+                       if n.startswith(base + "-") and n[len(base) + 1:len(base) + 11].count("-") == 2}, reverse=True)
+        for old in days[keep:]:                                   # daily files past `keep` days
             for name in os.listdir(folder):
-                if name.startswith(f"{base}-{old}."):
+                if name.startswith(f"{base}-{old}.") and not name.endswith(".db.gz"):
                     os.remove(os.path.join(folder, name))
-        log(f"[db] daily backup written: {target} ({os.path.getsize(target) // 1024} KB), {min(len(days), keep)} days kept")
-        return target
+        for name, _ in list_backups(store)[FULL_KEEP:]:          # full copies past the newest two
+            os.remove(os.path.join(folder, name))
+        log(f"[db] backup written: {written} ({os.path.getsize(written) // 1024} KB)")
+        return written
     except Exception as exc:
         log(f"[db] daily backup failed: {type(exc).__name__}: {exc}")
         try:

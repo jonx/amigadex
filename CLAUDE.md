@@ -20,7 +20,8 @@ for Amiga browsers that cannot do today's TLS: never turn on HTTPS Only or force
   format (today: plain base64 JSON and the compressed `z...` form); never rename or drop a key without migrating it.
 - Signed in, they live in the `user_prefs` table **and** in `<store>.user_prefs.json`, written at every change and
   restored at startup (`db.restore_prefs_mirror`). Keep both paths when touching settings code.
-- A dated copy of the database and the settings mirror is kept daily in `<store>.backups/` (`db.daily_backup`).
+- `<store>.backups/` (`db.daily_backup`) keeps every day what people wrote (`KEEP_TABLES` + the settings mirror) and
+  once a week the whole database: a new table that holds what visitors or maintainers write goes in `KEEP_TABLES`.
 - Moving to another host (`AMIGADEX_PUBLIC_URL`) carries the cookie along (`/move-settings`, signed); never
   redirect a visitor who has the cookie without it.
 - Schema changes are additive (`db._migrate`): add columns and tables, never drop or rename what holds user data.

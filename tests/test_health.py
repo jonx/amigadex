@@ -43,18 +43,23 @@ def test_daily_backup_keeps_settings_and_prunes_old_days(tmp_path):
     db.write_prefs_mirror(conn, store)
     conn.close()
     quiet = lambda *_: None                                            # noqa: E731
-    for day in range(1, 6):
+    for day in range(1, 16):
         assert db.daily_backup(store, keep=3, log=quiet, today=date(2026, 10, day))
-    assert db.daily_backup(store, keep=3, log=quiet, today=date(2026, 10, 5)) is None    # once a day
+    assert db.daily_backup(store, keep=3, log=quiet, today=date(2026, 10, 15)) is None   # once a day
     folder = tmp_path / "amigadex.db.backups"
-    assert sorted(p.name for p in folder.iterdir()) == [
-        f"amigadex-2026-10-0{d}.{ext}" for d in (3, 4, 5) for ext in ("db.gz", "user_prefs.json")]
-    assert [n for n, _ in db.list_backups(store)][0] == "amigadex-2026-10-05.db.gz"
+    names = sorted(p.name for p in folder.iterdir())
+    # every day what people wrote, three days kept; the whole database once a week, the last two kept
+    assert names == sorted(["amigadex-2026-10-08.db.gz", "amigadex-2026-10-15.db.gz"] + [
+        f"amigadex-2026-10-{d}.{ext}" for d in (13, 14, 15) for ext in ("keep.json.gz", "user_prefs.json")])
+    assert [n for n, _ in db.list_backups(store)] == ["amigadex-2026-10-15.db.gz", "amigadex-2026-10-08.db.gz"]
     restored = tmp_path / "restored.db"
-    restored.write_bytes(gzip.decompress((folder / "amigadex-2026-10-05.db.gz").read_bytes()))
+    restored.write_bytes(gzip.decompress((folder / "amigadex-2026-10-15.db.gz").read_bytes()))
     r = sqlite3.connect(restored)
     assert r.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
     assert r.execute("SELECT data FROM user_prefs WHERE login = 'visitor'").fetchone()[0] == '{"watch":["pistorm"]}'
+    import json
+    kept = json.loads(gzip.decompress((folder / "amigadex-2026-10-14.keep.json.gz").read_bytes()))
+    assert kept["tables"]["user_prefs"][0]["login"] == "visitor" and "news" not in kept["tables"]
     assert db.daily_backup(store, keep=0, log=quiet, today=date(2026, 10, 9)) is None    # turned off
 
 
