@@ -59,7 +59,7 @@ def test_a_post_without_picture_takes_its_link_preview(conn):
 
 def test_blogs_in_your_index(filled, monkeypatch):
     blog_crawl(filled)
-    filled.execute("UPDATE news SET fetched = ? WHERE kind = 'blogs'", (news.now_iso(),))
+    filled.execute("UPDATE news SET fetched = ?, published = ? WHERE kind = 'blogs'", (news.now_iso(), news.now_iso()))
     filled.commit()
     c = client_for(filled, monkeypatch)
     page = c.get("/my").data.decode()
