@@ -61,3 +61,13 @@ def test_table_sizes_are_measured_once_a_day(conn):
     db.set_meta(conn, "table_sizes", '{"day": "2026-10-09", "tables": [["news", 1]]}')
     assert capacity.table_sizes(conn, date(2026, 10, 9)) == [("news", 1)]          # kept for the day
     assert capacity.table_sizes(conn, date(2026, 10, 10)) == first or first == []  # measured again the next day
+
+
+def test_a_step_then_flat_days_is_not_a_trend():
+    from datetime import date, timedelta
+    from amigadex import capacity
+    t = date(2026, 10, 13)
+    step = [(t - timedelta(days=4), 290), *((t - timedelta(days=d), 440) for d in range(4))]
+    assert capacity.forecast(step, 578, t)["days"] is None                    # the admin page said "out of memory in 3 days"
+    growing = [(t - timedelta(days=d), 400 - 10 * d) for d in range(6)]
+    assert capacity.forecast(growing, 500, t)["days"] == 10                    # a real trend is still seen

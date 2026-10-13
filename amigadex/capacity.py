@@ -121,16 +121,23 @@ def backup_sizes(store):
 
 
 def fit(points, today):
-    """Least squares line through [(day, value)] of the last FIT_DAYS: (value today, growth per day) or None."""
+    """A line through [(day, value)] of the last FIT_DAYS, robust to steps: (value today, growth per day) or None."""
     first = today - timedelta(days=FIT_DAYS)
     pts = [((d - today).days, v) for d, v in points if v is not None and d >= first]
     if len(pts) < MIN_POINTS or max(x for x, _ in pts) - min(x for x, _ in pts) < 2:
         return None
-    n = len(pts)
-    mx, my = sum(x for x, _ in pts) / n, sum(y for _, y in pts) / n
-    sxx = sum((x - mx) ** 2 for x, _ in pts)
-    slope = sum((x - mx) * (y - my) for x, y in pts) / sxx
-    return my - slope * mx, slope
+    # Theil-Sen: the median of the slopes between every two days, and the median intercept. One step (a new
+    # crawl phase, a restart) followed by flat days is a step, not a trend: least squares turned 290 MB then four
+    # days at 440 MB into "+30 MB a day, out of memory in 3 days".
+    slopes = sorted((y2 - y1) / (x2 - x1) for i, (x1, y1) in enumerate(pts) for x2, y2 in pts[i + 1:] if x2 != x1)
+    slope = _median(slopes)
+    return _median([y - slope * x for x, y in pts]), slope
+
+
+def _median(values):
+    values = sorted(values)
+    mid = len(values) // 2
+    return values[mid] if len(values) % 2 else (values[mid - 1] + values[mid]) / 2
 
 
 def forecast(points, limit, today):
