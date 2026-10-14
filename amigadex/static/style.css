@@ -385,3 +385,16 @@ a.word:hover code { text-decoration: underline; }
   .bar .search { min-width: 0; flex-basis: 0; }
   .bar { gap: 12px 16px; }
 }
+
+/* Phones: the search gets its own full-width row under the logo, signing in is a short "Log in", and the
+   language popup opens under its button, from its left edge. */
+.signin .short { display: none; }
+@media (max-width: 1400px) { .signin .long { display: none; } .signin .short { display: inline; } }
+@media (max-width: 600px) {
+  .account a.signin { padding: 5px 10px; }
+  .bar .search { order: 5; flex: 1 1 100%; max-width: none; margin-left: 0; }
+  .bar .search input { padding: 9px 12px; font-size: 1rem; }
+  .langs { margin-left: 0; }
+  .langs + .account { margin-left: auto; }
+  .langs-form { right: auto; left: 0; max-width: calc(100vw - 32px); }
+}

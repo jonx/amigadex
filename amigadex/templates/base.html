@@ -46,7 +46,7 @@
       {% if user.admin %}· <a href="{{ url_for('admin_page') }}">Admin</a>{% set n = new_messages() %}{% if n %} <a class="badge" href="{{ url_for('admin_page') }}#messages" title="{{ n }} new message{{ 's' if n > 1 }}">{{ n }}</a>{% endif %}{% endif %}
       <form method="post" action="{{ url_for('logout') }}" class="inline"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="link">sign out</button></form>
     {% elif auth_enabled %}
-      <a class="signin" href="{{ url_for('login', next=request.path) }}">Sign in with GitHub</a>
+      <a class="signin" href="{{ url_for('login', next=request.path) }}" title="Sign in with GitHub"><span class="long">Sign in with GitHub</span><span class="short">Log in</span></a>
     {% endif %}
   </div>
 </header>
@@ -133,6 +133,16 @@
       remember(back ? back.value : location.href, f);
     });
   })();
+  // The language popup opens under its button; on a narrow screen it moves left just enough to stay on it.
+  document.querySelectorAll("details.langs").forEach(function (d) {
+    d.addEventListener("toggle", function () {
+      var form = d.querySelector(".langs-form");
+      if (!d.open || !form) return;
+      form.style.transform = "";
+      var over = form.getBoundingClientRect().right - (document.documentElement.clientWidth - 8);
+      if (over > 0) form.style.transform = "translateX(-" + over + "px)";
+    });
+  });
   // The language popup closes on a click anywhere else, or on Escape.
   document.addEventListener("click", function (e) {
     document.querySelectorAll("details.langs[open]").forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute("open"); });
