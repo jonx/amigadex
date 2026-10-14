@@ -195,6 +195,15 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
     def count_usage(response):
         if response.status_code < 400:
             name = usage_name()
+            if request.cookies.get(PIN_COOKIE) and name and name != "(robots and scripts)" and not auth.current_user():
+                prefs()
+                if g.get("count_browser"):
+                    # one browser with a settings cookie, counted once today: the cookie now says so
+                    key = (datetime.now(timezone.utc).date().isoformat(), "(browsers with settings)")
+                    with usage_lock:
+                        usage["counts"][key] = usage["counts"].get(key, 0) + 1
+                    if not any(PIN_COOKIE + "=" in c for c in response.headers.getlist("Set-Cookie")):
+                        with_prefs(response, prefs())
             if name:
                 key = (datetime.now(timezone.utc).date().isoformat(), name[:120])
                 with usage_lock:
@@ -758,6 +767,10 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
             p[k] = data.get(k) if isinstance(data.get(k), str) else None
         if p["last"] is None and p["seen"]:       # a cookie from before "last": its "seen" was the last visit
             p["last"] = p["seen"]
+        # cd: the last day this browser was counted among "browsers with settings" (a date, the same for everyone
+        # that day: it tells nothing about who). Counting it once a day needs no identifier on the server.
+        cd = data.get("cd")
+        p["cd"] = cd if isinstance(cd, str) and len(cd) == 10 else None
         per = data.get("per")
         p["per"] = per if per in PER_SOURCE_CHOICES and not isinstance(per, bool) else 0
         return p
@@ -833,6 +846,9 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
                     g.prefs = saved
             else:
                 g.prefs = local
+                today = datetime.now(timezone.utc).date().isoformat()
+                if request.cookies.get(PIN_COOKIE) and local["cd"] != today:
+                    local["cd"], g.count_browser = today, True
             g.prefs_loaded = json.dumps({k: g.prefs[k] for k in PREF_LISTS + ["seen", "per"]}, sort_keys=True)
         return g.prefs
 
@@ -1787,6 +1803,8 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
                FROM usage WHERE day >= :first GROUP BY name ORDER BY month DESC, name""",
             {"today": today.isoformat(), "week": week, "first": first}).fetchall()
         robots = next((r["month"] for r in rows if r["name"] == "(robots and scripts)"), 0)
+        browsers = next((r for r in rows if r["name"] == "(browsers with settings)"), None)
+        rows = [r for r in rows if r["name"] != "(browsers with settings)"]
         areas = {area: [] for area, _ in USAGE_AREAS}
         for r in rows:
             if r["name"] == "(robots and scripts)":
@@ -1796,13 +1814,19 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
             label = USAGE_LABELS.get(endpoint, endpoint.replace("_", " "))
             areas[area].append({"label": label, "options": options, "today": r["today"], "week": r["week"], "month": r["month"]})
         per_day = dict(conn().execute(
-            "SELECT day, SUM(count) FROM usage WHERE day >= ? AND name != '(robots and scripts)' GROUP BY day", (first,)))
+            "SELECT day, SUM(count) FROM usage WHERE day >= ? AND name NOT IN ('(robots and scripts)', '(browsers with settings)') GROUP BY day", (first,)))
+        browsers_daily = dict(conn().execute(
+            "SELECT day, count FROM usage WHERE day >= ? AND name = '(browsers with settings)'", (first,)))
         daily = [{"day": d, "n": per_day.get(d, 0)} for d in
                  ((today - timedelta(days=i)).isoformat() for i in range(days - 1, -1, -1))]
         return {"areas": [(a, items, sum(i["month"] for i in items)) for a, items in areas.items() if items],
                 "daily": daily, "peak": max([x["n"] for x in daily] + [1]), "robots": robots,
                 "total": sum(x["n"] for x in daily),
-                "accounts": conn().execute("SELECT COUNT(*) FROM user_prefs").fetchone()[0]}
+                "accounts": conn().execute("SELECT COUNT(*) FROM user_prefs").fetchone()[0],
+                "accounts_30d": conn().execute("SELECT COUNT(*) FROM user_prefs WHERE updated >= ?", (first,)).fetchone()[0],
+                "browsers_today": browsers["today"] if browsers else 0,
+                "browsers_week_peak": max([browsers_daily.get((today - timedelta(days=i)).isoformat(), 0) for i in range(7)] + [0]),
+                "browsers_month_peak": max(list(browsers_daily.values()) + [0])}
 
     @app.route("/admin/messages/<int:mid>/<action>", methods=["POST"])
     @auth.admin_required

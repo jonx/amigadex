@@ -44,7 +44,7 @@ def test_admin_sees_usage_by_area(site):  # noqa: F811
     sign_in(c)
     page = c.get("/admin", headers=BROWSER).data.decode()
     assert 'id="usage"' in page and "Your index" in page and "news page" in page
-    assert "since=24h" in page and "Accounts with saved settings" in page
+    assert "since=24h" in page and "People with settings" in page
     assert 'class="day"' in page
     assert "admin" not in " ".join(usage(conn))
 
@@ -67,3 +67,22 @@ def test_submission_address_hash_is_forgotten_after_the_hour(filled):
     submit.add(filled, "https://new-amiga-site.example/", "", "10.0.0.1")
     rows = dict(filled.execute("SELECT url, ip_hash FROM submissions").fetchall())
     assert rows["https://old.example/"] == "" and rows["https://new-amiga-site.example/"]
+
+
+def test_browsers_with_settings_are_counted_once_a_day_without_an_id(filled, monkeypatch):
+    from test_my import client_for
+    c = client_for(filled, monkeypatch)
+    c.get("/")                                                          # no cookie: not counted
+    c.post("/pin", data={"kind": "src", "value": "Sample"})             # now this browser has settings
+    c.get("/news")
+    c.get("/news")
+    c.application.flush_usage(force=True)
+    rows = filled.execute("SELECT name, count FROM usage WHERE name LIKE '(browsers%'").fetchall()
+    assert [tuple(r) for r in rows] == [("(browsers with settings)", 1)]
+    assert "cd" not in str(filled.execute("SELECT * FROM usage").fetchall())  # only the number is kept
+    from test_my import client_for as again
+    other = again(filled, monkeypatch)
+    other.post("/pin", data={"kind": "src", "value": "Sample"})
+    other.get("/news")
+    other.application.flush_usage(force=True)
+    assert filled.execute("SELECT SUM(count) FROM usage WHERE name = '(browsers with settings)'").fetchone()[0] == 2

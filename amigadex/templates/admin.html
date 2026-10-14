@@ -100,7 +100,13 @@
   <h2>Usage <span class="count">{{ usage.total }} in 30 days</span></h2>
   <p class="hint">How often each function is used, per day. Never who: no IP address, no cookie or account id, no search
     text is kept (<a href="{{ url_for('privacy_page') }}">privacy</a>). Robots and scripts, counted apart: {{ usage.robots }}.
-    Accounts with saved settings: {{ usage.accounts }}.</p>
+    </p>
+  <p class="people"><strong>People with settings:</strong> {{ usage.accounts }} GitHub account{{ 's' if usage.accounts != 1 }}
+    ({{ usage.accounts_30d }} came back in 30 days) · browsers with a settings cookie, without an account:
+    <strong>{{ usage.browsers_today }}</strong> today, {{ usage.browsers_week_peak }} at most a day this week,
+    {{ usage.browsers_month_peak }} at most a day in 30 days.
+    <span class="hint">A browser is counted once a day, with the date kept in its own cookie: nothing on the server
+      tells one browser from another. Visitors who never saved a setting are not counted.</span></p>
   <figure class="usage-days" aria-label="Uses per day, last 30 days">
     <div class="days">{% for d in usage.daily %}<span class="day" style="--h: {{ (100 * d.n / usage.peak) | round(1) }}%"
       title="{{ d.day }}: {{ d.n }}" tabindex="0"><span class="tip">{{ d.day | day }}: {{ d.n }}</span></span>{% endfor %}</div>
