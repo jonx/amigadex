@@ -19,6 +19,10 @@ site = "https://www.amiga-news.de/en/"
 feed = "https://www.amiga-news.de/en/backends/news/rss20.xml"
 language = "en"
 weight = 2
+# The feed gives titles only: the first lines of each new article are read from its page, once
+# (/en/news/ is open to robots). The pattern names the article's text on the page.
+summary_from_page = true
+summary_pattern = '<td width="85%" valign="top">.*?<font size="2">(.*?)\[<a href='
 
 [[news]]
 name = "amiga-news.de (DE)"

@@ -154,6 +154,60 @@ def _page_images(conn, session, rows, sleep):
         sleep(1)
 
 
+_META_DESC_RE = re.compile(r"""<meta\b[^>]*?(?:property|name)\s*=\s*["'](?:og:description|description)["'][^>]*>""", re.I)
+PAGE_SUMMARIES_PER_RUN = 10   # articles whose page is read for a snippet, per source and per crawl
+SUMMARY_FROM_PAGE = 400       # how much of the article is kept: a snippet, the article stays on its site
+
+
+def page_summary(page, source):
+    """The first lines of an article, from its page: the part `summary_pattern` (config) names, else the
+    description the page gives link previews."""
+    text = ""
+    if source.get("summary_pattern"):
+        m = re.search(source["summary_pattern"], page, re.S | re.I)
+        text = m.group(1) if m else ""
+    if not text:
+        tag = next(iter(_META_DESC_RE.findall(page[:300_000])), "")
+        m = _CONTENT_RE.search(tag)
+        text = m.group(1) if m else ""
+    text = _APPEARED_FIRST.sub("", clean_text(text, SUMMARY_FROM_PAGE))
+    text = re.sub(r"\(\s+", "(", re.sub(r"\s+([).,;:])", r"\1", text))      # what the removed links left
+    text = re.sub(r"\s*\(\w{1,4}\)\s*$", "", text)                          # the editor's initials: "(dr)"
+    return text if len(text) >= MIN_SUMMARY else ""
+
+
+def _page_summaries(conn, session, rows, src, sleep):
+    """A feed that gives titles only (amiga-news.de): read the page of each new article once, for a snippet.
+    The first time, also the articles already indexed without one (once: a flag in meta remembers it)."""
+    known = {r["url"] for r in rows if conn.execute("SELECT 1 FROM news WHERE url = ?", (r["url"],)).fetchone()}
+    todo = [r for r in rows if not r.get("summary") and r["url"] not in known]
+    backfill_key = f"backfill:{src['name']}"
+    if db.get_meta(conn, backfill_key) is None:
+        todo += [{"url": u} for (u,) in conn.execute(
+            "SELECT url FROM news WHERE source = ? AND summary = '' ORDER BY COALESCE(published, fetched) DESC LIMIT 30",
+            (src["name"],))]
+        db.set_meta(conn, backfill_key, now_iso())
+        conn.commit()                                   # nothing held open across the reads below
+    late = {}
+    for r in todo[:PAGE_SUMMARIES_PER_RUN + 30]:
+        try:
+            resp = session.get(r["url"], timeout=20)
+            if resp.status_code == 200:
+                text = page_summary(resp.content.decode(resp.encoding or "utf-8", "replace")
+                                    if hasattr(resp, "encoding") else resp.text, src)
+                if text:
+                    if "title" in r:
+                        r["summary"] = text
+                    else:
+                        late[r["url"]] = text
+        except Exception:                               # no snippet is fine: the title still links to the article
+            pass
+        sleep(1)
+    for url, text in late.items():                      # the articles indexed before, and given a snippet now
+        conn.execute("UPDATE news SET summary = ? WHERE url = ? AND summary = ''", (text, url))
+    conn.commit()
+
+
 def parse_feed(content, source):
     """Parse feed bytes into news rows. `source` is one [[news]] entry from the config.
 
@@ -248,8 +302,8 @@ def store(conn, rows):
             """INSERT INTO news (url, title, summary, source, language, published, fetched, platforms, kind, weight, image)
                VALUES (:url, :title, :summary, :source, :language, :published, :fetched, :platforms, :kind, :weight, :image)
                ON CONFLICT(url) DO UPDATE SET
-                 title=excluded.title, summary=excluded.summary, platforms=excluded.platforms, kind=excluded.kind,
-                 weight=excluded.weight, image=CASE WHEN excluded.image != '' THEN excluded.image ELSE news.image END,
+                 title=excluded.title, summary=CASE WHEN excluded.summary != '' THEN excluded.summary ELSE news.summary END,
+                 platforms=excluded.platforms, kind=excluded.kind, weight=excluded.weight, image=CASE WHEN excluded.image != '' THEN excluded.image ELSE news.image END,
                  published=CASE WHEN excluded.kind = 'discussions' THEN MAX(COALESCE(news.published, ''), COALESCE(excluded.published, ''))
                                 ELSE COALESCE(news.published, excluded.published) END""",
             {"kind": "", "weight": 1.0, "image": "", **r, "fetched": fetched},
@@ -356,6 +410,8 @@ def crawl(conn, sources, session=None, log=print, sleep=time.sleep):
             rows = _merge_threads(rows + extra) if src.get("kind") == "discussions" else rows + extra
             if src.get("kind") == "blogs":
                 _page_images(conn, session, rows, sleep)
+            if src.get("summary_from_page"):
+                _page_summaries(conn, session, rows, src, sleep)
             new = store(conn, rows)
             total += new
             msg = (f"{len(rows)} items, {new} new" if rows or resp is not None else "not changed since the last read") + (
