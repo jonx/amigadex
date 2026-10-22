@@ -29,6 +29,7 @@
 
 {% block body %}
 <h1>Admin</h1>
+<p><a href="{{ url_for('sources_page') }}#feeds">Every source: status, pause and resume →</a></p>
 <p class="lead">Signed in as {{ user.login }}. Everything here is also written to the admin log below.</p>
 
 <section>

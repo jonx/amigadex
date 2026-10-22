@@ -8,7 +8,40 @@
 <p class="lead">Last run for every source. Missing a site, a repository or a feed? <a href="{{ url_for('submit_page') }}">Submit it</a>.</p>
 {{ health_summary(health) }}
 
-<h2>Every source</h2>
+<h2 id="feeds">News, blogs, forums and releases <span class="count">{{ feeds|length }}</span></h2>
+<p class="hint">Every feed, the ones that need a look first. A source failing run after run is paused by itself, longer
+  each time: after 2 runs when the site refuses robots or lost its feed (403, 404), after 3 for any other error.
+  {% if user and user.admin %}You can pause or resume any of them.{% endif %}</p>
+<div class="table-wrap">
+<table class="feeds-table">
+  <thead><tr><th>Source</th><th>Kind</th><th>Items</th><th>Last read</th><th>Status</th>{% if user and user.admin %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for f in feeds %}
+    <tr class="{{ 'paused' if f.pause }}">
+      <td><a href="{{ url_for('blogs_page', source=f.name) if f.kind == 'blogs' else url_for('news_page', source=f.name, kind={'releases': 'releases', 'discussions': 'discussions'}.get(f.kind, 'news')) }}">{{ f.name }}</a>
+        {% if f.site %}<a href="{{ f.site }}" rel="noopener" title="The site">↗</a>{% endif %}
+        {% if f.feed %}<a href="{{ f.feed }}" rel="noopener nofollow" class="desc" title="The feed">feed</a>{% endif %}</td>
+      <td>{{ f.kind }}</td>
+      <td>{{ f["items"] | num }}{% if f.newest %}<span class="desc"> · newest {{ f.newest | ago }}</span>{% endif %}</td>
+      <td>{{ f.run.started | ago if f.run else '—' }}</td>
+      <td class="error-text">{% if not f.enabled %}<span class="desc">disabled in the configuration</span>
+        {% elif f.pause %}<strong class="fail">Paused</strong> {% if f.pause.until %}until {{ f.pause.until | when }}{% else %}until resumed{% endif %}
+          <span class="desc">· {{ f.pause.reason }}</span>
+        {% elif f.run %}<span class="{{ 'ok' if f.run.ok else 'fail' }}">{{ f.run.message }}</span>
+        {% else %}<span class="desc">not read yet</span>{% endif %}</td>
+      {% if user and user.admin %}<td>{% if f.enabled %}
+        <form method="post" action="{{ url_for('admin_source_pause') }}" class="inline" data-keep-scroll>
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="source" value="{{ f.name }}">
+          <input type="hidden" name="back" value="{{ url_for('sources_page') }}#feeds">
+          <button class="small alt" name="action" value="{{ 'resume' if f.pause else 'pause' }}">{{ 'Resume' if f.pause else 'Pause' }}</button>
+        </form>{% endif %}</td>{% endif %}
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+
+<h2>Projects and the community crawl</h2>
 <table>
   <thead><tr><th>Kind</th><th>Source</th><th>Last run</th><th>Status</th></tr></thead>
   <tbody>

@@ -1,6 +1,7 @@
 """SQLite storage. One file, FTS5 for search, no server to run."""
 
 import os
+import re
 import shutil
 import sqlite3
 import sys
@@ -305,6 +306,18 @@ CREATE TABLE IF NOT EXISTS crawl_log (
     message  TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS crawl_log_source ON crawl_log (kind, source, id);
+
+-- A source the crawl leaves alone for a while: by itself after failures in a row (until a date), or by an admin
+-- (manual, until resumed).
+CREATE TABLE IF NOT EXISTS source_pauses (
+    kind     TEXT NOT NULL,
+    source   TEXT NOT NULL,
+    until    TEXT,                 -- NULL: until an admin resumes it
+    reason   TEXT NOT NULL DEFAULT '',
+    manual   INTEGER NOT NULL DEFAULT 0,
+    at       TEXT NOT NULL,
+    PRIMARY KEY (kind, source)
+);
 """
 
 
@@ -508,6 +521,42 @@ def add_usage(conn, counts):
     conn.commit()
 
 
+# A source failing run after run is paused, longer each time: a site that refuses robots (403, 401) or lost its feed
+# (404, 410) after 2 runs, any other error (timeouts, 5xx) after 3. The pause doubles with each new failure after it
+# ends, up to a month. An admin can pause or resume any source on /sources.
+REFUSED_RE = re.compile(r"\b(401|403|404|410)\b")
+
+
+def pause_after_failure(conn, kind, source, message):
+    """Called after a failed run: pause the source when its failures in a row call for it. Returns the pause or None."""
+    if conn.execute("SELECT 1 FROM source_pauses WHERE kind = ? AND source = ? AND manual", (kind, source)).fetchone():
+        return None
+    streak = conn.execute(
+        """SELECT COUNT(*) FROM crawl_log WHERE kind = ? AND source = ?
+           AND id > COALESCE((SELECT MAX(id) FROM crawl_log WHERE kind = ? AND source = ? AND ok), 0)""",
+        (kind, source, kind, source)).fetchone()[0]
+    refused = bool(REFUSED_RE.search(message or ""))
+    first = 2 if refused else 3
+    if streak < first:
+        return None
+    hours = min((24 if refused else 6) * 2 ** (streak - first), 30 * 24)
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    until = (now + timedelta(hours=hours)).isoformat()
+    reason = f"{streak} failures in a row, last: {(message or '')[:200]}"
+    conn.execute("""INSERT INTO source_pauses (kind, source, until, reason, manual, at) VALUES (?, ?, ?, ?, 0, ?)
+                    ON CONFLICT(kind, source) DO UPDATE SET until = excluded.until, reason = excluded.reason,
+                    at = excluded.at WHERE NOT source_pauses.manual""", (kind, source, until, reason, now.isoformat()))
+    conn.commit()
+    return {"until": until, "hours": hours}
+
+
+def paused(conn, kind, source):
+    """The pause in force for this source now, or None (an automatic pause that ended no longer holds)."""
+    now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    return conn.execute("""SELECT * FROM source_pauses WHERE kind = ? AND source = ? AND (until IS NULL OR until > ?)""",
+                        (kind, source, now)).fetchone()
+
+
 def failing_sources(conn, min_streak=2, recent_days=3):
     """Sources whose last runs all failed: one bad run is often the other site having a bad minute, two in a row
     (six hours apart) means something to look at. Each row says since when, how many runs, and the last error.
@@ -597,7 +646,7 @@ def sync_back(path, log=print):
 BACKUP_DAYS = int(os.environ.get("AMIGADEX_BACKUP_DAYS", "14"))
 # What a crawl cannot bring back: what visitors and maintainers wrote. Copied every day, it weighs a few hundred KB.
 KEEP_TABLES = ("user_prefs", "submissions", "messages", "usage", "feeds", "admin_log", "verdicts", "project_flags",
-               "meta", "capacity")
+               "meta", "capacity", "source_pauses")
 # The whole database (news, projects, pages: all of it could be crawled again, at length) once a week, two kept.
 FULL_EVERY_DAYS, FULL_KEEP = 7, 2
 

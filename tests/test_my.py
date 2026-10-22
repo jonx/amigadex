@@ -80,6 +80,9 @@ def test_unread_moves_only_on_mark_all_as_read(filled, monkeypatch):
     from datetime import datetime, timedelta, timezone
     c = client_for(filled, monkeypatch)
     now = datetime.now(timezone.utc)
+    # the fixture's items, dated a few days back whatever today is (the 30-day window must still hold them)
+    filled.execute("UPDATE news SET published = ?", ((now - timedelta(days=3)).isoformat(),))
+    filled.commit()
     set_prefs(c, src=["Sample"], seen=OLD, last=(now - timedelta(minutes=10)).isoformat())
     assert b"MorphOS 3.20" in c.get("/my").data
     assert b"MorphOS 3.20" in c.get("/my").data                      # a reload keeps what is unread

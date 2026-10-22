@@ -1718,8 +1718,50 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
             """SELECT kind, source, started, ok, items, message FROM crawl_log
                WHERE id IN (SELECT MAX(id) FROM crawl_log GROUP BY kind, source) ORDER BY kind, source""").fetchall()
         mem = {r["key"][4:]: r["value"] for r in conn().execute("SELECT key, value FROM meta WHERE key LIKE 'mem:%'")}
-        return render_template("sources.html", log=log, errors=db.recent_errors(conn()), crawl_memory=mem,
+        now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+        pauses = {(r["kind"], r["source"]): r for r in conn().execute(
+            "SELECT * FROM source_pauses WHERE until IS NULL OR until > ?", (now,))}
+        last = {(r["kind"], r["source"]): r for r in log}
+        counts = {r[0]: r[1:] for r in conn().execute(
+            "SELECT source, COUNT(*), MAX(COALESCE(published, fetched)) FROM news GROUP BY source")}
+        feeds_list = []
+        for s in config_news_feeds() + submit.feed_sources(conn()):
+            name = s.get("name", "")
+            feeds_list.append({"name": name, "kind": s.get("kind") or "news", "site": s.get("site", ""),
+                               "feed": s.get("feed", ""), "enabled": s.get("enabled", True),
+                               "run": last.get(("news", name)), "pause": pauses.get(("news", name)),
+                               "items": counts.get(name, (0, None))[0], "newest": counts.get(name, (0, None))[1]})
+        listed = {f["name"] for f in feeds_list}
+        for (kind, name), r in last.items():         # read before, no longer in the configuration (or added by hand)
+            if kind == "news" and name not in listed:
+                feeds_list.append({"name": name, "kind": "news", "site": "", "feed": "", "enabled": True, "run": r,
+                                   "pause": pauses.get(("news", name)), "items": counts.get(name, (0, None))[0],
+                                   "newest": counts.get(name, (0, None))[1]})
+        feeds_list.sort(key=lambda f: (not f["pause"], not (f["run"] and not f["run"]["ok"]), f["kind"], f["name"].lower()))
+        return render_template("sources.html", log=[r for r in log if r["kind"] != "news"], feeds=feeds_list,
+                               errors=db.recent_errors(conn()), crawl_memory=mem,
                                host_memory=scheduler.memory(), health=health())
+
+    @app.route("/admin/sources/pause", methods=["POST"])
+    @auth.admin_required
+    def admin_source_pause():
+        """Pause a news source until resumed, or resume it (an automatic pause too)."""
+        if request.form.get("csrf") != auth.csrf_token():
+            abort(400)
+        name, action = request.form.get("source", "")[:200], request.form.get("action")
+        if not name or action not in ("pause", "resume"):
+            abort(400)
+        if action == "pause":
+            conn().execute("""INSERT INTO source_pauses (kind, source, until, reason, manual, at)
+                              VALUES ('news', ?, NULL, 'paused by an admin', 1, ?)
+                              ON CONFLICT(kind, source) DO UPDATE SET until = NULL, reason = excluded.reason, manual = 1,
+                              at = excluded.at""", (name, datetime.now(timezone.utc).replace(microsecond=0).isoformat()))
+        else:
+            conn().execute("DELETE FROM source_pauses WHERE kind = 'news' AND source = ?", (name,))
+        conn().commit()
+        admin_note(f"source {action}", name)
+        persist_soon()
+        return back(url_for("sources_page") + "#feeds")
 
     # --------------------------------------------------------------- admin
 

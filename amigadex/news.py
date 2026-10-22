@@ -402,6 +402,8 @@ def crawl(conn, sources, session=None, log=print, sleep=time.sleep):
     for src in sources:
         if not src.get("enabled", True):
             continue
+        if db.paused(conn, "news", src["name"]):
+            continue                                    # failing run after run, or paused by an admin: see /sources
         started = now_iso()
         try:
             resp = _get(conn, session, src["feed"])
@@ -425,5 +427,9 @@ def crawl(conn, sources, session=None, log=print, sleep=time.sleep):
             (src["name"], started, ok, new, msg[:500]),
         )
         conn.commit()
+        if not ok:
+            pause = db.pause_after_failure(conn, "news", src["name"], msg)
+            if pause:
+                msg += f" (paused for {pause['hours']} h)"
         log(f"[news] {src['name']}: {msg}")
     return total

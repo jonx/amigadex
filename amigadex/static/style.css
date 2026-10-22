@@ -398,3 +398,8 @@ a.word:hover code { text-decoration: underline; }
   .langs + .account { margin-left: auto; }
   .langs-form { right: auto; left: 0; max-width: calc(100vw - 32px); }
 }
+
+/* /sources: the feeds, paused ones first */
+.table-wrap { overflow-x: auto; }
+.feeds-table td { vertical-align: top; }
+.feeds-table tr.paused td { background: rgba(255, 136, 0, .08); }
