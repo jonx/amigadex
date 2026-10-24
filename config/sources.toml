@@ -302,6 +302,14 @@ feed = "https://datagubbe.se/atom.xml"
 language = "en"
 kind = "blogs"   # essays on computing, often the Amiga
 
+[[news]]
+name = "AROS News"
+site = "https://arosnews.github.io/"
+feed = "https://arosnews.github.io/feed.xml"
+language = "en"
+kind = "blogs"
+platforms = ["aros"]
+
 # The wider Commodore world: the new Commodore company, the C64 and the 8-bit scene, Commodore history.
 
 [[news]]
