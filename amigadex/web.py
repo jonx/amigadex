@@ -18,7 +18,7 @@ from markupsafe import Markup, escape
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from . import (DEFAULT_DB, auth, capacity, contact, db, embeddings, feeds, load_sources, oidc, scheduler, similarity, submit, tagging,
-               tokens_from_env)
+               throttle, tokens_from_env)
 from . import news
 
 PAGE = 25
@@ -86,6 +86,48 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         except Exception:
             app.logger.exception("error while logging an error")
         return "Internal Server Error (recorded on /sources)", 500
+
+    # ------------------------------------------------------- too many requests
+    #
+    # Robots that ignore robots.txt can ask for searches and filtered listings faster than one core answers them, and
+    # then nobody gets a page. The expensive pages run a few at a time, and one address gets so many pages a minute
+    # (throttle.py: in memory, hashed, forgotten after the minute). Whoever is turned away is told when to come back.
+
+    guard = throttle.Throttle()
+    HEAVY = ("search", "web_page", "check_page", "overlaps_page", "api_web", "api_check", "api_similar")
+    LISTINGS = ("projects_page", "news_page", "sites_page", "blogs_page", "api_projects", "api_news", "api_sites")
+    UNGUARDED = ("static", "api_run")             # the page's own files; GitHub posting crawl requests
+    TURNED_AWAY = {429: "(turned away: too many from one address)", 503: "(turned away: busy)"}
+
+    def turn_away(status, retry_after, text):
+        key = (datetime.now(timezone.utc).date().isoformat(), TURNED_AWAY[status])
+        with usage_lock:
+            usage["counts"][key] = usage["counts"].get(key, 0) + 1
+        body = (f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>"
+                f"<meta name=color-scheme content='light dark'>"
+                f"<title>Amigadex</title><p style='font:16px/1.5 sans-serif;margin:2em'>{text}</p>")
+        return app.response_class(body, status, content_type="text/html; charset=utf-8",
+                                  headers={"Retry-After": str(retry_after), "Cache-Control": "no-store"})
+
+    @app.before_request
+    def guard_requests():
+        if request.endpoint in UNGUARDED:
+            return None
+        heavy = request.endpoint in HEAVY or (request.endpoint in LISTINGS and bool(request.args))
+        wait = guard.check(throttle.client_address(request.remote_addr, request.headers.get("X-Forwarded-For", ""),
+                                                   request.headers.get("CF-Connecting-IP", "")), heavy)
+        if wait:
+            return turn_away(429, wait, f"Too many requests from your address. Try again in {wait} seconds.")
+        if heavy:
+            if not guard.enter_heavy():
+                return turn_away(503, 10, "Amigadex is busy right now. Try again in a few seconds.")
+            g.heavy_slot = True
+        return None
+
+    @app.teardown_request
+    def free_heavy_slot(_exc):
+        if g.pop("heavy_slot", False):
+            guard.leave_heavy()
 
     # ------------------------------------------------------- own domain
     #
@@ -1846,7 +1888,8 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
             {"today": today.isoformat(), "week": week, "first": first}).fetchall()
         robots = next((r["month"] for r in rows if r["name"] == "(robots and scripts)"), 0)
         browsers = next((r for r in rows if r["name"] == "(browsers with settings)"), None)
-        rows = [r for r in rows if r["name"] != "(browsers with settings)"]
+        turned_away = {status: next((r["month"] for r in rows if r["name"] == name), 0) for status, name in TURNED_AWAY.items()}
+        rows = [r for r in rows if r["name"] != "(browsers with settings)" and r["name"] not in TURNED_AWAY.values()]
         areas = {area: [] for area, _ in USAGE_AREAS}
         for r in rows:
             if r["name"] == "(robots and scripts)":
@@ -1856,13 +1899,14 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
             label = USAGE_LABELS.get(endpoint, endpoint.replace("_", " "))
             areas[area].append({"label": label, "options": options, "today": r["today"], "week": r["week"], "month": r["month"]})
         per_day = dict(conn().execute(
-            "SELECT day, SUM(count) FROM usage WHERE day >= ? AND name NOT IN ('(robots and scripts)', '(browsers with settings)') GROUP BY day", (first,)))
+            "SELECT day, SUM(count) FROM usage WHERE day >= ? AND name NOT IN ('(robots and scripts)', '(browsers with settings)') AND name NOT LIKE '(turned away%' GROUP BY day",
+            (first,)))
         browsers_daily = dict(conn().execute(
             "SELECT day, count FROM usage WHERE day >= ? AND name = '(browsers with settings)'", (first,)))
         daily = [{"day": d, "n": per_day.get(d, 0)} for d in
                  ((today - timedelta(days=i)).isoformat() for i in range(days - 1, -1, -1))]
         return {"areas": [(a, items, sum(i["month"] for i in items)) for a, items in areas.items() if items],
-                "daily": daily, "peak": max([x["n"] for x in daily] + [1]), "robots": robots,
+                "daily": daily, "peak": max([x["n"] for x in daily] + [1]), "robots": robots, "turned_away": turned_away,
                 "total": sum(x["n"] for x in daily),
                 "accounts": conn().execute("SELECT COUNT(*) FROM user_prefs").fetchone()[0],
                 "accounts_30d": conn().execute("SELECT COUNT(*) FROM user_prefs WHERE updated >= ?", (first,)).fetchone()[0],

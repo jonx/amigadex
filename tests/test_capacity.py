@@ -1,7 +1,7 @@
 """Index size and capacity: daily measures, and when the trend meets the disk or memory limit."""
 
 import gzip
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from amigadex import capacity, db
 from test_auth import sign_in, site  # noqa: F401
@@ -41,7 +41,7 @@ def test_admin_shows_size_and_forecast(site, monkeypatch):  # noqa: F811
     c, conn, _ = site
     monkeypatch.setenv("AMIGADEX_DISK_LIMIT_GB", "10")
     monkeypatch.setenv("AMIGADEX_MEMORY_LIMIT_MB", "1700")
-    today = date.today()
+    today = datetime.now(timezone.utc).date()            # the day the site measures, in UTC
     for i in range(1, 15):
         conn.execute("INSERT INTO capacity (day, db_bytes, disk_used, disk_total, mem_peak_mb) VALUES (?, ?, ?, ?, ?)",
                      ((today - timedelta(days=i)).isoformat(), 1, (4 - 0.05 * i) * capacity.GB, 10 * capacity.GB, 900 - 5 * i))

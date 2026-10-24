@@ -33,10 +33,15 @@
 <h2>What the server keeps anyway</h2>
 <p>Like any web server it writes a technical log line per request, here without your IP address, without the query
   string and without your browser's name: the time, the page asked for, the answer code and how long it took. The
-  host (Microsoft Azure) handles the connection like any web host. There are no analytics, no ads and no third-party
+  host (Microsoft Azure) and Cloudflare, which sits in front of it to hold off floods of robots, handle the connection
+  like any web host. There are no analytics, no ads and no third-party
   scripts or fonts on these pages. The one exception is the <a href="{{ url_for('blogs_page') }}">Blogs</a> page, whose
   pictures come from the blogs themselves, as on any blog reader: your browser fetches them from those sites, without
   telling them which page of Amigadex showed them.</p>
+<p>To keep the site up when robots ask for too much, the server counts how many pages each address asked for in the
+  current minute, and past a limit asks it to wait. It does that in memory, with a scrambled form of the address that
+  cannot be turned back into it: nothing is written down, and at the end of each minute the counts and the scrambled
+  addresses are gone.</p>
 
 <h2>What you send on purpose</h2>
 <p>A message from the <a href="{{ url_for('contact_page') }}">contact form</a> is kept with the name and address you
