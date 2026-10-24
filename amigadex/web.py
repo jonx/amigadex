@@ -1580,10 +1580,45 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
                                source_card=source_info(a.get("source")) if a.get("source") else None,
                                language_names=LANGUAGE_NAMES)
 
+    def address_parts(text):
+        """(host without www., path without the trailing slash) of an address someone typed, with or without
+        https://; None when it does not look like one."""
+        text = text.strip()
+        if not text or any(ch.isspace() for ch in text) or "." not in text:
+            return None
+        parts = urlsplit(text if "://" in text else "https://" + text)
+        host = (parts.hostname or "").removeprefix("www.")
+        return (host, parts.path.rstrip("/")) if "." in host else None
+
+    def blog_at(text):
+        """The blog an address belongs to (its site, its feed or one of its posts), or None."""
+        where = address_parts(text)
+        if not where:
+            return None
+        host, path = where
+        best = None
+        for s in config_news_feeds() + submit.feed_sources(conn()):
+            if s.get("kind") != "blogs":
+                continue
+            for url in (s.get("site", ""), s.get("feed", "")):
+                at = address_parts(url)
+                if at and at[0] == host and (path + "/").startswith(at[1] + "/") and (not best or len(at[1]) > best[0]):
+                    best = (len(at[1]), s["name"])
+        if best:
+            return best[1]
+        like = host.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        names = {r[0] for r in conn().execute(
+            """SELECT DISTINCT source FROM news WHERE kind = 'blogs' AND (url LIKE ? ESCAPE '\\' OR url LIKE ? ESCAPE '\\')""",
+            (f"%://{like}/%", f"%://www.{like}/%"))}
+        return names.pop() if len(names) == 1 else None
+
     @app.route("/blogs")
     def blogs_page():
         """Blog posts as a blog reader shows them: a picture, the title, the first lines, a link to the post."""
         a = request.args
+        blog = blog_at(a.get("q", "")) if not a.get("source") else None
+        if blog:                                      # the address of a blog: that blog, chosen in the list
+            return redirect(url_for("blogs_page", source=blog))
         page = page_arg()
         rows, total = search_news(a.get("q", "").strip(), "", a.get("source", ""), page, kind="blogs", by_date=True)
         blogs = conn().execute(

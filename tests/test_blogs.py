@@ -66,3 +66,19 @@ def test_blogs_in_your_index(filled, monkeypatch):
     assert 'id="blogs"' in page and "Restoring a dusty A1200" in page and "/blogs?source=A+blog" in page
     c.post("/my/read")
     assert "Restoring a dusty A1200" not in c.get("/my").data.decode().split('id="blogs"')[1].split("</section>")[0]
+
+
+def test_the_address_of_a_blog_chooses_that_blog(filled, monkeypatch):
+    blog_crawl(filled)
+    c = client_for(filled, monkeypatch)
+    for q in ("https://arosnews.github.io/", "arosnews.github.io", "www.arosnews.github.io/feed.xml",
+              "https://arosnews.github.io/aros-x86-spring-2026/"):                # its site, its feed, one of its posts
+        r = c.get("/blogs", query_string={"q": q})
+        assert r.status_code == 302 and r.location.endswith("/blogs?source=AROS+News"), q
+    r = c.get("/blogs", query_string={"q": "http://blog.example/wb"})                # known by its posts only
+    assert r.status_code == 302 and r.location.endswith("/blogs?source=A+blog")
+    page = c.get(r.location).data.decode()
+    assert "<option selected>A blog</option>" in page and "Restoring a dusty A1200" in page
+    for q in ("A1200 motherboard", "exfat.device", "https://unknown.example/"):  # words, a file name, another site
+        assert c.get("/blogs", query_string={"q": q}).status_code == 200, q
+    assert c.get("/blogs", query_string={"q": "blog.example", "source": "A blog"}).status_code == 200
