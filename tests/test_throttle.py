@@ -28,7 +28,8 @@ def test_an_address_gets_so_many_requests_a_minute():
     assert t.check("b", True) is None and t.check("b", True) == 50
     now[0] = 180.0
     assert t.check("a", False) is None                       # a new minute forgets the last one
-    assert t._counts and all(len(k) == 12 for k in t._counts) and b"a" not in b"".join(t._counts)
+    # only a 12-byte keyed hash is kept, never the address (any byte of the hash may happen to be "a")
+    assert t._counts and all(len(k) == 12 for k in t._counts) and "a" not in t._counts and b"a" not in t._counts
 
 
 def test_expensive_work_runs_a_few_at_a_time():
