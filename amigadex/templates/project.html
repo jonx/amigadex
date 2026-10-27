@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import project_item, platform_tags, pin_button with context %}
 {% block title %}{{ p.full_name }} · Amigadex{% endblock %}
+{% block description %}{{ p.description or (p.full_name ~ ", an open source project for the Amiga world") }}{% endblock %}
 {% block body %}
 <article class="detail">
   <h1>{{ p.name }} <span class="forge">{{ p.forge }}</span>

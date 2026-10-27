@@ -81,3 +81,12 @@ def test_robots_keep_crawlers_off_searches_and_filters(filled, monkeypatch):
     for rule in ("Disallow: /search", "Disallow: /check", "Disallow: /*?*q=", "Disallow: /my", "Disallow: /*?*source="):
         assert rule in body
     assert "Disallow: /news\n" not in body and "Disallow: /projects\n" not in body      # the pages stay indexable
+
+
+def test_link_previews_have_a_card(filled, monkeypatch):
+    c = client_for(filled, monkeypatch)
+    page = c.get("/").data.decode()
+    for tag in ('property="og:title" content="Amigadex: search the Amiga world"', 'property="og:image" content="',
+                '/static/og.png"', 'name="twitter:card" content="summary_large_image"', 'name="description" content="Search the Amiga world'):
+        assert tag in page
+    assert c.get("/static/og.png").status_code == 200
