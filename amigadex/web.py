@@ -1858,6 +1858,47 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         local = ref.startswith("/") and not ref.startswith("//") and not ref.startswith("/\\")   # "//host" leaves the site
         return redirect(ref if local or ref.startswith(request.host_url) else default)
 
+    # The admin page's slow parts are served from the last computation at once, with its age, and computed again
+    # in the background when older than ADMIN_FRESH: the page never waits on the crawl, the share or a remote API.
+    ADMIN_FRESH, ADMIN_FIRST_WAIT = 300, 2.0
+    admin_cache, admin_cache_lock = {}, threading.Lock()
+
+    def admin_part(name, compute):
+        """(value, computed at, still being computed): the cached value, refreshed in the background when stale.
+        The very first time, it waits ADMIN_FIRST_WAIT seconds for it, then shows the page without it."""
+        with admin_cache_lock:
+            entry = admin_cache.setdefault(name, {"value": None, "at": None, "busy": None})
+            stale = entry["at"] is None or time.time() - entry["at"] > ADMIN_FRESH
+            if stale and entry["busy"] is None:
+                done = threading.Event()
+
+                def run():
+                    try:
+                        with app.test_request_context("/admin"):
+                            value = compute()
+                        with admin_cache_lock:
+                            entry["value"], entry["at"] = value, time.time()
+                    except Exception as exc:
+                        app.logger.warning("admin part %s failed: %s", name, exc)
+                    finally:
+                        with admin_cache_lock:
+                            entry["busy"] = None
+                        done.set()
+                entry["busy"] = done
+                threading.Thread(target=run, name=f"admin-{name}", daemon=True).start()
+            busy = entry["busy"]
+        if entry["at"] is None and busy is not None:
+            busy.wait(ADMIN_FIRST_WAIT)
+        with admin_cache_lock:
+            return entry["value"], entry["at"], entry["busy"] is not None
+
+    def admin_suspects():
+        if not (embeddings.available() and len(matrix("project"))):
+            return []
+        lowest = embeddings.anchor_scores(matrix("project"))[:25]
+        found = projects_by_id([i for i, _ in lowest])
+        return [{"project": found[i], "score": sc} for i, sc in lowest if i in found]
+
     @app.route("/admin")
     @auth.admin_required
     def admin_page():
@@ -1878,27 +1919,22 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
             timings[part] = round(now - mark[0], 2)
             mark[0] = now
         took("counts")
-        suspects = []
-        if embeddings.available() and len(matrix("project")):
-            try:
-                lowest = embeddings.anchor_scores(matrix("project"))[:25]
-                found = projects_by_id([i for i, _ in lowest])
-                suspects = [{"project": found[i], "score": sc} for i, sc in lowest if i in found]
-            except Exception as exc:
-                app.logger.warning("anchor scores failed: %s", exc)
-        took("suspect projects")
-        health_now = health()
-        took("health")
-        usage_now = usage_report()
-        took("usage")
-        size_now = size_report()
-        took("size and forecast")
+        parts = {}
+        for name, compute in (("suspects", admin_suspects), ("health", health), ("usage", usage_report),
+                              ("size", size_report)):
+            value, at, busy = admin_part(name, compute)
+            parts[name] = {"at": at, "busy": busy, "age": None if at is None else int(time.time() - at)}
+            parts[name]["value"] = value
+            took(name)
+        suspects = parts["suspects"]["value"] or []
+        health_now = parts["health"]["value"] or {"failing": [], "stalled": None, "backup": None}
+        usage_now, size_now = parts["usage"]["value"], parts["size"]["value"]
         if sum(timings.values()) > 3:
             app.logger.warning("admin page slow: %s", timings)
         return render_template("admin.html", pending=pending, runs=runs, actions=actions, stats=stats, runnable=RUNNABLE,
                                errors=db.recent_errors(conn(), 10), method=db.get_meta(conn(), "overlaps_method", "tfidf"),
                                vectors_on=embeddings.available(), suspects=suspects, memory=scheduler.memory(),
-                               health=health_now, usage=usage_now, size=size_now, timings=timings,
+                               health=health_now, usage=usage_now, size=size_now, timings=timings, parts=parts,
                                messages=contact.listing(conn()), new_count=contact.count_new(conn()), topics=contact.TOPICS,
                                messages_feed=public_base() + url_for("admin_messages_feed", key=contact.feed_key(app.config["SECRET_KEY"])))
 

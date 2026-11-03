@@ -79,10 +79,20 @@ def test_browsers_with_settings_are_counted_once_a_day_without_an_id(filled, mon
     c.application.flush_usage(force=True)
     rows = filled.execute("SELECT name, count FROM usage WHERE name LIKE '(browsers%'").fetchall()
     assert [tuple(r) for r in rows] == [("(browsers with settings)", 1)]
-    assert "cd" not in str(filled.execute("SELECT * FROM usage").fetchall())  # only the number is kept
+    kept = [tuple(r) for r in filled.execute("SELECT * FROM usage")]          # only the day, a name and a number
+    assert all(len(r) == 3 and isinstance(r[2], int) and "cd" not in r[1] for r in kept)
     from test_my import client_for as again
     other = again(filled, monkeypatch)
     other.post("/pin", data={"kind": "src", "value": "Sample"})
     other.get("/news")
     other.application.flush_usage(force=True)
     assert filled.execute("SELECT SUM(count) FROM usage WHERE name = '(browsers with settings)'").fetchone()[0] == 2
+
+
+def test_admin_parts_come_from_the_cache_and_refresh_behind(site):  # noqa: F811
+    c, conn, _ = site
+    sign_in(c)
+    first = c.get("/admin", headers=BROWSER).data.decode()
+    assert "Page built in" in first and 'id="usage"' in first
+    again = c.get("/admin", headers=BROWSER).data.decode()
+    assert "From the cache, computed just now" in again                 # served at once, with its age

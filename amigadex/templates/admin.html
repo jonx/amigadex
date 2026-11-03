@@ -1,6 +1,10 @@
 {% extends "base.html" %}
 {% from "_macros.html" import health_summary %}
 {% block title %}Admin · Amigadex{% endblock %}
+{% macro fresh(part) -%}
+<p class="hint fresh">{% if part.at is none %}Being computed: reload in a moment.
+  {%- else %}From the cache, computed {{ 'just now' if part.age < 60 else (part.age // 60) ~ ' min ago' }}{% if part.busy %}, being refreshed for your next visit{% endif %}.{% endif %}</p>
+{%- endmacro %}
 {% macro capacity_chart(c, title, what) -%}
 <figure class="capacity">
   <figcaption><strong>{{ title }}</strong>
@@ -48,6 +52,7 @@
 </section>
 
 {{ health_summary(health, full=False) }}
+{{ fresh(parts.health) }}
 
 <section id="messages">
   <h2>Messages <span class="count">{{ new_count }} new</span></h2>
@@ -78,6 +83,7 @@
 {% if size %}
 <section id="size">
   <h2>Index size and capacity</h2>
+  {{ fresh(parts.size) }}
   <p>Database {{ size.now.db_bytes | filesizeformat }}{% if size.now.backups_bytes %}, daily backups {{ size.now.backups_bytes | filesizeformat }}{% endif %} ·
      {{ '{:,}'.format(size.now.news) }} news · {{ '{:,}'.format(size.now.projects) }} projects · {{ '{:,}'.format(size.now.sites) }} sites,
      {{ '{:,}'.format(size.now.pages) }} pages · {{ '{:,}'.format(size.now.vectors) }} vectors</p>
@@ -97,8 +103,10 @@
 </section>
 {% endif %}
 
+{% if usage %}
 <section id="usage">
   <h2>Usage <span class="count">{{ usage.total }} in 30 days</span></h2>
+  {{ fresh(parts.usage) }}
   <p class="hint">How often each function is used, per day. Never who: no IP address, no cookie or account id, no search
     text is kept (<a href="{{ url_for('privacy_page') }}">privacy</a>). Robots and scripts, counted apart: {{ usage.robots }}.
     Turned away: {{ usage.turned_away[429] }} for too many requests from one address, {{ usage.turned_away[503] }} while busy.
@@ -127,6 +135,7 @@
   </details>
   {% else %}<p class="empty">Nothing counted yet.</p>{% endfor %}
 </section>
+{% else %}<section id="usage"><h2>Usage</h2>{{ fresh(parts.usage) }}</section>{% endif %}
 
 <section>
   <h2>Pending submissions <span class="count">{{ pending|length }}</span></h2>
