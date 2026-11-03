@@ -71,3 +71,19 @@ def test_a_step_then_flat_days_is_not_a_trend():
     assert capacity.forecast(step, 578, t)["days"] is None                    # the admin page said "out of memory in 3 days"
     growing = [(t - timedelta(days=d), 400 - 10 * d) for d in range(6)]
     assert capacity.forecast(growing, 500, t)["days"] == 10                    # a real trend is still seen
+
+
+def test_the_admin_page_does_not_wait_for_the_crawl(conn, tmp_path):
+    """The crawl holding the write lock: the daily measure is shown, not stored, after a second instead of 30."""
+    import sqlite3, time
+    from amigadex import capacity
+    path = conn.execute("PRAGMA database_list").fetchone()["file"]
+    crawl = sqlite3.connect(path)
+    crawl.execute("BEGIN IMMEDIATE")                       # what a crawl writing holds
+    try:
+        t = time.monotonic()
+        m = capacity.record(conn, str(tmp_path / "store.db"))
+        assert m["news"] >= 0 and time.monotonic() - t < 5
+    finally:
+        crawl.rollback()
+        crawl.close()

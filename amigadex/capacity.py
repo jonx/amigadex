@@ -91,6 +91,17 @@ def measure(conn, store):
 def record(conn, store):
     """Keep today's sizes (the day's highest memory peak). Returns them."""
     m = measure(conn, store)
+    try:
+        with db.short_wait(conn, 1):
+            _store(conn, m)
+    except Exception as exc:                  # the crawl holds the lock: shown now, kept at the next view
+        if not db.locked(exc):
+            raise
+        conn.rollback()
+    return m
+
+
+def _store(conn, m):
     conn.execute(
         """INSERT INTO capacity (day, db_bytes, backups_bytes, disk_used, disk_total, mem_peak_mb, mem_limit_mb,
                                  news, projects, pages, sites, vectors)
@@ -102,7 +113,6 @@ def record(conn, store):
                mem_limit_mb = excluded.mem_limit_mb, news = excluded.news, projects = excluded.projects,
                pages = excluded.pages, sites = excluded.sites, vectors = excluded.vectors""", m)
     conn.commit()
-    return m
 
 
 def backup_sizes(store):
@@ -239,6 +249,12 @@ def table_sizes(conn, today):
         tables = {}
     biggest = sorted(tables.items(), key=lambda kv: -kv[1])[:8]
     if biggest:
-        db.set_meta(conn, "table_sizes", json.dumps({"day": today.isoformat(), "tables": biggest}))
-        conn.commit()
+        try:
+            with db.short_wait(conn, 1):
+                db.set_meta(conn, "table_sizes", json.dumps({"day": today.isoformat(), "tables": biggest}))
+                conn.commit()
+        except Exception as exc:
+            if not db.locked(exc):
+                raise
+            conn.rollback()
     return biggest

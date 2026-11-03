@@ -185,4 +185,5 @@
   {% if actions %}<ul class="plain">{% for a in actions %}<li>{{ a.at | ago }} · {{ a.who }} · {{ a.action }} {{ a.target }}</li>{% endfor %}</ul>
   {% else %}<p class="empty">Nothing yet.</p>{% endif %}
 </section>
+<p class="hint">Page built in {{ '%.1f' | format(timings.values() | sum) }} s: {% for k, v in timings.items() %}{{ k }} {{ v }} s{{ ' · ' if not loop.last }}{% endfor %}.</p>
 {% endblock %}

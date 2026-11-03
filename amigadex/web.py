@@ -227,11 +227,15 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         try:
             c = db.connect(app.config["DB"])
             try:
-                db.add_usage(c, counts)
+                with db.short_wait(c, 2):              # the crawl is writing: try again with the next minute's counts
+                    db.add_usage(c, counts)
             finally:
                 c.close()
-        except sqlite3.Error as exc:                  # a lost minute of counts is not worth an error page
-            app.logger.warning("usage counts not written: %s", exc)
+        except sqlite3.Error as exc:
+            with usage_lock:                           # kept for the next try, not lost
+                for k, n in counts.items():
+                    usage["counts"][k] = usage["counts"].get(k, 0) + n
+            app.logger.warning("usage counts not written yet: %s", exc)
 
     @app.after_request
     def count_usage(response):
@@ -1867,6 +1871,13 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
                       (SELECT COUNT(*) FROM sites WHERE status='active') AS sites, (SELECT COUNT(*) FROM pages) AS pages,
                       (SELECT COUNT(*) FROM embeddings) AS vectors, (SELECT COUNT(*) FROM overlaps) AS overlaps,
                       (SELECT COUNT(*) FROM rejected) AS rejected, (SELECT COUNT(*) FROM sites WHERE status='candidate') AS candidates""").fetchone()
+        timings, mark = {}, [time.monotonic()]
+
+        def took(part):                               # where the admin page spends its time, shown at its foot
+            now = time.monotonic()
+            timings[part] = round(now - mark[0], 2)
+            mark[0] = now
+        took("counts")
         suspects = []
         if embeddings.available() and len(matrix("project")):
             try:
@@ -1875,10 +1886,19 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
                 suspects = [{"project": found[i], "score": sc} for i, sc in lowest if i in found]
             except Exception as exc:
                 app.logger.warning("anchor scores failed: %s", exc)
+        took("suspect projects")
+        health_now = health()
+        took("health")
+        usage_now = usage_report()
+        took("usage")
+        size_now = size_report()
+        took("size and forecast")
+        if sum(timings.values()) > 3:
+            app.logger.warning("admin page slow: %s", timings)
         return render_template("admin.html", pending=pending, runs=runs, actions=actions, stats=stats, runnable=RUNNABLE,
                                errors=db.recent_errors(conn(), 10), method=db.get_meta(conn(), "overlaps_method", "tfidf"),
                                vectors_on=embeddings.available(), suspects=suspects, memory=scheduler.memory(),
-                               health=health(), usage=usage_report(), size=size_report(),
+                               health=health_now, usage=usage_now, size=size_now, timings=timings,
                                messages=contact.listing(conn()), new_count=contact.count_new(conn()), topics=contact.TOPICS,
                                messages_feed=public_base() + url_for("admin_messages_feed", key=contact.feed_key(app.config["SECRET_KEY"])))
 

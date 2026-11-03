@@ -321,6 +321,27 @@ CREATE TABLE IF NOT EXISTS source_pauses (
 """
 
 
+class short_wait:
+    """`with short_wait(conn):` a write that can wait: while the crawl holds the lock, give up after `seconds`
+    instead of BUSY_TIMEOUT. For what a page writes on the side (counters, a daily measure): a visitor must not
+    wait half a minute for it."""
+
+    def __init__(self, conn, seconds=1.0):
+        self.conn, self.ms = conn, int(seconds * 1000)
+
+    def __enter__(self):
+        self.conn.execute(f"PRAGMA busy_timeout = {self.ms}")
+        return self.conn
+
+    def __exit__(self, *exc):
+        self.conn.execute(f"PRAGMA busy_timeout = {int(BUSY_TIMEOUT * 1000)}")
+        return False
+
+
+def locked(exc):
+    return isinstance(exc, sqlite3.OperationalError) and "locked" in str(exc)
+
+
 def connect(path, journal_mode=None):
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path, timeout=BUSY_TIMEOUT)
