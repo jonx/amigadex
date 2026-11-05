@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}What's new · Amigadex{% endblock %}
+{% block description %}What changed on Amigadex, newest first: new sources, new pages and improvements.{% endblock %}
+{% block body %}
+<article class="detail changelog">
+<h1>What's new</h1>
+<p class="lead">What changed on Amigadex, newest first. An idea or something that does not work?
+  <a href="{{ url_for('contact_page') }}">Tell us</a>.</p>
+
+<section>
+  <h2>5 November 2026</h2>
+  <ul>
+    <li><strong>News filters:</strong> choose several languages at once (English <em>and</em> German, say), several
+      platforms or several sites. The filters apply as you choose them, and each one in use shows above the list with
+      a × to remove it. Feeds and the API take several values too.</li>
+    <li>This page.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>October 2026, last weeks</h2>
+  <ul>
+    <li><strong>Link previews:</strong> a link to Amigadex shows a card with a title, a description and a picture in
+      Slack, Discord, Mastodon and forums.</li>
+    <li><strong>amiga-news.de</strong> items show the first lines of the article: its feed gives only titles.</li>
+    <li><strong>Blogs:</strong> AROS News; the address of a blog chooses it on the Blogs page.</li>
+    <li>Sources failing again and again are left alone for a while instead of being asked every hour.</li>
+    <li>On phones the search box has the whole width of the header, “Sign in with GitHub” became “Log in”, and the
+      language menu opens under its button.</li>
+    <li>The site stays responsive when too many requests come at once.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>October 2026, first half</h2>
+  <ul>
+    <li><strong><a href="{{ url_for('blogs_page') }}">Blogs</a>:</strong> a new page that reads like a blog reader,
+      with a picture and the first lines of each post, from Amiga blogs and the wider Commodore world (Commodore,
+      Retro Commodore, pagetable.com, Amiga.technology, datagubbe...). Blog posts are in the search too.</li>
+    <li><strong>Your index:</strong> a Blogs section with the same unread marks and “Mark all as read”; a pinned blog
+      always shows its latest post.</li>
+    <li><strong>Pin a single forum thread</strong> (☆ pin thread) rather than its whole forum: Your index lists the
+      pinned threads with their last reply.</li>
+    <li>“Community web” is now <a href="{{ url_for('sites_page') }}">Community</a>.</li>
+    <li>A menu button on narrow screens; the language picker shows only its globe when space is short.</li>
+    <li>Pinning, following or muting no longer jumps to the top of the page.</li>
+    <li>Source names and platform badges are filters: click one to see only that. Counts and keywords lead to
+      their list. Links to other sites open in a new tab.</li>
+    <li>The news page tells about the chosen source: since when it is read, what came last, and its last reads.</li>
+    <li>News that a site publishes late (amiga-news.de's English feed) still counts as unread.</li>
+    <li>A <a href="{{ url_for('contact_page') }}">contact form</a>.</li>
+    <li>Amigadex moved to its own address, <strong>amigadex.com</strong>, keeping everyone's settings. Plain HTTP stays
+      open for Amiga browsers.</li>
+    <li>News are read every hour.</li>
+    <li><a href="{{ url_for('embed_page') }}">Link to us, embed</a>: a news widget, a badge, a search box and the
+      browser's search bar for other sites.</li>
+    <li>“<a href="{{ url_for('bot_page') }}#pace">Where is the rest?</a>”:
+      why the index fills up slowly.</li>
+    <li><strong>Your index:</strong> how many links per source, up to all of them; a busy forum no longer hides the
+      others; “unread” moves only when you click “Mark all as read”.</li>
+    <li>English Amiga Board: every forum it opens to RSS, not only its news.</li>
+    <li>New releases on the home page, and from the aros-pkg portal.</li>
+    <li>A pin star on every project and site.</li>
+  </ul>
+</section>
+</article>
+{% endblock %}

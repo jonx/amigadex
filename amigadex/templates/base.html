@@ -82,6 +82,7 @@
   <a href="{{ url_for('submit_page') }}">Submit a site, repo or feed</a> ·
   <a href="{{ url_for('sources_page') }}">Sources and crawl status</a> ·
   <a href="{{ url_for('bot_page') }}">About the crawler, opting out</a> ·
+  <a href="{{ url_for('changelog_page') }}">What's new</a> ·
   <a href="{{ url_for('privacy_page') }}">Privacy: nothing about you is tracked</a> ·
   <a class="accent-link" href="{{ url_for('contact_page') }}">Contact</a>
   {% set r = refresh_info() %}{% if r %}<br><span class="refresh">{% if r.news_every %}News and forums {{ r.news_every }}{% if r.news_age is not none %}, last read

@@ -5,8 +5,17 @@
 {% block body %}
 <h1>{{ {'releases': 'Releases', 'discussions': 'Discussions', 'blogs': 'Blog posts'}.get(kind, 'News') }} <span class="count">{{ total }}</span>
   <span class="subscribe">subscribe: <a href="{{ url_for('news_feed', fmt='atom', **args) }}">Atom</a> · <a href="{{ url_for('news_feed', fmt='rss', **args) }}">RSS</a>{% if args.get('q') or args.get('platform') or args.get('source') %} (this filter){% endif %}</span></h1>
-<form class="filters">
-  <input name="q" value="{{ args.get('q', '') }}" placeholder="Filter news">
+{% macro multi(name, label, all_label, options, picked) -%}
+{# several values at once: a list of boxes to tick, in a drop-down that works without script #}
+<details class="multi">
+  <summary>{% if picked %}{{ label }}: {% for v, l in options if v in picked %}{{ l }}{{ ', ' if not loop.last }}{% endfor %}{% else %}{{ all_label }}{% endif %}</summary>
+  <div class="multi-list">
+    {% for v, l in options %}<label><input type="checkbox" name="{{ name }}" value="{{ v }}" {{ 'checked' if v in picked }}> {{ l }}</label>{% endfor %}
+  </div>
+</details>
+{%- endmacro %}
+<form class="filters news-filters" id="news-filters">
+  <input name="q" value="{{ args.get('q', '') }}" placeholder="Filter news" aria-label="Words">
   <select name="kind" aria-label="Kind">
     <option value="news" {{ 'selected' if kind == 'news' }}>News</option>
     <option value="blogs" {{ 'selected' if kind == 'blogs' }}>Blog posts</option>
@@ -14,18 +23,22 @@
     <option value="discussions" {{ 'selected' if kind == 'discussions' }}>Forum threads</option>
     <option value="all" {{ 'selected' if kind == 'all' }}>Everything</option>
   </select>
-  <select name="platform"><option value="">All platforms</option>
-    {% for k, v in PLATFORM_LABELS.items() %}<option value="{{ k }}" {{ 'selected' if args.get('platform') == k }}>{{ v }}</option>{% endfor %}
-  </select>
-  <select name="source"><option value="">All sites</option>
-    {% for s in sources %}<option {{ 'selected' if args.get('source') == s }}>{{ s }}</option>{% endfor %}
-  </select>
-  <select name="language"><option value="">Any language</option>
-    {% for l in languages %}<option value="{{ l }}" {{ 'selected' if args.get('language') == l }}>{{ language_names.get(l, l) }}</option>{% endfor %}
-  </select>
+  {{ multi('platform', 'Platforms', 'All platforms', PLATFORM_LABELS.items() | list, chosen.platform) }}
+  {{ multi('source', 'Sites', 'All sites', sources | map('string') | zip_same, chosen.source) }}
+  {{ multi('language', 'Languages', 'Any language', languages | map('lang_pair') | list, chosen.language) }}
+  {% if args.get('sort') %}<input type="hidden" name="sort" value="{{ args.get('sort') }}">{% endif %}
   <button>Apply</button>
 </form>
-{% if args.get('platform') %}<p class="hint">{{ PLATFORM_LABELS.get(args.get('platform'), args.get('platform')) }}: {{ pin_button('pf', args.get('platform'), 'platform') }}</p>{% endif %}
+{% set active = [] %}
+{% if args.get('q') %}{% set _ = active.append(('q', args.get('q'), '“' ~ args.get('q') ~ '”')) %}{% endif %}
+{% for v in chosen.platform %}{% set _ = active.append(('platform', v, PLATFORM_LABELS.get(v, v))) %}{% endfor %}
+{% for v in chosen.source %}{% set _ = active.append(('source', v, v)) %}{% endfor %}
+{% for v in chosen.language %}{% set _ = active.append(('language', v, language_names.get(v, v))) %}{% endfor %}
+{% if active %}
+<p class="active-filters">{% for key, value, label in active %}<a class="chip on" href="{{ url_for('news_page', **(args | without_value(key, value))) }}" title="Remove this filter">{{ label }} <span aria-hidden="true">×</span></a>
+  {% endfor %}{% if active | length > 1 %}<a class="clear" href="{{ url_for('news_page', kind=kind) if kind != 'news' else url_for('news_page') }}">clear all</a>{% endif %}</p>
+{% endif %}
+{% if chosen.platform | length == 1 %}{% set pf = chosen.platform[0] %}<div class="hint">{{ PLATFORM_LABELS.get(pf, pf) }}: {{ pin_button('pf', pf, 'platform') }}</div>{% endif %}
 {% if source_card %}{% set c = source_card %}
 <section class="source-card">
   <div class="source-card-head">
@@ -60,4 +73,23 @@
 {% if by_meaning %}<p class="hint">No item contains these words. These are the closest in meaning.</p>{% endif %}
 <ul class="list">{% for n in rows %}{{ news_item(n) }}{% else %}<li class="empty">Nothing found.</li>{% endfor %}</ul>
 {{ pager(page, pages, args) }}
+<script>
+  // The filters apply by themselves: a list at once, a drop-down of boxes when it closes, the words after a pause.
+  (function () {
+    var form = document.getElementById("news-filters");
+    if (!form) return;
+    var go = function () { form.requestSubmit ? form.requestSubmit() : form.submit(); };
+    form.querySelectorAll("select").forEach(function (s) { s.addEventListener("change", go); });
+    form.querySelectorAll("details.multi").forEach(function (d) {
+      var before = "";
+      d.addEventListener("toggle", function () {
+        var now = Array.prototype.map.call(d.querySelectorAll("input:checked"), function (i) { return i.value; }).join("|");
+        if (d.open) before = now; else if (now !== before) go();
+      });
+    });
+    document.addEventListener("click", function (e) {      // a click elsewhere closes an open drop-down
+      form.querySelectorAll("details.multi[open]").forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute("open"); });
+    });
+  })();
+</script>
 {% endblock %}

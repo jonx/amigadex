@@ -475,7 +475,7 @@ def test_news_page_tells_about_the_chosen_source(filled, monkeypatch):
     filled.commit()
     c = client_for(filled, monkeypatch)
     page = c.get("/news").data.decode()
-    options = page.split('name="source"')[1].split("</select>")[0]
+    options = page.split('All sites</summary>')[1].split("</details>")[0]
     assert options.index("amiga-news.de") < options.index("Sample")    # sorted without regard to case
     card = c.get("/news?source=amiga-news.de").data.decode().split('class="source-card"')[1].split("</section>")[0]
     assert "In the index since" in card and "30 items, 3 new" in card

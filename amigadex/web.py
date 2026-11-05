@@ -392,13 +392,36 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
     def nonempty(args):
         return {k: v for k, v in args.items() if v}
 
+    @app.template_filter("zip_same")
+    def zip_same(values):
+        return [(v, v) for v in values]
+
+    @app.template_filter("lang_pair")
+    def lang_pair(code):
+        return (code, LANGUAGE_NAMES.get(code, code))
+
+    @app.template_filter("without_value")
+    def without_value(args, key, value):
+        """The filters minus one value of one of them (the × of an active filter)."""
+        out = {}
+        for k, v in args.items():
+            if k == "page":
+                continue
+            values = [x for x in (v if isinstance(v, list) else [v]) if not (k == key and x == value)]
+            if values:
+                out[k] = values[0] if len(values) == 1 else values
+        return out
+
     @app.template_filter("dict_without")
     def dict_without(args, key):
         return {k: v for k, v in args.items() if k != key}
 
     @app.template_filter("pager_args")
     def pager_args(args, page):
-        return urlencode({**{k: v for k, v in args.items() if k != "page"}, "page": page})
+        """The query string of another page of the same list: every filter kept, those with several values too."""
+        pairs = args.items(multi=True) if hasattr(args, "items") and hasattr(args, "getlist") else args.items()
+        out = [(k, x) for k, v in pairs if k != "page" for x in (v if isinstance(v, list) else [v])]
+        return urlencode(out + [("page", page)])
 
     @app.template_filter("snippet")
     def snippet(text):
@@ -412,11 +435,11 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         on the active one removes it); elsewhere it opens that list filtered, for the item's kind of news."""
         endpoint = FILTER_PAGES[page]
         if request.endpoint == endpoint:
-            args = {k: v for k, v in request.args.items() if k != "page" and v}
-            if args.get(key) == value:
-                args.pop(key)
-            else:
-                args[key] = value
+            # every value kept (several languages, platforms or sources); the clicked one is added, or removed if on
+            args = {k: [x for x in v if x] for k, v in request.args.lists() if k != "page"}
+            values = args.get(key, [])
+            args[key] = [x for x in values if x != value] if value in values else values + [value]
+            args = {k: v for k, v in args.items() if v}
         else:
             args = {key: value}
             if page == "news":
@@ -450,9 +473,12 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         where, params = [], {}
         if NEWS_KINDS.get(kind, NEWS_KINDS["news"]):
             where.append(NEWS_KINDS.get(kind, NEWS_KINDS["news"]))
-        if language:
-            where.append("n.language = :lang")
-            params["lang"] = language
+        languages = [language] if isinstance(language, str) else list(language or [])
+        languages = [x for x in languages if x]
+        language = languages
+        if languages:                                  # one language or several: English and German, say
+            where.append("n.language IN (" + ",".join(f":lang{i}" for i in range(len(languages))) + ")")
+            params.update({f"lang{i}": x for i, x in enumerate(languages)})
         if personal:
             where += personal_where(params, languages=not language, muted=muted)
         elif mute and mute_query(mute):
@@ -500,9 +526,10 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         where, params = [f"n.id IN ({marks})"], [i for i, _ in hits]
         if NEWS_KINDS.get(kind, NEWS_KINDS["news"]):
             where.append(NEWS_KINDS.get(kind, NEWS_KINDS["news"]))
-        if platform:
-            where.append("(' ' || n.platforms || ' ') LIKE ?")
-            params.append(f"% {platform} %")
+        platforms = [x for x in ([platform] if isinstance(platform, str) else list(platform or [])) if x]
+        if platforms:
+            where.append("(" + " OR ".join("(' ' || n.platforms || ' ') LIKE ?" for _ in platforms) + ")")
+            params.extend(f"% {x} %" for x in platforms)
         sources = [source] if isinstance(source, str) else list(source or [])
         sources = [x for x in sources if x]
         if sources:
@@ -1567,21 +1594,25 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         page = page_arg()
         kind = a.get("kind") if a.get("kind") in NEWS_KINDS else "news"
         unmuted = a.get("unmuted") == "1"
-        query = (a.get("q", "").strip(), a.get("platform", ""), a.get("source", ""))
+        # platform, source and language may each be chosen several times (English and German, AROS and MorphOS)
+        chosen = {k: [x for x in a.getlist(k) if x][:20] for k in ("platform", "source", "language")}
+        query = (a.get("q", "").strip(), chosen["platform"], chosen["source"])
         newest = a.get("sort") == "newest"
-        rows, total = search_news(*query, page, kind=kind, language=a.get("language", ""), muted=not unmuted, by_date=newest)
+        rows, total = search_news(*query, page, kind=kind, language=chosen["language"], muted=not unmuted, by_date=newest)
         muted = 0
         if prefs()["mute"] and not unmuted and not g.get("by_meaning"):
-            muted = search_news(*query, 1, 1, kind=kind, language=a.get("language", ""), muted=False)[1] - total
+            muted = search_news(*query, 1, 1, kind=kind, language=chosen["language"], muted=False)[1] - total
         sources = [r[0] for r in conn().execute("SELECT DISTINCT source FROM news WHERE kind = ? ORDER BY source COLLATE NOCASE",
                                                  ({"releases": "releases", "discussions": "discussions", "blogs": "blogs"}.get(kind, ""),))]
         languages = sorted((r[0] for r in conn().execute("SELECT DISTINCT language FROM news WHERE language != ''")),
                            key=lambda code: LANGUAGE_NAMES.get(code, code).lower())
+        # the filters as they go back into links: one value as a string, several as a list (repeated in the URL)
+        args = {k: (v[0] if len(v) == 1 else v) for k, v in ((k, [x for x in vs if x]) for k, vs in a.lists()) if v}
         return render_template("news.html", rows=rows, total=total, page=page, pages=-(-total // PAGE),
-                               sources=sources, languages=languages, args=a, by_meaning=g.get("by_meaning"), kind=kind,
-                               muted=muted, unmuted=unmuted, sort="newest" if newest else "relevance",
+                               sources=sources, languages=languages, args=args, chosen=chosen, by_meaning=g.get("by_meaning"),
+                               kind=kind, muted=muted, unmuted=unmuted, sort="newest" if newest else "relevance",
                                sorts={"relevance": "most relevant", "newest": "newest"},
-                               source_card=source_info(a.get("source")) if a.get("source") else None,
+                               source_card=source_info(chosen["source"][0]) if len(chosen["source"]) == 1 else None,
                                language_names=LANGUAGE_NAMES)
 
     def address_parts(text):
@@ -1792,6 +1823,10 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
     @app.route("/privacy")
     def privacy_page():
         return render_template("privacy.html")
+
+    @app.route("/changelog")
+    def changelog_page():
+        return render_template("changelog.html")
 
     @app.route("/sources")
     def sources_page():
@@ -2160,9 +2195,9 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         a = request.args
         q, platform, source = a.get("q", "").strip(), [x for x in a.getlist("platform") if x], a.getlist("source")
         kind = a.get("kind") if a.get("kind") in NEWS_KINDS else "news"
-        rows, _ = search_news(q, platform, source, 1, FEED_ITEMS, kind=kind, language=a.get("language", ""), personal=False,
+        rows, _ = search_news(q, platform, source, 1, FEED_ITEMS, kind=kind, language=a.getlist("language"), personal=False,
                               mute=a.getlist("mute"), either=a.get("either") == "1")
-        what = describe([f"“{q}”" if q else "", ", ".join(PLATFORM_LABELS.get(x, x) for x in platform), ", ".join(source), a.get("language", ""),
+        what = describe([f"“{q}”" if q else "", ", ".join(PLATFORM_LABELS.get(x, x) for x in platform), ", ".join(source), ", ".join(a.getlist("language")),
                          {"releases": "releases", "discussions": "discussions", "blogs": "blog posts",
                           "all": "news, blog posts, releases and discussions"}.get(kind, "")])
         entries = [{"id": n["url"], "title": n["title"], "link": n["url"], "updated": n["published"] or n["fetched"],
@@ -2213,7 +2248,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         a = request.args
         kind = a.get("kind") if a.get("kind") in NEWS_KINDS else "news"
         rows, total = search_news(a.get("q", ""), a.get("platform", ""), a.get("source", ""), page_arg(), kind=kind,
-                                  language=a.get("language", ""), personal=False)   # the same for every caller
+                                  language=a.getlist("language"), personal=False)   # the same for every caller
         return jsonify(total=total, items=as_dicts(rows))
 
     @app.route("/api/projects")
