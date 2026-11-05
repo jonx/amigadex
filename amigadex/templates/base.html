@@ -6,7 +6,7 @@
 <title>{% block title %}Amigadex{% endblock %}</title>
 <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
 <link rel="apple-touch-icon" href="{{ url_for('static', filename='favicon.svg') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css', v=static_version('style.css')) }}">
 <link rel="canonical" href="{{ public_base() }}{{ request.full_path.rstrip('?') if request.args else request.path }}">
 <meta name="description" content="{% block description %}Search the Amiga world in one place: news, blogs, forum threads, releases and open source projects for AmigaOS, MorphOS and AROS, and who is already working on what.{% endblock %}">
 <!-- the card Slack, Discord, Mastodon, forums and messengers show for a link -->

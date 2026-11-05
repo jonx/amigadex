@@ -446,9 +446,17 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
                 args["kind"] = {"releases": "releases", "discussions": "discussions", "blogs": "blogs"}.get(kind or "", "news")
         return url_for(endpoint, **args)
 
+    def static_version(filename):
+        """A version for a static file's address (its modification time): a new stylesheet reaches every browser
+        at once, instead of the one it kept in its cache."""
+        try:
+            return int(os.path.getmtime(os.path.join(app.static_folder, filename)))
+        except OSError:
+            return 0
+
     @app.context_processor
     def globals_():
-        return {"PLATFORM_LABELS": PLATFORM_LABELS, "CATEGORIES": [c for c, _ in tagging.CATEGORIES] + ["other"],
+        return {"PLATFORM_LABELS": PLATFORM_LABELS, "static_version": static_version, "CATEGORIES": [c for c, _ in tagging.CATEGORIES] + ["other"],
                 "filter_url": filter_url,
                 "public_base": public_base, "new_messages": lambda: contact.count_new(conn()) if auth.is_admin() else 0}
 
@@ -1595,8 +1603,13 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         kind = a.get("kind") if a.get("kind") in NEWS_KINDS else "news"
         unmuted = a.get("unmuted") == "1"
         # platform, source and language may each be chosen several times (English and German, AROS and MorphOS)
-        chosen = {k: [x for x in a.getlist(k) if x][:20] for k in ("platform", "source", "language")}
-        query = (a.get("q", "").strip(), chosen["platform"], chosen["source"])
+        chosen = {k: [x for x in a.getlist(k) if x][:40] for k in ("platform", "source", "language")}
+        pinned_only = a.get("pinned") == "1"
+        sources_wanted = chosen["source"]
+        if pinned_only:                                # only the visitor's pinned sources (and of them, the ticked)
+            pins = [x for x in prefs()["src"] if isinstance(x, str)]
+            sources_wanted = [x for x in (sources_wanted or pins) if x in pins] or ["\x00none"]
+        query = (a.get("q", "").strip(), chosen["platform"], sources_wanted)
         newest = a.get("sort") == "newest"
         rows, total = search_news(*query, page, kind=kind, language=chosen["language"], muted=not unmuted, by_date=newest)
         muted = 0
@@ -1611,6 +1624,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         return render_template("news.html", rows=rows, total=total, page=page, pages=-(-total // PAGE),
                                sources=sources, languages=languages, args=args, chosen=chosen, by_meaning=g.get("by_meaning"),
                                kind=kind, muted=muted, unmuted=unmuted, sort="newest" if newest else "relevance",
+                               pinned_only=pinned_only, pinned_count=len(prefs()["src"]),
                                sorts={"relevance": "most relevant", "newest": "newest"},
                                source_card=source_info(chosen["source"][0]) if len(chosen["source"]) == 1 else None,
                                language_names=LANGUAGE_NAMES)
