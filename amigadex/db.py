@@ -6,6 +6,7 @@ import shutil
 import sqlite3
 import sys
 import tempfile
+import time
 import traceback
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -542,10 +543,10 @@ def add_usage(conn, counts):
     conn.commit()
 
 
-# A source failing run after run is paused, longer each time: a site that refuses robots (403, 401) or lost its feed
-# (404, 410) after 2 runs, any other error (timeouts, 5xx) after 3. The pause doubles with each new failure after it
+# A source failing run after run is paused, longer each time: a site that refuses robots (403, 401), asks us to slow
+# down (429) or lost its feed (404, 410) after 2 runs, any other error (timeouts, 5xx) after 3. The pause doubles with each new failure after it
 # ends, up to a month. An admin can pause or resume any source on /sources.
-REFUSED_RE = re.compile(r"\b(401|403|404|410)\b")
+REFUSED_RE = re.compile(r"\b(401|403|404|410|429)\b")
 
 
 def pause_after_failure(conn, kind, source, message):
@@ -664,6 +665,34 @@ def sync_back(path, log=print):
             os.remove(snapshot)
 
 
+LEFTOVER_RE = re.compile(r"\.\d+\.(tmp|snapshot|backup)$")
+LEFTOVER_AGE = 6 * 3600     # seconds: no copy or backup takes that long, so an older one was cut short
+
+
+def remove_leftovers(store, log=print):
+    """Delete what a copy or a backup cut short left behind (a restart in the middle of one: each deploy restarts the
+    site): `<store>.<pid>.tmp` beside the store, `<backup>.<pid>.tmp` among the backups. Each can weigh as much as
+    the database; nothing else ever removed them. Returns the bytes freed."""
+    freed = 0
+    now = time.time()
+    for folder in {os.path.dirname(os.path.abspath(store)) or ".", backup_dir(store)}:
+        try:
+            names = os.listdir(folder)
+        except OSError:
+            continue
+        for name in names:
+            path = os.path.join(folder, name)
+            try:
+                if LEFTOVER_RE.search(name) and now - os.path.getmtime(path) > LEFTOVER_AGE and os.path.isfile(path):
+                    size = os.path.getsize(path)
+                    os.remove(path)
+                    freed += size
+                    log(f"[db] removed a leftover of an interrupted copy: {name} ({size // (1024 * 1024)} MB)")
+            except OSError:
+                continue
+    return freed
+
+
 BACKUP_DAYS = int(os.environ.get("AMIGADEX_BACKUP_DAYS", "14"))
 # What a crawl cannot bring back: what visitors and maintainers wrote. Copied every day, it weighs a few hundred KB.
 KEEP_TABLES = ("user_prefs", "submissions", "messages", "usage", "feeds", "admin_log", "verdicts", "project_flags",
@@ -697,6 +726,7 @@ def daily_backup(store, keep=None, log=print, today=None):
     if base.endswith(".db"):
         base = base[:-3]
     small = os.path.join(folder, f"{base}-{day}.keep.json.gz")
+    remove_leftovers(store, log)
     if os.path.exists(small):
         return None
     local = working_copy(store)

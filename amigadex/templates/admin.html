@@ -84,7 +84,7 @@
 <section id="size">
   <h2>Index size and capacity</h2>
   {{ fresh(parts.size) }}
-  <p>Database {{ size.now.db_bytes | filesizeformat }}{% if size.now.backups_bytes %}, daily backups {{ size.now.backups_bytes | filesizeformat }}{% endif %} ·
+  <p>Database {{ size.now.db_bytes | filesizeformat }}{% if size.now.store_bytes %} (its copy on the share {{ size.now.store_bytes | filesizeformat }}){% endif %}{% if size.now.backups_bytes %}, backups {{ size.now.backups_bytes | filesizeformat }}{% endif %}{% if size.now.disk_used %}, the whole share {{ size.now.disk_used | filesizeformat }}{% set other = size.now.disk_used - (size.now.store_bytes or 0) - (size.now.backups_bytes or 0) %}{% if other > 0 %} (other files: {{ other | filesizeformat }}){% endif %}{% endif %} ·
      {{ '{:,}'.format(size.now.news) }} news · {{ '{:,}'.format(size.now.projects) }} projects · {{ '{:,}'.format(size.now.sites) }} sites,
      {{ '{:,}'.format(size.now.pages) }} pages · {{ '{:,}'.format(size.now.vectors) }} vectors</p>
   <div class="capacity-grid">

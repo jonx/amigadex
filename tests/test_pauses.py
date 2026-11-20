@@ -43,3 +43,26 @@ def test_admin_pauses_and_resumes(filled, monkeypatch):
     assert "until resumed" in c.get("/sources").data.decode()
     c.post("/admin/sources/pause", data={"csrf": "tok", "source": "Sample", "action": "resume"})
     assert db.paused(filled, "news", "Sample") is None
+
+
+def test_codeberg_asking_to_slow_down_pauses_the_query(conn):
+    for _ in range(2):
+        conn.execute("INSERT INTO crawl_log (kind, source, started, ok, items, message) VALUES "
+                     "('repos', 'codeberg amiga', '2026-11-10T00:00:00+00:00', 0, 0, 'HTTPError: 429 Client Error')")
+    assert db.pause_after_failure(conn, "repos", "codeberg amiga", "HTTPError: 429 Client Error: Too Many Requests")
+    assert db.paused(conn, "repos", "codeberg amiga")
+
+
+def test_leftovers_of_interrupted_copies_are_removed(tmp_path):
+    import os, time
+    store = tmp_path / "amigadex.db"
+    store.write_bytes(b"db")
+    os.makedirs(db.backup_dir(str(store)))
+    old = [tmp_path / "amigadex.db.4242.tmp", tmp_path / "amigadex.db.backups" / "amigadex-2026-11-15.db.gz.77.tmp"]
+    new = tmp_path / "amigadex.db.99.tmp"
+    for f in old + [new]:
+        f.write_bytes(b"x" * 1000)
+    for f in old:
+        os.utime(f, (time.time() - 7 * 3600,) * 2)
+    assert db.remove_leftovers(str(store), log=lambda *_: None) == 2000
+    assert not any(f.exists() for f in old) and new.exists() and store.exists()   # a copy under way is left alone

@@ -447,6 +447,8 @@ def crawl(conn, config, tokens, log=print, sessions=None, sleep=time.sleep):
 
     def run(label, fn):
         nonlocal total
+        if db.paused(conn, "repos", label):
+            return                                     # failing run after run (Codeberg's 429), or paused by an admin
         started = now_iso()
         try:
             n = fn()
@@ -460,6 +462,10 @@ def crawl(conn, config, tokens, log=print, sessions=None, sleep=time.sleep):
             (label, started, ok, n, msg[:500]),
         )
         conn.commit()
+        if not ok:
+            pause = db.pause_after_failure(conn, "repos", label, msg)
+            if pause:
+                msg += f" (paused for {pause['hours']} h)"
         log(f"[repos] {label}: {msg}")
 
     gh_cfg = config.get("github", {})
