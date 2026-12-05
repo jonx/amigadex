@@ -26,10 +26,10 @@ def ids(conn):
 def test_owner_sees_the_panel_others_do_not(site):
     c, conn = site
     alice, bob = ids(conn)["alice/exfat-handler"], ids(conn)["bob/exfat-amiga"]
-    assert b"You maintain this project" not in c.get(f"/projects/{alice}").data
+    assert b"<strong>You maintain this project.</strong>" not in c.get(f"/projects/{alice}").data
     sign_in(c, "Alice")                                                      # GitHub logins compare without case
     assert b"You maintain this project" in c.get(f"/projects/{alice}").data
-    assert b"You maintain this project" not in c.get(f"/projects/{bob}").data
+    assert b"<strong>You maintain this project.</strong>" not in c.get(f"/projects/{bob}").data
     assert c.post(f"/projects/{bob}/verdict/{alice}", data={"csrf": "tok", "verdict": "same"}).status_code == 403
     assert c.post(f"/projects/{alice}/verdict/{bob}", data={"verdict": "same"}).status_code == 400   # no CSRF token
     r = c.get("/account")
@@ -99,3 +99,11 @@ def test_platforms_set_by_hand_survive_the_crawl(site):
     r = c.post(f"/projects/{alice}/platforms", data={"csrf": "tok", "action": "automatic"})
     assert r.status_code == 302, r.data[:300]
     assert conn.execute("SELECT platforms FROM projects WHERE id = ?", (alice,)).fetchone()[0] == before
+
+
+def test_visitors_learn_that_maintainers_can_log_in(site):
+    c, conn = site
+    alice = ids(conn)["alice/exfat-handler"]
+    assert b"You maintain this project? <a" in c.get(f"/projects/{alice}").data
+    sign_in(c, "bob")
+    assert b"You maintain this project?" not in c.get(f"/projects/{alice}").data

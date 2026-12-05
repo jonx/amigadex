@@ -48,6 +48,9 @@
     {% for f, label in FLAGS.items() %}<label class="check-inline"><input type="checkbox" name="flag" value="{{ f }}" {{ 'checked' if f in flags }}> {{ label }}</label>{% endfor %}
     <button>Save</button>
   </form>
+  {% elif not user and auth_enabled and p.forge == 'github' %}
+  <p class="hint maintainer-hint">You maintain this project? <a href="{{ url_for('login', next=request.path) }}">Log in with GitHub</a>
+    to correct its platforms or say you are looking for contributors.</p>
   {% endif %}
   {% if user and user.admin %}
   <form method="post" action="{{ url_for('admin_remove_project', pid=p.id) }}" class="admin" onsubmit="return confirm('Remove {{ p.full_name }} from the index?')">
