@@ -355,7 +355,8 @@ def store(conn, row):
              url=excluded.url, homepage=excluded.homepage, name=excluded.name, description=excluded.description, topics=excluded.topics,
              language=excluded.language, stars=excluded.stars, forks=excluded.forks, is_fork=excluded.is_fork,
              archived=excluded.archived, license=excluded.license, pushed=excluded.pushed,
-             readme=excluded.readme, platforms=excluded.platforms, category=excluded.category,
+             readme=excluded.readme, category=excluded.category,
+             platforms=COALESCE((SELECT f.platforms FROM platform_fixes f WHERE f.project_id = projects.id), excluded.platforms),
              fetched=excluded.fetched""",
         row,
     )

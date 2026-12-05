@@ -73,3 +73,29 @@ def test_flags(site):
     body = c.get(f"/projects/{alice}").data
     assert b"looking for contributors" in body and b"happy to merge" not in body
     assert [r[0] for r in conn.execute("SELECT flag FROM project_flags")] == ["contributors-wanted"]
+
+
+def test_platforms_set_by_hand_survive_the_crawl(site):
+    from amigadex import repos
+    c, conn = site
+    alice = ids(conn)["alice/exfat-handler"]
+    before = conn.execute("SELECT platforms FROM projects WHERE id = ?", (alice,)).fetchone()[0]
+    sign_in(c, "bob")                                                        # not the maintainer
+    assert c.post(f"/projects/{alice}/platforms", data={"csrf": "tok", "platform": "other"}).status_code == 403
+    sign_in(c, "jonx")                                                       # an admin may, as the maintainer
+    assert b"Wrong? Set them" in c.get(f"/projects/{alice}").data
+    c.post(f"/projects/{alice}/platforms", data={"csrf": "tok", "platform": ["other", "bogus"]})
+    assert conn.execute("SELECT platforms FROM projects WHERE id = ?", (alice,)).fetchone()[0] == "other"
+    page = c.get(f"/projects/{alice}").data.decode()
+    assert "Other systems" in page and "set by hand" in page
+    # the next crawl stores the project again, with the README's platforms: the hand-set ones stay
+    row = dict(conn.execute("SELECT * FROM projects WHERE id = ?", (alice,)).fetchone())
+    row["platforms"] = "amigaos3"
+    repos.store(conn, {k: row[k] for k in ("forge", "full_name", "url", "homepage", "name", "description", "topics",
+                                            "language", "stars", "forks", "is_fork", "archived", "license", "created",
+                                            "pushed", "readme", "platforms", "category", "fork_of", "ahead")})
+    conn.commit()
+    assert conn.execute("SELECT platforms FROM projects WHERE id = ?", (alice,)).fetchone()[0] == "other"
+    r = c.post(f"/projects/{alice}/platforms", data={"csrf": "tok", "action": "automatic"})
+    assert r.status_code == 302, r.data[:300]
+    assert conn.execute("SELECT platforms FROM projects WHERE id = ?", (alice,)).fetchone()[0] == before

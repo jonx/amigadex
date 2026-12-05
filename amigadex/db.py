@@ -236,6 +236,15 @@ CREATE TABLE IF NOT EXISTS verdicts (
 CREATE INDEX IF NOT EXISTS verdicts_other ON verdicts(other_id);
 
 -- Flags a maintainer sets on their own project: contributors-wanted, happy-to-merge.
+-- The platforms of a project as its maintainer or an admin set them, instead of the ones read from its README
+-- ("Workbench 3.1" in a description does not make a web desktop an AmigaOS 3 program). The crawl keeps them.
+CREATE TABLE IF NOT EXISTS platform_fixes (
+    project_id INTEGER PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+    platforms  TEXT NOT NULL,      -- space-separated tags, as in projects.platforms
+    by         TEXT NOT NULL,
+    at         TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS project_flags (
     project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     flag       TEXT NOT NULL,
@@ -696,7 +705,7 @@ def remove_leftovers(store, log=print):
 BACKUP_DAYS = int(os.environ.get("AMIGADEX_BACKUP_DAYS", "14"))
 # What a crawl cannot bring back: what visitors and maintainers wrote. Copied every day, it weighs a few hundred KB.
 KEEP_TABLES = ("user_prefs", "submissions", "messages", "usage", "feeds", "admin_log", "verdicts", "project_flags",
-               "meta", "capacity", "source_pauses")
+               "meta", "capacity", "source_pauses", "platform_fixes")
 # The whole database (news, projects, pages: all of it could be crawled again, at length) once a week, two kept.
 FULL_EVERY_DAYS, FULL_KEEP = 7, 2
 

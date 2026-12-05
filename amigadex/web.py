@@ -31,6 +31,7 @@ PLATFORM_LABELS = {
     "aros": "AROS",
     "classic-hw": "Classic hardware",
     "emulation": "Emulation",
+    "other": "Other systems",          # Amiga-inspired, running elsewhere (set by hand on a project page)
 }
 SITE_KINDS = ["forum", "news", "wiki", "archive", "shop", "project", "personal", "other"]
 SITE_SORTS = {
@@ -1722,7 +1723,8 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
                 """SELECT * FROM projects WHERE id != ? AND (fork_of = ? OR LOWER(full_name) = LOWER(?))
                    ORDER BY stars DESC LIMIT 20""", (pid, p["fork_of"], p["fork_of"])).fetchall()
         return render_template("project.html", p=p, overlaps=overlaps_for(pid, all_of_them=mine), similar=similar, relatives=relatives,
-                               maintainer=mine, flags=flags_of(pid), FLAGS=FLAGS, VERDICTS=VERDICTS)
+                               maintainer=mine, flags=flags_of(pid), FLAGS=FLAGS, VERDICTS=VERDICTS,
+                               platform_fix=conn().execute("SELECT * FROM platform_fixes WHERE project_id = ?", (pid,)).fetchone())
 
     def maintainer_post(pid):
         """The project, for a POST by its maintainer with a valid CSRF token; aborts otherwise."""
@@ -1753,6 +1755,27 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         conn().commit()
         index_cache.pop("families_stamp", None)
         return redirect(url_for("project_page", pid=pid) + "#similar")
+
+    @app.route("/projects/<int:pid>/platforms", methods=["POST"])
+    def project_platforms(pid):
+        """The maintainer (or an admin) sets the project's platforms by hand; "automatic" goes back to the README's."""
+        p = maintainer_post(pid)
+        who, now = auth.current_user()["login"], datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+        if request.form.get("action") == "automatic":
+            conn().execute("DELETE FROM platform_fixes WHERE project_id = ?", (pid,))
+            conn().execute("UPDATE projects SET platforms = ? WHERE id = ?",
+                           (" ".join(tagging.platforms(p["name"], p["description"], p["topics"], (p["readme"] or "")[:3000])), pid))
+        else:
+            chosen = " ".join(sorted(x for x in set(request.form.getlist("platform")) if x in PLATFORM_LABELS))
+            conn().execute("""INSERT INTO platform_fixes (project_id, platforms, by, at) VALUES (?, ?, ?, ?)
+                              ON CONFLICT(project_id) DO UPDATE SET platforms = excluded.platforms, by = excluded.by,
+                              at = excluded.at""", (pid, chosen, who, now))
+            conn().execute("UPDATE projects SET platforms = ? WHERE id = ?", (chosen, pid))
+        conn().commit()
+        if auth.is_admin():
+            admin_note("project platforms", f"{p['full_name']}: {request.form.get('action') or ' '.join(request.form.getlist('platform'))}")
+        persist_soon()
+        return redirect(url_for("project_page", pid=pid))
 
     @app.route("/projects/<int:pid>/flags", methods=["POST"])
     def project_flags(pid):

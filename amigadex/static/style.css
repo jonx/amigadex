@@ -424,3 +424,7 @@ a.word:hover code { text-decoration: underline; }
 .active-filters { margin: 0 0 12px; }
 .active-filters .clear { font-size: .9rem; }
 .news-filters ~ div.hint { margin: 0 0 12px; }
+.platform-fix { display: inline-block; margin-left: 6px; font-size: .9rem; }
+.platform-fix summary { cursor: pointer; color: var(--blue); }
+.platform-fix form { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.platform-fix .check-inline { margin-right: 12px; white-space: nowrap; }

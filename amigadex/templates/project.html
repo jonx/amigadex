@@ -11,7 +11,21 @@
   <dl>
     {% if p.fork_of %}<dt>Port of</dt><dd><a href="https://github.com/{{ p.fork_of }}" rel="noopener">{{ p.fork_of }}</a>,
       with {{ p.ahead }} commit{{ 's' if p.ahead != 1 }} of its own</dd>{% endif %}
-    <dt>Platforms</dt><dd>{{ platform_tags(p.platforms, 'projects') or '—' }}</dd>
+    <dt>Platforms</dt><dd>{{ platform_tags(p.platforms, 'projects') or '—' }}
+      {% if platform_fix %}<span class="desc" title="Set by {{ platform_fix.by }}, {{ platform_fix.at | ago }}; the crawl keeps them">· set by hand</span>{% endif %}
+      {% if maintainer %}
+      <details class="platform-fix"><summary>{{ 'Change' if platform_fix else 'Wrong? Set them' }}</summary>
+        <form method="post" action="{{ url_for('project_platforms', pid=p.id) }}">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <p class="hint">Read from the README until set here. Tick where the program runs; “Other systems” for a project
+            about the Amiga or inspired by it that runs elsewhere.</p>
+          {% set have = p.platforms.split() %}
+          {% for k, v in PLATFORM_LABELS.items() %}<label class="check-inline"><input type="checkbox" name="platform" value="{{ k }}" {{ 'checked' if k in have }}> {{ v }}</label>{% endfor %}
+          <button>Save</button>
+          {% if platform_fix %}<button class="alt" name="action" value="automatic">Back to automatic</button>{% endif %}
+        </form>
+      </details>
+      {% endif %}</dd>
     <dt>Kind</dt><dd><a href="{{ url_for('projects_page', category=p.category) }}" title="Every {{ p.category }} project">{{ p.category }}</a></dd>
     <dt>Language</dt><dd>{{ p.language or '—' }}</dd>
     <dt>License</dt><dd>{{ p.license or '—' }}</dd>
