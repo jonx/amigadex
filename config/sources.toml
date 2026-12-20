@@ -259,8 +259,9 @@ enabled = false   # community posts rather than news; decide if you want them
 # kind = "blogs": shown on /blogs (a picture and the first lines of each post) and in the site search, not in the
 # news list. Checked on 2026-10-09. Tried without success that day: AmigaLove, Lemon Amiga, Vintage is the New Old
 # (403 to bots), Lemon64 and 8-Bit Show and Tell (403), blog.amigaos.net, c64.com and thec64.com and amigagamedev.com (TLS errors), AmigaKit, Apollo, kas1e (no feed).
-# Removed on 2026-12-20 after a month of 403 to our robot (a bot check added on their side): Retro32, datagubbe,
-# Retro Commodore. Back if they let AmigadexBot read their feed.
+# Removed on 2026-12-20 after a month of 403 to our robot (a bot check added on their side): Retro32 (a shop more
+# than a blog: stays out), Retro Commodore (mostly books: stays out), datagubbe (asked to let AmigadexBot read
+# its feed: back if he does).
 
 [[news]]
 name = "Amiga France"
