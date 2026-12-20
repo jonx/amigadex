@@ -96,7 +96,13 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
 
     guard = throttle.Throttle()
     HEAVY = ("search", "web_page", "check_page", "overlaps_page", "api_web", "api_check", "api_similar")
-    LISTINGS = ("projects_page", "news_page", "sites_page", "blogs_page", "api_projects", "api_news", "api_sites")
+    LISTINGS = ("projects_page", "news_page", "sites_page", "blogs_page", "api_projects", "api_news", "api_sites",
+                "projects_feed", "news_feed", "sites_feed")     # a filtered feed runs the same search as its page
+    # The server has THREADS threads (startup.sh). When nearly all of them are taken, an expensive request is told
+    # "busy" at once instead of waiting for a slot: a wait holds a thread, and a flood of them left none for the home
+    # page (19 December). The plain pages keep the last ones.
+    THREADS = int(os.environ.get("AMIGADEX_THREADS", "12"))
+    inflight, inflight_lock = [0], threading.Lock()
     UNGUARDED = ("static", "api_run")             # the page's own files; GitHub posting crawl requests
     TURNED_AWAY = {429: "(turned away: too many from one address)", 503: "(turned away: busy)"}
 
@@ -114,7 +120,15 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
     def guard_requests():
         if request.endpoint in UNGUARDED:
             return None
+        with inflight_lock:
+            inflight[0] += 1
+            busy = inflight[0]
+        g.counted_inflight = True
         heavy = request.endpoint in HEAVY or (request.endpoint in LISTINGS and bool(request.args))
+        if heavy and busy > THREADS - 4:
+            return turn_away(503, 30, "Amigadex is busy right now. Try again in a minute.")
+        if busy > THREADS - 1:
+            return turn_away(503, 30, "Amigadex is busy right now. Try again in a minute.")
         wait = guard.check(throttle.client_address(request.remote_addr, request.headers.get("X-Forwarded-For", ""),
                                                    request.headers.get("CF-Connecting-IP", "")), heavy)
         if wait:
@@ -129,6 +143,9 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
     def free_heavy_slot(_exc):
         if g.pop("heavy_slot", False):
             guard.leave_heavy()
+        if g.pop("counted_inflight", False):
+            with inflight_lock:
+                inflight[0] -= 1
 
     # ------------------------------------------------------- own domain
     #

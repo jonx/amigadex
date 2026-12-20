@@ -67,7 +67,7 @@ def _int_env(name, default):
 
 
 class Throttle:
-    def __init__(self, per_minute=None, heavy_per_minute=None, heavy_slots=None, heavy_wait=3.0, clock=time.monotonic):
+    def __init__(self, per_minute=None, heavy_per_minute=None, heavy_slots=None, heavy_wait=1.5, clock=time.monotonic):
         self.per_minute = per_minute or _int_env("AMIGADEX_LIMIT_PER_MINUTE", 120)
         self.heavy_per_minute = heavy_per_minute or _int_env("AMIGADEX_LIMIT_HEAVY_PER_MINUTE", 30)
         self.heavy_slots = heavy_slots or _int_env("AMIGADEX_HEAVY_SLOTS", 2)
@@ -105,7 +105,7 @@ class Throttle:
         if self._slots.acquire(blocking=False):
             return True
         with self._lock:
-            if self._waiting >= 2 * self.heavy_slots:
+            if self._waiting >= self.heavy_slots:
                 return False
             self._waiting += 1
         try:

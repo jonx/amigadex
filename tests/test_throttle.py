@@ -47,13 +47,13 @@ def test_only_a_few_wait_for_a_slot():
     def wait_turn():
         if t.enter_heavy():
             t.leave_heavy()
-    waiters = [threading.Thread(target=wait_turn) for _ in range(2)]
+    waiters = [threading.Thread(target=wait_turn) for _ in range(1)]
     for w in waiters:
         w.start()
-    while t._waiting < 2:
+    while t._waiting < 1:
         pass
-    assert not t.enter_heavy()                               # a third waiter is told to come back at once
-    t.leave_heavy()                                          # the two waiting get their turn, one after the other
+    assert not t.enter_heavy()                               # a second waiter is told to come back at once
+    t.leave_heavy()                                          # the one waiting gets its turn
     for w in waiters:
         w.join()
 
@@ -79,3 +79,17 @@ def test_privacy_says_how_addresses_are_counted(site):  # noqa: F811
     c, _, _ = site
     body = c.get("/privacy").data
     assert b"current minute" in body and b"Cloudflare" in body
+
+
+def test_busy_server_turns_away_expensive_pages_at_once(filled, monkeypatch):
+    """With nearly every thread taken, a filtered list or feed gets "busy" at once; the home page still answers."""
+    from test_my import client_for
+    monkeypatch.setenv("AMIGADEX_THREADS", "4")              # one request in flight already leaves 4 - 1 = 3 free
+    c = client_for(filled, monkeypatch)
+    assert c.get("/").status_code == 200
+    assert c.get("/projects?platform=aros").status_code == 503
+    r = c.get("/projects.rss?q=mui")
+    assert r.status_code == 503 and r.headers["Retry-After"] == "30"
+    monkeypatch.setenv("AMIGADEX_THREADS", "12")
+    c = client_for(filled, monkeypatch)
+    assert c.get("/projects?platform=aros").status_code == 200 and c.get("/projects.rss?q=mui").status_code == 200
