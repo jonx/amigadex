@@ -803,7 +803,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
     PIN_KINDS = {"src": "source", "pf": "platform", "site": "site", "proj": "project", "wait": "addition", "thr": "thread"}
     TEXT_LISTS = {"watch": (15, 60), "mute": (30, 40)}   # followed topics, muted words: (how many, how long)
     PREF_LISTS = list(PIN_KINDS) + ["nolang"] + list(TEXT_LISTS) + ["closed"]   # nolang: languages the visitor hid;
-    TIPS = ("intro", "privacy")                                                   # closed: tips they closed
+    TIPS = ("intro", "privacy", "robots")                                                   # closed: tips they closed
     PREF_TIMES = ("seen", "last")      # seen: the digest shows what came after it; last: the visitor's last request to /my
     PER_SOURCE_CHOICES = (0, 10, 25, 50, 100, 500)   # "per": links per source in the digest; 0 = a few, 500 = all
     PIN_COOKIE, PIN_MAX, COOKIE_MAX = "amigadex", 40, 3800

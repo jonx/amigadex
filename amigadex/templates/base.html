@@ -61,6 +61,16 @@
     {% endif %}
   </div>
 </header>
+{% if 'robots' not in prefs()['closed'] %}
+<div class="site-banner" role="note">
+  <p>A horde of robots brought the site down in December. To keep it up, searches and filtered lists now ask your
+    browser for a quick JavaScript check. If that is a problem for you (an Amiga browser, say),
+    <a href="{{ url_for('contact_page') }}">tell us</a>.</p>
+  <form method="post" action="{{ url_for('my_close') }}" class="inline">
+    <input type="hidden" name="tip" value="robots"><input type="hidden" name="back" value="{{ request.full_path.rstrip('?') }}">
+    <button class="x" title="Close this note" aria-label="Close this note">×</button></form>
+</div>
+{% endif %}
 <main>
 {% for message in get_flashed_messages() %}<p class="notice">{{ message }}</p>{% endfor %}
 {% block body %}{% endblock %}

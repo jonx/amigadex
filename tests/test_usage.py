@@ -96,3 +96,11 @@ def test_admin_parts_come_from_the_cache_and_refresh_behind(site):  # noqa: F811
     assert "Page built in" in first and 'id="usage"' in first
     again = c.get("/admin", headers=BROWSER).data.decode()
     assert "From the cache, computed just now" in again                 # served at once, with its age
+
+
+def test_robots_banner_shows_without_script_and_closes_for_good(site):  # noqa: F811
+    c, conn, _ = site
+    page = c.get("/", headers=BROWSER).data.decode()
+    assert 'class="site-banner"' in page and "JavaScript check" in page
+    c.post("/my/close", data={"tip": "robots", "back": "/"}, headers=BROWSER)
+    assert 'class="site-banner"' not in c.get("/", headers=BROWSER).data.decode()

@@ -428,3 +428,11 @@ a.word:hover code { text-decoration: underline; }
 .platform-fix summary { cursor: pointer; color: var(--blue); }
 .platform-fix form { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
 .platform-fix .check-inline { margin-right: 12px; white-space: nowrap; }
+
+/* A note under the header, for everyone, closable for good (works without script) */
+.site-banner { display: flex; align-items: center; gap: 10px; justify-content: center; padding: 8px 16px;
+  background: #fff1de; color: var(--text); border-bottom: 1px solid var(--line); font-size: .9rem; }
+.site-banner p { margin: 0; max-width: 900px; }
+.site-banner button.x { background: none; border: 0; padding: 0 4px; color: var(--muted); font-size: 1.2rem; line-height: 1; cursor: pointer; }
+.site-banner button.x:hover { color: var(--fail); }
+@media (prefers-color-scheme: dark) { .site-banner { background: rgba(255, 136, 0, .14); } }

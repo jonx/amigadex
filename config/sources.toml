@@ -259,19 +259,14 @@ enabled = false   # community posts rather than news; decide if you want them
 # kind = "blogs": shown on /blogs (a picture and the first lines of each post) and in the site search, not in the
 # news list. Checked on 2026-10-09. Tried without success that day: AmigaLove, Lemon Amiga, Vintage is the New Old
 # (403 to bots), Lemon64 and 8-Bit Show and Tell (403), blog.amigaos.net, c64.com and thec64.com and amigagamedev.com (TLS errors), AmigaKit, Apollo, kas1e (no feed).
+# Removed on 2026-12-20 after a month of 403 to our robot (a bot check added on their side): Retro32, datagubbe,
+# Retro Commodore. Back if they let AmigadexBot read their feed.
 
 [[news]]
 name = "Amiga France"
 site = "https://www.amigafrance.com/"
 feed = "https://www.amigafrance.com/feed"
 language = "fr"
-kind = "blogs"
-
-[[news]]
-name = "Retro32"
-site = "https://retro32.com/"
-feed = "https://retro32.com/feed"
-language = "en"
 kind = "blogs"
 
 [[news]]
@@ -296,13 +291,6 @@ language = "en"
 kind = "blogs"   # Stefan Reinauer: Amiga hardware, repairs, upgrades
 
 [[news]]
-name = "datagubbe"
-site = "https://www.datagubbe.se/"
-feed = "https://datagubbe.se/atom.xml"
-language = "en"
-kind = "blogs"   # essays on computing, often the Amiga
-
-[[news]]
 name = "AROS News"
 site = "https://arosnews.github.io/"
 feed = "https://arosnews.github.io/feed.xml"
@@ -318,13 +306,6 @@ site = "https://commodore.net/"
 feed = "https://commodore.net/feed"
 language = "en"
 kind = "blogs"   # the new Commodore company: its products, events and the Amiga games it publishes
-
-[[news]]
-name = "Retro Commodore"
-site = "https://www.retro-commodore.eu/"
-feed = "https://www.retro-commodore.eu/feed"
-language = "en"
-kind = "blogs"
 
 [[news]]
 name = "pagetable.com"
