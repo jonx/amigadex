@@ -83,8 +83,22 @@ def csrf_token():
     return session["csrf"]
 
 
+def csrf_ok():
+    """The form carries this session's token; a session without one accepts no form."""
+    known = session.get("csrf")
+    return bool(known) and secrets.compare_digest(request.form.get("csrf", "").encode(), known.encode())
+
+
+def local_path(path):
+    """`path` when it stays on this site, else "/": browsers read "//host" and "/\\host" as another site."""
+    path = path or ""
+    if not path.startswith("/") or path[1:2] in ("/", "\\") or any(ord(c) < 32 for c in path):
+        return "/"
+    return path
+
+
 def check_csrf():
-    if request.form.get("csrf") != session.get("csrf"):
+    if not csrf_ok():
         abort(400, "The form has expired; reload the page and try again.")
 
 
@@ -94,7 +108,7 @@ def admin_required(view):
     def wrapper(*args, **kwargs):
         if not is_admin():
             abort(403)
-        if request.method == "POST" and request.form.get("csrf") != session.get("csrf"):
+        if request.method == "POST" and not csrf_ok():
             abort(400, "The form has expired; reload the page and try again.")
         return view(*args, **kwargs)
     return wrapper
@@ -114,7 +128,7 @@ def register(app, http=None):
             abort(404)
         state = secrets.token_urlsafe(24)
         session["oauth_state"] = state
-        session["after_login"] = request.args.get("next") if (request.args.get("next") or "").startswith("/") else "/"
+        session["after_login"] = local_path(request.args.get("next"))
         cid, _ = client()
         params = {"client_id": cid, "state": state,
                   "redirect_uri": url_for("github_callback", _external=True)}

@@ -10,18 +10,19 @@ outcome and its reason on the submission page.
 """
 
 import hashlib
+import hmac
 import re
+import secrets
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote, urlsplit
 
-import requests
-
-from . import news, repos, sites
+from . import news, outbound, repos, sites
 from .db import log_error
 
 MAX_PER_HOUR = 10          # submissions from one address
 GIVE_UP_DAYS = 7           # a submission that could not be checked for this long is rejected
 FEED_HINT = re.compile(r"(?:\.(?:xml|rss|atom)$|/feeds?(?:/|$)|/rss(?:/|$)|type=(?:rss|atom)|format=feed|backend\.php$)", re.I)
+_KEY = secrets.token_bytes(32)   # drawn at each start and never written: a stored hash cannot be turned back
 FORGES = {"github.com": "github", "gitlab.com": "gitlab", "codeberg.org": "codeberg"}
 
 
@@ -36,6 +37,8 @@ def classify(url):
         raise SubmissionError("That is not a web address. It must start with http:// or https://.")
     parts = urlsplit(url)
     host = sites.host_of(url)
+    if not outbound.public_host(parts.hostname):
+        raise SubmissionError("That address is not on the public internet.")
     segments = [s for s in parts.path.split("/") if s]
     if host in FORGES and len(segments) >= 2:
         owner, name = segments[0], re.sub(r"\.git$", "", segments[1])
@@ -52,7 +55,7 @@ def classify(url):
 
 
 def ip_hash(addr):
-    return hashlib.sha256(f"amigadex:{addr or ''}".encode()).hexdigest()[:16]
+    return hmac.new(_KEY, (addr or "").encode(), hashlib.sha256).hexdigest()[:16]
 
 
 def known(conn, kind, url, config_feeds=()):
@@ -172,7 +175,7 @@ def _fetch_repo(url, tokens, sessions, log):
 def process(conn, tokens=None, log=print, sessions=None, session=None, only=None):
     """Handle every pending submission (or just the one with id `only`). Returns how many were processed."""
     tokens, sessions = tokens or {}, sessions or {}
-    session = session or requests.Session()
+    session = session or outbound.session()
     session.headers.setdefault("User-Agent", news.USER_AGENT)
     done = 0
     pending = conn.execute("SELECT * FROM submissions WHERE status='pending' AND (? IS NULL OR id = ?) ORDER BY id",

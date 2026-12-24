@@ -1,6 +1,6 @@
 # Amigadex
 
-A website with one search across the Amiga world. It provides three services:
+A website with one search across the Amiga world, live at <https://amigadex.com>. It provides three services:
 
 1. **News index.** Collects news from Amiga sites (amiga-news.de, AmigaWorld.net,
    Generation Amiga, Amiga Future, Obligement, AROS, MorphOS and others) and
@@ -46,11 +46,21 @@ Screenshots with the demo data: [home](docs/home.png), [search](docs/search.png)
 
 ## Try it
 
+Python 3.12 (3.11 at least):
+
 ```sh
 pip install -r requirements.txt
 python -m amigadex demo      # fictional sample data, to see the site
 python -m amigadex serve     # http://127.0.0.1:8000
 ```
+
+Tests: `pip install pytest`, then `python -m pytest -q`. They never touch the network.
+
+To help, see [CONTRIBUTING.md](CONTRIBUTING.md); to report a vulnerability, [SECURITY.md](SECURITY.md).
+
+**Running a copy of your own that crawls?** Set `AMIGADEX_PUBLIC_URL` to its address and change `BOT_NAME` in
+`amigadex/sites.py` and the user agent in `amigadex/news.py`. Otherwise your crawler introduces itself to site owners
+as Amigadex's, and they complain to, or block, the wrong robot.
 
 ## Real data
 
@@ -87,10 +97,11 @@ their feeds: run `check-sources` when a source stops delivering.
 | --- | --- | --- |
 | Storage and search | `amigadex/db.py` | SQLite with FTS5 full-text indexes, BM25 ranking weighted towards names and descriptions |
 | News crawler | `amigadex/news.py`, `amigadex/scrape.py` | RSS/Atom via feedparser, HTML stripped, deduplicated by URL, one broken site never stops the run. Sites without a feed (Obligement, MorphOS Team, and the "latest threads" panels of morph.zone, AmigaWorld.net and AROSWorld) get a small page scraper each |
-| Project crawler | `amigadex/repos.py` | GitHub search API, split by creation date to get past its 1000-result cap; GitLab and Gitea/Forgejo APIs. READMEs are only downloaded again when a repo was pushed. Forks and non-Amiga hits are dropped: "amiga" is Spanish and Portuguese for "friend", so a bare mention needs an English or computing context, and unambiguous Amiga vocabulary wins in any language. When the rules change (`RELEVANCE_VERSION`), the next crawl re-runs them over the stored projects Organisations listed in `[repos] trusted_orgs` (AmigaPorts) skip the relevance filter, and their forks are kept when they carry commits of their own over the project they fork: the project page names that project and the other ports of it in the index. |
+| Project crawler | `amigadex/repos.py` | GitHub search API, split by creation date to get past its 1000-result cap; GitLab and Gitea/Forgejo APIs. READMEs are only downloaded again when a repo was pushed. Forks and non-Amiga hits are dropped: "amiga" is Spanish and Portuguese for "friend", so a bare mention needs an English or computing context, and unambiguous Amiga vocabulary wins in any language. When the rules change (`RELEVANCE_VERSION`), the next crawl re-runs them over the stored projects. Organisations listed in `[repos] trusted_orgs` (AmigaPorts) skip the relevance filter, and their forks are kept when they carry commits of their own over the project they fork: the project page names that project and the other ports of it in the index. |
 | Platform and category tags | `amigadex/tagging.py` | Readable regex rules, easy to correct |
 | Community web crawler | `amigadex/sites.py` | Seeds from config, news sources and project homepages; follows links to new hosts, keeps those with enough Amiga vocabulary. Reads the site's sitemaps first (robots.txt `Sitemap:` or `/sitemap.xml`, indexes and gzip too), newest pages first, so large forums are covered without walking every link. Honours robots.txt, Crawl-delay and noindex, waits between requests, skips binaries, strips session parameters. An opt-out removes already indexed pages |
 | Duplicate detection | `amigadex/similarity.py` | Each project's closest neighbours, by vector when embeddings exist, else by TF-IDF over name, topics, description and README start; each match lists the words the two have most in common. With vectors, neither the crawl nor the site builds the full TF-IDF index (hundreds of MB): a few dozen words per project explain the matches, and BM25 ranks by words. Families are mutual nearest neighbours above the "same thing" threshold, never chained; neighbours are labelled same thing, related, copy, mirror or same author |
+| Outgoing requests | `amigadex/outbound.py` | Submitted and discovered addresses only lead to the public internet: a connection to a private address is dropped before anything is sent |
 | Submissions | `amigadex/submit.py` | `/submit` stores a URL with a status; `update` fetches a repository from its forge and applies the relevance filter, queues a site as a crawl candidate (probed first), reads a feed and keeps it as a news source in the database. A hidden form field and a per-address hourly limit keep simple bots out |
 | Search by meaning | `amigadex/embeddings.py` | One vector per project and news item from the OpenAI embeddings API (`OPENAI_API_KEY`; without it, words only), 256 dimensions as BLOBs in SQLite, dot products over a numpy matrix. Project search fuses BM25 and vectors by reciprocal rank; a news search with no word match falls back to meaning; "Does it exist?" and each project page use vectors first. Unchanged texts are never embedded twice |
 | Feeds out | `amigadex/feeds.py` | Atom and RSS 2.0 of news, projects and sites, with the pages' filters |
@@ -107,7 +118,7 @@ JSON API: `/api/news?q=`, `/api/projects?q=&platform=&category=&sort=`, `/api/si
 ## Running it in production
 
 - Serve with a WSGI server: `./startup.sh` runs gunicorn with one worker and
-  four threads; put nginx or Caddy in front.
+  twelve threads (`AMIGADEX_THREADS`, if you change it there: when they are nearly all busy, searches are told to come back); put nginx or Caddy in front.
 - Run `python -m amigadex update` from cron or a systemd timer. A run that
   starts while the previous one is still crawling exits at once: the crawl
   holds a lock file in the temp directory, one per database path. Each
@@ -154,7 +165,7 @@ put in the GitHub repository (the publish profile as the secret
 | `WEBSITES_ENABLE_APP_SERVICE_STORAGE` | `true` | mounts the persistent `/home` share that holds the database |
 | `AMIGADEX_CRAWL_HOURS` | `3` | crawl interval of the in-process scheduler; unset or `0` disables it |
 | `AMIGADEX_NEWS_MINUTES` | `60` (default) | news, forums and releases are read this often, next to the long crawl and with their own lock; feeds that have not changed answer 304 (ETag / Last-Modified) |
-| `AMIGADEX_PUBLIC_URL` | unset | the own domain, once it answers (`https://amigadex.org`): see "Own domain" |
+| `AMIGADEX_PUBLIC_URL` | unset | the own domain, once it answers (`https://amigadex.example`): see "Own domain" |
 | `GITHUB_TOKEN` | optional | read-only token, 30 searches a minute instead of 10 |
 | `OPENAI_API_KEY` | optional | turns on search by meaning; a few cents for the whole index, then only new or changed items. `AMIGADEX_EMBED_MAX_PER_RUN` (6000) caps one crawl |
 
@@ -175,17 +186,16 @@ the hour, as for `/submit`.
 
 ## Own domain
 
-Everything is ready for a domain of its own; nothing changes until it is
-set up. Once the domain is bought:
+The live site is on amigadex.com. To put a copy on a domain of yours:
 
-1. `sh infra/azure-domain.sh amigadex.org` prints the DNS records to create
+1. `sh infra/azure-domain.sh amigadex.example` prints the DNS records to create
    at the registrar (an A record and a TXT `asuid` record for a bare domain,
    a CNAME and a TXT for a subdomain). Run it again once DNS answers: it adds
    the domain to the app, creates Azure's free managed certificate and binds
    it (the portal's Custom domains > Add binding does the same).
 2. In the GitHub OAuth app, set the callback URL to
-   `https://amigadex.org/auth/github/callback`.
-3. Set `AMIGADEX_PUBLIC_URL=https://amigadex.org` in the app settings.
+   `https://amigadex.example/auth/github/callback`.
+3. Set `AMIGADEX_PUBLIC_URL=https://amigadex.example` in the app settings.
 
 From then on, a request on any other host (the azurewebsites.net address,
 old links, feed readers, badges in READMEs) is redirected there: 301 for a
@@ -196,7 +206,7 @@ ten minutes; the new host adds it to whatever it already has, and nothing is
 deleted on the old one. Signed-in visitors sign in again on the new address
 and find their settings, which are kept on the server. Feeds, the widget,
 badges, OpenSearch and the canonical link of every page use the new address,
-and the crawler's user agent names it (`AmigadexBot/0.1 (+https://amigadex.org/bot)`).
+and the crawler's user agent names it (`AmigadexBot/0.1 (+https://amigadex.example/bot)`).
 `POST /api/run` (the crawl workflow) and static files are not redirected.
 
 Plain HTTP stays open, on purpose: Amiga browsers (IBrowse, AWeb, Voyager,
@@ -388,11 +398,7 @@ blocked.
 - AROS news (aros.sourceforge.io) publishes no feed and refuses the crawler's
   requests: scrape its news page from a host it accepts, or pick the news out
   of the community web crawl.
-
 - Use the community web crawl to find news on sites without a feed.
-- Aminet, OS4Depot and MorphOS-Storage as a "releases" section, since
-  much Amiga software is published there rather than on a forge.
-- Translate or at least tag news language so German, French, Czech and
-  Polish sites become searchable in English.
-- Better similarity with sentence embeddings if TF-IDF proves too literal
-  (e.g. "SID player" versus "C64 music replayer").
+- OS4Depot uploads among the releases: it has no feed.
+- Translate news so German, French, Czech and Polish sites become searchable
+  in English.

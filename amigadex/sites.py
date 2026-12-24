@@ -22,9 +22,7 @@ from html.parser import HTMLParser
 from urllib.parse import parse_qsl, urldefrag, urlencode, urljoin, urlsplit, urlunsplit
 from urllib.robotparser import RobotFileParser
 
-import requests
-
-from . import BOT_URL, tagging
+from . import BOT_URL, outbound, tagging
 from .db import log_error
 from .news import now_iso
 from .repos import RELEVANT_RE
@@ -235,7 +233,7 @@ class Crawler:
     def __init__(self, conn, config, session=None, log=print, sleep=time.sleep, clock=time.monotonic, checkpoint=None):
         self.conn, self.cfg, self.log, self.sleep, self.clock = conn, config, log, sleep, clock
         self.checkpoint = checkpoint or (lambda: None)     # called after each site: a long crawl saves its progress
-        self.s = session or requests.Session()
+        self.s = session or outbound.session()
         self.s.headers["User-Agent"] = USER_AGENT
         self.block = set(DEFAULT_BLOCK) | set(config.get("block", []))
         self.delay = float(config.get("delay", 1.0))
@@ -288,7 +286,9 @@ class Crawler:
                 body = read_limited(r, MAX_BYTES * 4)
                 if url.endswith(".gz") or body[:2] == b"\x1f\x8b":
                     import gzip
-                    body = gzip.decompress(body)
+                    import io
+                    # read up to a limit: a few KB can unpack to gigabytes
+                    body = gzip.GzipFile(fileobj=io.BytesIO(body)).read(MAX_BYTES * 16)
                 text = body.decode("utf-8", errors="replace")
             except Exception:
                 continue

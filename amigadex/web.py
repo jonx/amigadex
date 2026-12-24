@@ -116,6 +116,11 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         return app.response_class(body, status, content_type="text/html; charset=utf-8",
                                   headers={"Retry-After": str(retry_after), "Cache-Control": "no-store"})
 
+    def visitor_address():
+        """For the limits only: what the visitor wrote in X-Forwarded-For themselves does not count."""
+        return throttle.client_address(request.remote_addr, request.headers.get("X-Forwarded-For", ""),
+                                       request.headers.get("CF-Connecting-IP", ""))
+
     @app.before_request
     def guard_requests():
         if request.endpoint in UNGUARDED:
@@ -129,8 +134,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
             return turn_away(503, 30, "Amigadex is busy right now. Try again in a minute.")
         if busy > THREADS - 1:
             return turn_away(503, 30, "Amigadex is busy right now. Try again in a minute.")
-        wait = guard.check(throttle.client_address(request.remote_addr, request.headers.get("X-Forwarded-For", ""),
-                                                   request.headers.get("CF-Connecting-IP", "")), heavy)
+        wait = guard.check(visitor_address(), heavy)
         if wait:
             return turn_away(429, wait, f"Too many requests from your address. Try again in {wait} seconds.")
         if heavy:
@@ -1441,7 +1445,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
         if request.method == "POST" and not form.get("website"):      # the hidden field catches simple bots
             try:
                 added = submit.add(conn(), form.get("url", ""), form.get("note", ""),
-                                   request.headers.get("X-Forwarded-For", request.remote_addr or "").split(",")[0].strip(),
+                                   visitor_address(),
                                    config_news_feeds())
                 form = {}
             except submit.SubmissionError as exc:
@@ -1474,7 +1478,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
             if form.get("website") or not contact_form_ok(form):   # a bot: pretend all went well, keep nothing
                 return redirect(url_for("contact_page", sent=1))
             try:
-                contact.add(conn(), form, request.headers.get("X-Forwarded-For", request.remote_addr or "").split(",")[0].strip())
+                contact.add(conn(), form, visitor_address())
                 persist_soon()
                 return redirect(url_for("contact_page", sent=1))
             except contact.ContactError as exc:
@@ -1750,7 +1754,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
             abort(404)
         if not maintains(p):
             abort(403)
-        if request.form.get("csrf") != auth.csrf_token():
+        if not auth.csrf_ok():
             abort(400, "The form has expired; reload the page and try again.")
         return p
 
@@ -1916,7 +1920,7 @@ def create_app(db_path=DEFAULT_DB, oauth_http=None, oidc_http=None):
     @auth.admin_required
     def admin_source_pause():
         """Pause a news source until resumed, or resume it (an automatic pause too)."""
-        if request.form.get("csrf") != auth.csrf_token():
+        if not auth.csrf_ok():
             abort(400)
         name, action = request.form.get("source", "")[:200], request.form.get("action")
         if not name or action not in ("pause", "resume"):

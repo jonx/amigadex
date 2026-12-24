@@ -7,9 +7,8 @@ from datetime import datetime, timezone
 from urllib.parse import urljoin
 
 import feedparser
-import requests
 
-from . import BOT_URL, db, tagging
+from . import BOT_URL, db, outbound, tagging
 from .db import log_error
 
 USER_AGENT = f"AmigadexBot/0.1 (+{BOT_URL})"
@@ -276,6 +275,8 @@ def store(conn, rows):
     fetched = now_iso()
     new = 0
     for r in rows:
+        if not r["url"].lower().startswith(("http://", "https://")):
+            continue                                          # a feed's "javascript:" link would run on our pages
         if r.get("kind") == "discussions" and thread_key(r["url"], r["title"]).startswith("title:"):
             # A thread known only by its title: the line of an older post of the same thread gives way to this one,
             # which links to the newest reply. Older lines of this thread may still carry "[by author]" in the title.
@@ -393,7 +394,7 @@ def _merge_threads(rows):
 
 
 def crawl(conn, sources, session=None, log=print, sleep=time.sleep):
-    session = session or requests.Session()
+    session = session or outbound.session()
     session.headers.setdefault("User-Agent", USER_AGENT)
     merged = tidy_discussions(conn)
     if merged:

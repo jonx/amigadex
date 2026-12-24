@@ -1,7 +1,7 @@
 # Working on Amigadex
 
 Amigadex is a search engine for the Amiga world (Flask + SQLite), deployed on Azure App Service from `main`, live at
-https://amigadex.com (`AMIGADEX_PUBLIC_URL`; DNS at Cloudflare, DNS only, mail at Infomaniak). Plain HTTP stays open
+https://amigadex.com (`AMIGADEX_PUBLIC_URL`; behind Cloudflare, which challenges robots on searches and filtered lists). Plain HTTP stays open
 for Amiga browsers that cannot do today's TLS: never turn on HTTPS Only or force a redirect to HTTPS.
 
 ## How changes ship
@@ -31,6 +31,11 @@ for Amiga browsers that cannot do today's TLS: never turn on HTTPS Only or force
 ## Privacy
 - Amigadex tracks no one (`/privacy` says so, and a note on the first visit). Usage counts name functions, never
   people: never store an IP, a cookie or account id, a user agent or search text, in `usage` or in logs.
+
+## Addresses strangers choose
+- Whatever fetches a submitted or discovered address uses `outbound.session()` (public internet only), never a plain
+  `requests.Session()`. Links from feeds are stored only when they are http(s).
+- Redirects to a path taken from the request go through `auth.local_path`; forms check `auth.csrf_ok`.
 
 ## Sources
 - News, forums and releases: `config/sources.toml`. Sites without a feed get a scraper in `amigadex/scrape.py`
