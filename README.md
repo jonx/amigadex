@@ -402,3 +402,7 @@ blocked.
 - OS4Depot uploads among the releases: it has no feed.
 - Translate news so German, French, Czech and Polish sites become searchable
   in English.
+
+## License
+
+[MIT](LICENSE). The news, project descriptions and page extracts the site indexes belong to their authors.
